@@ -53,10 +53,13 @@ target_sources(nian_core
         src/input/decoder/decoder.cpp
 
         # input/analyzer
+        src/input/analyzer/analyzer.cpp
         src/input/analyzer/adapters/legacy_split_adapter.cpp
         src/input/analyzer/normalization/normalizer.cpp
         src/input/analyzer/syllable/inventory.cpp
         src/input/analyzer/resources.cpp
+        src/input/analyzer/segmentation/segmenter.cpp
+        src/input/analyzer/fuzzy/fuzzy_expander.cpp
 
         # input/pinyin
         src/input/pinyin/syllable/trie.cpp
@@ -76,6 +79,7 @@ target_sources(nian_core
         src/input/dictionary/static_dict.cpp
         src/input/dictionary/user_dict.cpp
         src/input/candidate/generator.cpp
+        src/input/candidate/candidate_generator.cpp
         src/input/candidate/traditional_ranker.cpp
         src/input/candidate/merger.cpp
         src/input/ranker/ranker.cpp

@@ -135,6 +135,38 @@ void test_analyzer_normalizer_handles_malformed_utf8_sequences();
 void test_analyzer_normalizer_maps_unicode_apostrophe_boundaries();
 void test_analyzer_normalizer_empty_input();
 void test_analyzer_normalizer_owns_its_result();
+void test_analyzer_simple_segmentation();
+void test_analyzer_multiple_paths();
+void test_analyzer_invalid_tail();
+void test_analyzer_incomplete_tail();
+void test_analyzer_apostrophe_hard_boundary();
+void test_analyzer_limits_prune_edges_and_paths();
+void test_analyzer_long_input_pruning();
+void test_analyzer_empty_segmentation();
+void test_analyzer_fuzzy_exact_edges_unchanged();
+void test_analyzer_fuzzy_zong_to_zhong();
+void test_analyzer_fuzzy_cost_prefers_exact();
+void test_analyzer_fuzzy_disabled();
+void test_analyzer_fuzzy_expansion_limits();
+void test_analyzer_fuzzy_rule_configuration();
+void test_analyzer_fuzzy_apostrophe_boundary();
+void test_analyzer_pipeline_nihao();
+void test_analyzer_pipeline_zhongguo_exact();
+void test_analyzer_pipeline_fuzzy_zongguo();
+void test_analyzer_pipeline_apostrophe_xian();
+void test_analyzer_pipeline_invalid_utf8_owns_result();
+void test_analyzer_pipeline_long_input_pruning();
+void test_analyzer_pipeline_empty_and_concurrent();
+
+// Analyzer candidate generation tests
+void test_candidate_generator_nihao_span_lookup();
+void test_candidate_generator_zhongguo();
+void test_candidate_generator_multiple_candidates();
+void test_candidate_generator_unknown_pinyin();
+void test_candidate_generator_frequency_ordering();
+void test_candidate_generator_deterministic_tie();
+void test_candidate_generator_fuzzy_cost();
+void test_candidate_generator_long_input_pruning();
 
 
 // Lexicon tests
@@ -228,6 +260,60 @@ int main() {
     register_test(test_analyzer_normalizer_empty_input, "analyzer_normalizer_empty_input");
     register_test(test_analyzer_normalizer_owns_its_result,
                   "analyzer_normalizer_owns_its_result");
+    register_test(test_analyzer_simple_segmentation, "analyzer_simple_segmentation");
+    register_test(test_analyzer_multiple_paths, "analyzer_multiple_paths");
+    register_test(test_analyzer_invalid_tail, "analyzer_invalid_tail");
+    register_test(test_analyzer_incomplete_tail, "analyzer_incomplete_tail");
+    register_test(test_analyzer_apostrophe_hard_boundary,
+                  "analyzer_apostrophe_hard_boundary");
+    register_test(test_analyzer_limits_prune_edges_and_paths,
+                  "analyzer_limits_prune_edges_and_paths");
+    register_test(test_analyzer_long_input_pruning, "analyzer_long_input_pruning");
+    register_test(test_analyzer_empty_segmentation, "analyzer_empty_segmentation");
+    register_test(test_analyzer_fuzzy_exact_edges_unchanged,
+                  "analyzer_fuzzy_exact_edges_unchanged");
+    register_test(test_analyzer_fuzzy_zong_to_zhong,
+                  "analyzer_fuzzy_zong_to_zhong");
+    register_test(test_analyzer_fuzzy_cost_prefers_exact,
+                  "analyzer_fuzzy_cost_prefers_exact");
+    register_test(test_analyzer_fuzzy_disabled, "analyzer_fuzzy_disabled");
+    register_test(test_analyzer_fuzzy_expansion_limits,
+                  "analyzer_fuzzy_expansion_limits");
+    register_test(test_analyzer_fuzzy_rule_configuration,
+                  "analyzer_fuzzy_rule_configuration");
+    register_test(test_analyzer_fuzzy_apostrophe_boundary,
+                  "analyzer_fuzzy_apostrophe_boundary");
+    register_test(test_analyzer_pipeline_nihao, "analyzer_pipeline_nihao");
+    register_test(test_analyzer_pipeline_zhongguo_exact,
+                  "analyzer_pipeline_zhongguo_exact");
+    register_test(test_analyzer_pipeline_fuzzy_zongguo,
+                  "analyzer_pipeline_fuzzy_zongguo");
+    register_test(test_analyzer_pipeline_apostrophe_xian,
+                  "analyzer_pipeline_apostrophe_xian");
+    register_test(test_analyzer_pipeline_invalid_utf8_owns_result,
+                  "analyzer_pipeline_invalid_utf8_owns_result");
+    register_test(test_analyzer_pipeline_long_input_pruning,
+                  "analyzer_pipeline_long_input_pruning");
+    register_test(test_analyzer_pipeline_empty_and_concurrent,
+                  "analyzer_pipeline_empty_and_concurrent");
+
+    // Analyzer candidate generation tests
+    register_test(test_candidate_generator_nihao_span_lookup,
+                  "candidate_generator_nihao_span_lookup");
+    register_test(test_candidate_generator_zhongguo,
+                  "candidate_generator_zhongguo");
+    register_test(test_candidate_generator_multiple_candidates,
+                  "candidate_generator_multiple_candidates");
+    register_test(test_candidate_generator_unknown_pinyin,
+                  "candidate_generator_unknown_pinyin");
+    register_test(test_candidate_generator_frequency_ordering,
+                  "candidate_generator_frequency_ordering");
+    register_test(test_candidate_generator_deterministic_tie,
+                  "candidate_generator_deterministic_tie");
+    register_test(test_candidate_generator_fuzzy_cost,
+                  "candidate_generator_fuzzy_cost");
+    register_test(test_candidate_generator_long_input_pruning,
+                  "candidate_generator_long_input_pruning");
 
     // Dictionary tests
     register_test(test_memory_dict_exact_match, "memory_dict_exact_match");
@@ -316,4 +402,3 @@ int main() {
 
     return 0;
 }
-

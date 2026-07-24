@@ -67,10 +67,15 @@ struct AnalysisNode {
 struct AnalysisEdge {
     NodeId to = 0;
     InputSpan span;
+    // Target syllable consumed by downstream analysis. For fuzzy edges,
+    // source_syllable records the exact pronunciation being decorated.
     SyllableId syllable = kInvalidSyllableId;
+    SyllableId source_syllable = kInvalidSyllableId;
     AnalysisKind kind = AnalysisKind::Unknown;
     uint16_t flags = kAnalysisNone;
     float cost = 0.0f;
+    // Increment contributed by this decoration; zero for exact edges.
+    float added_cost = 0.0f;
 };
 
 struct AnalysisLattice {
@@ -94,8 +99,9 @@ struct AnalysisDiagnostics {
 struct AnalysisResult {
     std::shared_ptr<const AnalyzerResources> resources;
     std::string normalized_input;
-    std::vector<uint32_t> normalized_to_raw;
-    std::vector<uint32_t> hard_boundaries;
+    std::vector<size_t> normalized_to_raw;
+    std::vector<size_t> raw_to_normalized;
+    std::vector<size_t> hard_boundaries;
     AnalysisLattice lattice;
     std::vector<AnalysisPath> top_paths;
     AnalysisDiagnostics diagnostics;
