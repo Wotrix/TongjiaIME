@@ -1,0 +1,40 @@
+# CMake and compiler output
+/build/
+/build*/
+/cmake-build-*/
+/out/
+*.obj
+*.o
+*.lib
+*.dll
+*.exe
+*.pdb
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Generated dictionaries and reports
+/data/generated/*.dict
+/data/generated/*.nlf
+/data/generated/*.tsv
+
+# Downloaded third-party source trees
+/third_party/*/source/
+
+# Local diagnostics and temporary files
+/build*.bat
+/debug_*.cpp
+/test_action.cpp
+/tests/unit/test_minimal.cpp
+/tests/unit/test_quick.cpp
+*.bak
+*.tmp
+*.log
+*~
+.DS_Store
+Thumbs.db

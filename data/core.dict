@@ -1,0 +1,81 @@
+# NianIME Core Dictionary
+# Format: word pinyin1 pinyin2 ... frequency
+# Lines starting with # are comments
+
+你好 ni hao 100000
+中国 zhong guo 90000
+人民 ren min 80000
+世界 shi jie 70000
+我们 wo men 60000
+他们 ta men 50000
+可以 ke yi 45000
+没有 mei you 40000
+什么 shen me 35000
+自己 zi ji 30000
+知道 zhi dao 25000
+因为 yin wei 20000
+所以 suo yi 18000
+但是 dan shi 15000
+如果 ru guo 12000
+已经 yi jing 10000
+工作 gong zuo 9000
+问题 wen ti 8500
+生活 sheng huo 8000
+喜欢 xi huan 7500
+
+# Single characters (for single-syllable candidates)
+你 ni 10000
+好 hao 9000
+中 zhong 10000
+国 guo 10000
+人 ren 9000
+民 min 5000
+世 shi 3000
+界 jie 3000
+我 wo 10000
+们 men 5000
+他 ta 10000
+她 ta 10000
+它 ta 8000
+可 ke 9000
+以 yi 8000
+没 mei 5000
+有 you 10000
+什 shen 2000
+么 me 4000
+自 zi 7000
+己 ji 3000
+知 zhi 5000
+道 dao 5000
+因 yin 4000
+为 wei 4000
+所 suo 4000
+但 dan 3000
+是 shi 10000
+如 ru 3000
+果 guo 3000
+已 yi 5000
+经 jing 3000
+工 gong 4000
+作 zuo 3000
+问 wen 4000
+题 ti 3000
+生 sheng 4000
+活 huo 3000
+喜 xi 3000
+欢 huan 3000
+
+# Additional test patterns for "nihao" variants
+泥蒿 ni hao 30
+尼浩 ni hao 50
+您好 nin hao 9000
+新年 xin nian 8000
+年轻 nian qing 7000
+过年 guo nian 6000
+年纪 nian ji 5000
+
+# Three-syllable words
+你好吗 ni hao ma 5000
+中国人 zhong guo ren 9000
+大家好 da jia hao 6000
+没办法 mei ban fa 4000

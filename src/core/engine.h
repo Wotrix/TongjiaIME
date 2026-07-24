@@ -1,0 +1,69 @@
+// nian-ime-core/src/core/engine.h
+
+
+#ifndef NIAN_CORE_ENGINE_H_
+#define NIAN_CORE_ENGINE_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "base/status.h"
+#include "ai/ai_enhancer_interface.h"
+#include "voice/recognizer_interface.h"
+
+namespace nian::core {
+
+using base::Status;
+using voice::CreateRecognizerFunc;
+
+
+struct EngineConfig {
+    std::string dict_path;
+    std::string user_dict_path;
+    std::string ai_config_json;
+    uint32_t max_candidates = 8;
+    bool enable_ai = true;
+    bool enable_voice = true;
+};
+
+class Engine {
+public:
+    static Engine* GetInstance();
+
+
+    Status Init(const EngineConfig& config);
+
+
+    void Shutdown();
+
+
+    ai::IAiEnhancer* GetAiEnhancer() const;
+
+
+    void SetVoiceRecognizerFactory(CreateRecognizerFunc factory);
+
+
+    CreateRecognizerFunc GetVoiceRecognizerFactory() const;
+
+
+    bool IsInitialized() const { return initialized_; }
+
+private:
+    Engine() = default;
+    ~Engine() = default;
+    Engine(const Engine&) = delete;
+    Engine& operator=(const Engine&) = delete;
+
+    bool initialized_ = false;
+    std::unique_ptr<ai::IAiEnhancer> ai_enhancer_;
+    CreateRecognizerFunc voice_factory_ = nullptr;
+};
+
+} // namespace nian::core
+
+#endif // NIAN_CORE_ENGINE_H_

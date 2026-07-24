@@ -1,0 +1,276 @@
+// nian-ime-core/tests/unit/test_main.cpp
+// Main test entry point
+
+#include <cstdio>
+#include <cstdlib>
+
+struct TestEntry {
+    void (*func)();
+    const char* name;
+};
+
+static TestEntry g_tests[256];
+static int g_test_count = 0;
+
+void register_test(void (*func)(), const char* name) {
+    if (g_test_count < 256) {
+        g_tests[g_test_count].func = func;
+        g_tests[g_test_count].name = name;
+        ++g_test_count;
+    }
+}
+
+// Forward declarations - pinyin segmenter tests
+void test_segmenter_basic();
+void test_segmenter_single_syllable();
+void test_segmenter_longer_input();
+void test_segmenter_greedy_vs_dp();
+void test_segmenter_is_complete();
+void test_segmenter_multi_segment();
+void test_intact_pinyin_set();
+void test_intact_pinyin_count();
+
+// Inline preedit tests
+void test_inline_basic();
+void test_inline_backspace();
+void test_inline_escape();
+void test_inline_select_candidate();
+void test_inline_space_commit();
+void test_inline_empty_after_commit();
+
+// Dictionary tests
+void test_memory_dict_exact_match();
+void test_memory_dict_prefix_match();
+void test_memory_dict_sort_by_frequency();
+void test_memory_dict_no_match();
+void test_memory_dict_limit();
+void test_embedded_dict_real_data();
+
+// Decoder tests
+void test_dag_basic();
+void test_dag_has_path();
+void test_viterbi_basic();
+void test_decoder_basic();
+void test_decoder_long_sentence();
+void test_decoder_multiple_candidates();
+void test_decoder_empty();
+
+// Candidate ranker tests
+void test_ranker_frequency_ordering();
+void test_ranker_complete_word_preference();
+void test_ranker_stable_sorting();
+void test_ranker_decoder_integration_zhongguo();
+void test_ranker_decoder_integration_complete_word();
+
+// User dictionary tests
+void test_userdict_new_word_learning();
+void test_userdict_repeated_learning();
+void test_userdict_repeated_selection_improves_ranking();
+void test_userdict_ranker_integration();
+void test_userdict_empty_does_not_change_ranking();
+void test_userdict_bonus_requires_injection();
+void test_userdict_rejects_invalid_learning();
+void test_userdict_bonus_is_bounded_and_nonnegative();
+
+// User dictionary persistence tests
+void test_userdict_constructor_auto_load();
+void test_userdict_missing_file_success();
+void test_userdict_empty_file_success();
+void test_userdict_corrupted_lines_are_skipped();
+void test_userdict_save_and_reload();
+void test_userdict_atomic_save_preserves_existing_file();
+void test_userdict_rejects_unserializable_fields();
+void test_userdict_load_failure_is_observable_and_preserves_memory();
+
+// Pinyin splitter tests
+void test_normalize_basic();
+void test_trie_basic();
+void test_splitter_nihao();
+void test_splitter_xian();
+void test_fuzzy_basic();
+void test_splitter_empty();
+void test_splitter_long();
+void test_splitter_apostrophe();
+void test_inline_space_commit();
+void test_inline_empty_after_commit();
+
+// Unicode tests
+void test_utf8_length_ascii();
+void test_utf8_length_chinese();
+void test_utf8_length_mixed();
+void test_utf8_length_empty();
+void test_fnv1a32_consistency();
+void test_fnv1a32_different();
+
+// Pinyin engine tests
+void test_pinyin_engine_basic_input();
+void test_pinyin_engine_backspace();
+void test_pinyin_engine_clear();
+
+// Voice state machine tests
+void test_voice_state_idle_to_recording();
+void test_voice_state_full_flow();
+void test_voice_state_cancel();
+void test_voice_state_reset();
+
+// C API tests
+void test_c_api_create_engine();
+void test_c_api_create_session();
+void test_c_api_handle_key();
+void test_c_api_null_param();
+
+
+// Lexicon tests
+void test_word_entry_create();
+void test_word_entry_full_pinyin();
+void test_word_entry_equality();
+void test_lex_trie_insert_exact();
+void test_lex_trie_search_no_match();
+void test_lex_trie_prefix_search();
+void test_lex_trie_multiple_entries_same_key();
+void test_lex_trie_entry_count();
+void test_loader_basic();
+void test_loader_nihao_exists();
+void test_loader_zhongguo_exists();
+void test_lexicon_dict_search_exact();
+void test_lexicon_dict_search_prefix();
+void test_lexicon_dict_from_loader();
+void test_decoder_with_lexicon_nihao();
+void test_decoder_with_lexicon_zhongguo();
+void test_decoder_with_lexicon_women();
+void test_decoder_with_lexicon_multi_path();
+void test_decoder_with_lexicon_ninhao();
+int main() {
+    printf("=== NianIME Core Tests ===\n\n");
+
+    // Pinyin segmenter tests
+    register_test(test_segmenter_basic, "segmenter_basic");
+    register_test(test_segmenter_single_syllable, "segmenter_single_syllable");
+    register_test(test_segmenter_longer_input, "segmenter_longer_input");
+    register_test(test_segmenter_greedy_vs_dp, "segmenter_greedy_vs_dp");
+    register_test(test_segmenter_is_complete, "segmenter_is_complete");
+    register_test(test_segmenter_multi_segment, "segmenter_multi_segment");
+    register_test(test_intact_pinyin_set, "intact_pinyin_set");
+    register_test(test_intact_pinyin_count, "intact_pinyin_count");
+
+    // Inline preedit tests
+    register_test(test_inline_basic, "inline_basic");
+    register_test(test_inline_backspace, "inline_backspace");
+    register_test(test_inline_escape, "inline_escape");
+    register_test(test_inline_select_candidate, "inline_select_candidate");
+    register_test(test_inline_space_commit, "inline_space_commit");
+    register_test(test_inline_empty_after_commit, "inline_empty_after_commit");
+
+    // Unicode tests
+    register_test(test_utf8_length_ascii, "utf8_length_ascii");
+    register_test(test_utf8_length_chinese, "utf8_length_chinese");
+    register_test(test_utf8_length_mixed, "utf8_length_mixed");
+    register_test(test_utf8_length_empty, "utf8_length_empty");
+    register_test(test_fnv1a32_consistency, "fnv1a32_consistency");
+    register_test(test_fnv1a32_different, "fnv1a32_different");
+
+    // Pinyin engine tests
+    register_test(test_pinyin_engine_basic_input, "pinyin_engine_basic_input");
+    register_test(test_pinyin_engine_backspace, "pinyin_engine_backspace");
+    register_test(test_pinyin_engine_clear, "pinyin_engine_clear");
+
+    // Voice state machine tests
+    register_test(test_voice_state_idle_to_recording, "voice_state_idle_to_recording");
+    register_test(test_voice_state_full_flow, "voice_state_full_flow");
+    register_test(test_voice_state_cancel, "voice_state_cancel");
+    register_test(test_voice_state_reset, "voice_state_reset");
+
+    // C API tests
+    register_test(test_c_api_create_engine, "c_api_create_engine");
+    register_test(test_c_api_create_session, "c_api_create_session");
+    register_test(test_c_api_handle_key, "c_api_handle_key");
+    register_test(test_c_api_null_param, "c_api_null_param");
+
+    // Dictionary tests
+    register_test(test_memory_dict_exact_match, "memory_dict_exact_match");
+    register_test(test_memory_dict_prefix_match, "memory_dict_prefix_match");
+    register_test(test_memory_dict_sort_by_frequency, "memory_dict_sort_by_frequency");
+    register_test(test_memory_dict_no_match, "memory_dict_no_match");
+    register_test(test_memory_dict_limit, "memory_dict_limit");
+
+    // Embedded dict tests
+    register_test(test_embedded_dict_real_data, "embedded_dict_real_data");
+
+    // Decoder tests
+    register_test(test_dag_basic, "dag_basic");
+    register_test(test_dag_has_path, "dag_has_path");
+    register_test(test_viterbi_basic, "viterbi_basic");
+    register_test(test_decoder_basic, "decoder_basic");
+    register_test(test_decoder_long_sentence, "decoder_long_sentence");
+    register_test(test_decoder_multiple_candidates, "decoder_multiple_candidates");
+    register_test(test_decoder_empty, "decoder_empty");
+
+    // Candidate ranker tests
+    register_test(test_ranker_frequency_ordering, "ranker_frequency_ordering");
+    register_test(test_ranker_complete_word_preference, "ranker_complete_word_preference");
+    register_test(test_ranker_stable_sorting, "ranker_stable_sorting");
+    register_test(test_ranker_decoder_integration_zhongguo, "ranker_decoder_integration_zhongguo");
+    register_test(test_ranker_decoder_integration_complete_word, "ranker_decoder_integration_complete_word");
+
+    // User dictionary tests
+    register_test(test_userdict_new_word_learning, "userdict_new_word_learning");
+    register_test(test_userdict_repeated_learning, "userdict_repeated_learning");
+    register_test(test_userdict_repeated_selection_improves_ranking, "userdict_repeated_selection_improves_ranking");
+    register_test(test_userdict_ranker_integration, "userdict_ranker_integration");
+    register_test(test_userdict_empty_does_not_change_ranking, "userdict_empty_does_not_change_ranking");
+    register_test(test_userdict_bonus_requires_injection, "userdict_bonus_requires_injection");
+    register_test(test_userdict_rejects_invalid_learning, "userdict_rejects_invalid_learning");
+    register_test(test_userdict_bonus_is_bounded_and_nonnegative, "userdict_bonus_is_bounded_and_nonnegative");
+
+    // User dictionary persistence tests
+    register_test(test_userdict_constructor_auto_load, "userdict_constructor_auto_load");
+    register_test(test_userdict_missing_file_success, "userdict_missing_file_success");
+    register_test(test_userdict_empty_file_success, "userdict_empty_file_success");
+    register_test(test_userdict_corrupted_lines_are_skipped, "userdict_corrupted_lines_are_skipped");
+    register_test(test_userdict_save_and_reload, "userdict_save_and_reload");
+    register_test(test_userdict_atomic_save_preserves_existing_file, "userdict_atomic_save_preserves_existing_file");
+    register_test(test_userdict_rejects_unserializable_fields, "userdict_rejects_unserializable_fields");
+    register_test(test_userdict_load_failure_is_observable_and_preserves_memory, "userdict_load_failure_is_observable_and_preserves_memory");
+
+
+    // Lexicon tests
+    register_test(test_word_entry_create, "word_entry_create");
+    register_test(test_word_entry_full_pinyin, "word_entry_full_pinyin");
+    register_test(test_word_entry_equality, "word_entry_equality");
+    register_test(test_lex_trie_insert_exact, "lex_trie_insert_exact");
+    register_test(test_lex_trie_search_no_match, "lex_trie_search_no_match");
+    register_test(test_lex_trie_prefix_search, "lex_trie_prefix_search");
+    register_test(test_lex_trie_multiple_entries_same_key, "lex_trie_multiple_entries_same_key");
+    register_test(test_lex_trie_entry_count, "lex_trie_entry_count");
+    register_test(test_loader_basic, "loader_basic");
+    register_test(test_loader_nihao_exists, "loader_nihao_exists");
+    register_test(test_loader_zhongguo_exists, "loader_zhongguo_exists");
+    register_test(test_lexicon_dict_search_exact, "lexicon_dict_search_exact");
+    register_test(test_lexicon_dict_search_prefix, "lexicon_dict_search_prefix");
+    register_test(test_lexicon_dict_from_loader, "lexicon_dict_from_loader");
+    register_test(test_decoder_with_lexicon_nihao, "decoder_with_lexicon_nihao");
+    register_test(test_decoder_with_lexicon_zhongguo, "decoder_with_lexicon_zhongguo");
+    register_test(test_decoder_with_lexicon_women, "decoder_with_lexicon_women");
+    register_test(test_decoder_with_lexicon_multi_path, "decoder_with_lexicon_multi_path");
+    register_test(test_decoder_with_lexicon_ninhao, "decoder_with_lexicon_ninhao");
+    // Pinyin splitter tests
+    register_test(test_normalize_basic, "normalize_basic");
+    register_test(test_trie_basic, "trie_basic");
+    register_test(test_splitter_nihao, "splitter_nihao");
+    register_test(test_splitter_xian, "splitter_xian");
+    register_test(test_fuzzy_basic, "fuzzy_basic");
+    register_test(test_splitter_empty, "splitter_empty");
+    register_test(test_splitter_long, "splitter_long");
+    register_test(test_splitter_apostrophe, "splitter_apostrophe");
+
+    for (int i = 0; i < g_test_count; ++i) {
+        printf("[ RUN  ] %s\n", g_tests[i].name);
+        g_tests[i].func();
+    }
+
+    printf("\n=== Results ===\n");
+    printf("Total:  %d\n", g_test_count);
+
+    return 0;
+}
+
