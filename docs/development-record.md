@@ -579,3 +579,47 @@ failures: 0
 
 旧 `src/input/pinyin/splitter` 的 `splitter_apostrophe` 测试仍是原有
 `SKIP (TODO)`；本轮没有修改旧 splitter。
+
+---
+
+## 2026-07-24：NianAnalyzer v1 Task 3 开发草稿（待续）
+
+本节用于下一开发窗口无缝继续，当前尚未开始 Task 3 源码实现。
+
+### 计划任务
+
+只实现 **Exact Weighted Segmentation Lattice**：
+
+- 新增 `src/input/analyzer/segmentation/segmenter.h`；
+- 新增 `src/input/analyzer/segmentation/segmenter.cpp`；
+- 从现有 `NormalizedInput` 和 `SyllableInventory` 构造加权切分 lattice；
+- 同时保留 `xian` 与 `xi -> an` 等合法多路径；
+- 严格遵守 apostrophe hard boundary；
+- 支持带惩罚的 incomplete tail；
+- 使用连续 `vector` / CSR 风格布局；
+- 限制每个位置的 edge 数，避免组合爆炸；
+- 不提前物化所有切分路径。
+
+### 开始前必读
+
+1. `docs/NEXT_SESSION_HANDOFF.md`
+2. `docs/superpowers/plans/2026-07-24-nian-analyzer-v1.md`
+3. `src/input/analyzer/types.h`
+4. `src/input/analyzer/config.h`
+5. `src/input/analyzer/normalization/normalizer.h`
+6. `src/input/analyzer/syllable/inventory.h`
+7. `tests/unit/test_analyzer.cpp`
+
+### 本阶段禁止范围
+
+不修改 `nian_split`、旧 pinyin splitter、Lexicon、DAG、Viterbi、Decoder、
+CandidateRanker、UserDictionary、InlinePreedit 或 Session；不提前实现 fuzzy、
+Analyzer orchestration、增量 cache 或 Decoder integration。
+
+### 完成标准
+
+- 按 TDD 分步实现；
+- Debug clean build 通过；
+- Release clean build 通过；
+- Debug/Release CTest 全部通过；
+- 完成后停止，等待 Task 3 复审。
