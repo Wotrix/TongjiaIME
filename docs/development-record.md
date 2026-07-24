@@ -533,7 +533,7 @@ tech.dict entries=12854 lines_loaded=12854 lines_skipped=0 errors=0
 
 ---
 
-## 2026-07-23：NianAnalyzer v1 Task 1 / Task 2 阶段检查点
+## 2026-07-24：NianAnalyzer v1 Task 1 / Task 2 阶段检查点
 
 本轮开始建立 NianIME v2 的 Input Understanding Layer，采用新增模块和
 Legacy Adapter 的渐进迁移方式，没有替换现有生产解码链路。
