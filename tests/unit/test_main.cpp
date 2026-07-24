@@ -119,6 +119,12 @@ void test_c_api_create_session();
 void test_c_api_handle_key();
 void test_c_api_null_param();
 
+// Analyzer core tests
+void test_analyzer_types_and_defaults();
+void test_analyzer_config_defaults();
+void test_analyzer_syllable_inventory();
+void test_analyzer_legacy_split_parity();
+
 
 // Lexicon tests
 void test_word_entry_create();
@@ -185,6 +191,12 @@ int main() {
     register_test(test_c_api_create_session, "c_api_create_session");
     register_test(test_c_api_handle_key, "c_api_handle_key");
     register_test(test_c_api_null_param, "c_api_null_param");
+
+    // Analyzer core tests
+    register_test(test_analyzer_types_and_defaults, "analyzer_types_and_defaults");
+    register_test(test_analyzer_config_defaults, "analyzer_config_defaults");
+    register_test(test_analyzer_syllable_inventory, "analyzer_syllable_inventory");
+    register_test(test_analyzer_legacy_split_parity, "analyzer_legacy_split_parity");
 
     // Dictionary tests
     register_test(test_memory_dict_exact_match, "memory_dict_exact_match");

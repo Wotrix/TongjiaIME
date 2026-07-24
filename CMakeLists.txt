@@ -52,6 +52,11 @@ target_sources(nian_core
         src/input/decoder/viterbi.cpp
         src/input/decoder/decoder.cpp
 
+        # input/analyzer
+        src/input/analyzer/adapters/legacy_split_adapter.cpp
+        src/input/analyzer/syllable/inventory.cpp
+        src/input/analyzer/resources.cpp
+
         # input/pinyin
         src/input/pinyin/syllable/trie.cpp
         src/input/pinyin/normalize/normalize.cpp

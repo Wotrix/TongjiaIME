@@ -17,6 +17,7 @@ add_executable(nian_tests
     unit/test_lexicon.cpp
     unit/test_voice_state_machine.cpp
     unit/test_c_api.cpp
+    unit/test_analyzer.cpp
 )
 
 target_link_libraries(nian_tests PRIVATE nian_core)

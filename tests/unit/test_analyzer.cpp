@@ -1,0 +1,108 @@
+// NianAnalyzer Phase 1 core contract tests.
+
+#include "engine/nian_split.h"
+#include "input/analyzer/adapters/legacy_split_adapter.h"
+#include "input/analyzer/config.h"
+#include "input/analyzer/resources.h"
+#include "input/analyzer/types.h"
+
+#include <cassert>
+#include <cstdio>
+#include <type_traits>
+
+namespace {
+
+using namespace nian::input::analyzer;
+
+void assert_segments_equal(const std::vector<std::string>& actual,
+                           const std::vector<std::string>& expected) {
+    assert(actual == expected);
+}
+
+} // namespace
+
+void test_analyzer_types_and_defaults() {
+    static_assert(std::is_same_v<NodeId, uint32_t>);
+    static_assert(std::is_same_v<EdgeId, uint32_t>);
+    static_assert(std::is_same_v<SyllableId, uint16_t>);
+    static_assert(sizeof(AnalysisNode) == 8);
+
+    const InputSnapshot snapshot{};
+    assert(snapshot.raw_input.empty());
+    assert(snapshot.cursor_position == 0);
+    assert(snapshot.mode == InputMode::Pinyin);
+    assert(snapshot.revision == 0);
+
+    const AnalysisNode node{};
+    assert(node.first_edge == 0);
+    assert(node.edge_count == 0);
+    assert(node.flags == 0);
+
+    const AnalysisEdge edge{};
+    assert(edge.to == 0);
+    assert(edge.syllable == kInvalidSyllableId);
+    assert(edge.kind == AnalysisKind::Unknown);
+    assert(edge.flags == kAnalysisNone);
+    assert(edge.cost == 0.0f);
+
+    const AnalysisLattice lattice{};
+    assert(lattice.nodes.empty());
+    assert(lattice.edges.empty());
+    printf("[  OK  ] analyzer_types_and_defaults\n");
+}
+
+void test_analyzer_config_defaults() {
+    const AnalyzerConfig config{};
+    assert(config.max_materialized_paths == 16);
+    assert(config.segmentation_beam_width == 32);
+    assert(config.max_edges_per_position == 16);
+    assert(config.max_fuzzy_edges_per_exact_edge == 2);
+    assert(config.max_analysis_cost == 8.0f);
+    assert(config.incomplete_tail_cost == 0.5f);
+    assert(config.fuzzy_base_cost == 0.75f);
+    assert(config.enable_fuzzy);
+    assert(!config.enable_jianpin);
+    assert(!config.enable_typo);
+    assert(!config.enable_mixed_input);
+    printf("[  OK  ] analyzer_config_defaults\n");
+}
+
+void test_analyzer_syllable_inventory() {
+    const auto resources = CreateDefaultAnalyzerResources();
+    const auto& inventory = resources->syllables();
+
+    assert(inventory.size() == 417);
+    const auto ni = inventory.Find("ni");
+    const auto hao = inventory.Find("hao");
+    const auto zhong = inventory.Find("zhong");
+    assert(ni.has_value());
+    assert(hao.has_value());
+    assert(zhong.has_value());
+    assert(!inventory.Find("xyz").has_value());
+    assert(inventory.Resolve(*ni) == "ni");
+    assert(inventory.Resolve(*hao) == "hao");
+    assert(inventory.Resolve(*zhong) == "zhong");
+    assert(inventory.Resolve(kInvalidSyllableId).empty());
+    assert(inventory.IsPrefix("zho"));
+    assert(!inventory.IsPrefix("xyz"));
+    printf("[  OK  ] analyzer_syllable_inventory\n");
+}
+
+void test_analyzer_legacy_split_parity() {
+    const LegacySplitAdapter adapter;
+
+    assert(adapter.syllables() == nian::engine::intact_pinyin_list());
+    assert(adapter.is_complete("ni") ==
+           (nian::engine::intact_pinyin_set().find("ni") != nian::engine::intact_pinyin_set().end()));
+    assert(adapter.is_complete("xyz") ==
+           (nian::engine::intact_pinyin_set().find("xyz") != nian::engine::intact_pinyin_set().end()));
+    assert(adapter.is_prefix("zho") ==
+           (nian::engine::prefix_pinyin_set().find("zho") != nian::engine::prefix_pinyin_set().end()));
+    assert(adapter.is_prefix("xyz") ==
+           (nian::engine::prefix_pinyin_set().find("xyz") != nian::engine::prefix_pinyin_set().end()));
+
+    assert_segments_equal(adapter.best_path("nihao"), nian::engine::cut_min_segments("nihao", true));
+    assert_segments_equal(adapter.best_path("nih", false), nian::engine::cut_min_segments("nih", false));
+    assert(adapter.explicit_segments("ni'hao") == nian::engine::segment("ni'hao"));
+    printf("[  OK  ] analyzer_legacy_split_parity\n");
+}
