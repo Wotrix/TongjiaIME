@@ -103,7 +103,7 @@ Required implementation changes:
 5. The old static dictionary interface delegates to the core dictionary
    contract; no second static dictionary storage remains.
 6. Empty modules do not remain in the build.
-7. Source comments and project documentation contain no `水杉`, `Shuishan`, or
-   `Metasequoia` identifiers.
+7. Source comments and project documentation contain none of the retired
+   legacy-origin labels.
 8. Debug and Release builds and CTest pass, with end-to-end tests covering
    pipeline candidate generation, selection, and the preserved C API entry.
