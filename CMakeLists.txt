@@ -54,6 +54,7 @@ target_sources(nian_core
 
         # input/analyzer
         src/input/analyzer/adapters/legacy_split_adapter.cpp
+        src/input/analyzer/normalization/normalizer.cpp
         src/input/analyzer/syllable/inventory.cpp
         src/input/analyzer/resources.cpp
 

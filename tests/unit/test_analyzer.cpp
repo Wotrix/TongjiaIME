@@ -3,6 +3,7 @@
 #include "engine/nian_split.h"
 #include "input/analyzer/adapters/legacy_split_adapter.h"
 #include "input/analyzer/config.h"
+#include "input/analyzer/normalization/normalizer.h"
 #include "input/analyzer/resources.h"
 #include "input/analyzer/types.h"
 
@@ -120,4 +121,105 @@ void test_analyzer_legacy_split_parity() {
     assert_segments_equal(adapter.best_path("nih", false), nian::engine::cut_min_segments("nih", false));
     assert(adapter.explicit_segments("ni'hao") == nian::engine::segment("ni'hao"));
     printf("[  OK  ] analyzer_legacy_split_parity\n");
+}
+
+void test_analyzer_normalizer_ascii_lowercase() {
+    const InputSnapshot input{"NiHao"};
+    const auto normalized = NormalizeInput(input);
+
+    assert(normalized.normalized_input == "nihao");
+    assert(normalized.invalid_character_count == 0);
+    printf("[  OK  ] analyzer_normalizer_ascii_lowercase\n");
+}
+
+void test_analyzer_normalizer_removes_whitespace_and_maps_boundaries() {
+    const InputSnapshot input{" Ni Hao "};
+    const auto normalized = NormalizeInput(input);
+
+    assert(normalized.normalized_input == "nihao");
+    assert(normalized.invalid_character_count == 0);
+    assert(normalized.normalized_to_raw ==
+           std::vector<uint32_t>({1, 2, 4, 5, 6, 8}));
+    assert(normalized.raw_to_normalized ==
+           std::vector<uint32_t>({0, 0, 1, 2, 2, 3, 4, 5, 5}));
+    printf("[  OK  ] analyzer_normalizer_removes_whitespace_and_maps_boundaries\n");
+}
+
+void test_analyzer_normalizer_canonicalizes_apostrophe_variants() {
+    const std::vector<std::string> inputs = {
+        "ni'hao", u8"ni\u2018hao", u8"ni\u2019hao", u8"ni\u02bchao", u8"ni\uff07hao"};
+
+    for (const auto& raw_input : inputs) {
+        const InputSnapshot input{raw_input};
+        const auto normalized = NormalizeInput(input);
+
+        assert(normalized.normalized_input == "ni'hao");
+        assert(normalized.hard_boundaries == std::vector<uint32_t>({2}));
+        assert(normalized.invalid_character_count == 0);
+    }
+    printf("[  OK  ] analyzer_normalizer_canonicalizes_apostrophe_variants\n");
+}
+
+void test_analyzer_normalizer_drops_invalid_ascii() {
+    const InputSnapshot input{"ni@hao"};
+    const auto normalized = NormalizeInput(input);
+
+    assert(normalized.normalized_input == "nihao");
+    assert(normalized.invalid_character_count == 1);
+    printf("[  OK  ] analyzer_normalizer_drops_invalid_ascii\n");
+}
+
+void test_analyzer_normalizer_counts_multibyte_invalid_once() {
+    const InputSnapshot input{u8"ni\u4f60hao"};
+    const auto normalized = NormalizeInput(input);
+
+    assert(normalized.normalized_input == "nihao");
+    assert(normalized.invalid_character_count == 1);
+    printf("[  OK  ] analyzer_normalizer_counts_multibyte_invalid_once\n");
+}
+
+void test_analyzer_normalizer_maps_unicode_apostrophe_boundaries() {
+    const std::string raw_input = u8"ni\u2019hao";
+    const InputSnapshot input{raw_input};
+    const auto normalized = NormalizeInput(input);
+
+    assert(normalized.normalized_to_raw ==
+           std::vector<uint32_t>({0, 1, 2, 5, 6, 7, 8}));
+    assert(normalized.raw_to_normalized ==
+           std::vector<uint32_t>({0, 1, 2, 2, 2, 3, 4, 5, 6}));
+    assert(normalized.normalized_to_raw[2] == 2);
+    assert(normalized.raw_to_normalized[3] == 2);
+    assert(normalized.raw_to_normalized[4] == 2);
+    assert(normalized.normalized_to_raw.back() == raw_input.size());
+    assert(normalized.raw_to_normalized.back() == normalized.normalized_input.size());
+    printf("[  OK  ] analyzer_normalizer_maps_unicode_apostrophe_boundaries\n");
+}
+
+void test_analyzer_normalizer_empty_input() {
+    const InputSnapshot input{};
+    const auto normalized = NormalizeInput(input);
+
+    assert(normalized.normalized_input.empty());
+    assert(normalized.normalized_to_raw == std::vector<uint32_t>({0}));
+    assert(normalized.raw_to_normalized == std::vector<uint32_t>({0}));
+    assert(normalized.hard_boundaries.empty());
+    assert(normalized.invalid_character_count == 0);
+    printf("[  OK  ] analyzer_normalizer_empty_input\n");
+}
+
+void test_analyzer_normalizer_owns_its_result() {
+    NormalizedInput normalized;
+    {
+        std::string raw_input = " Ni Hao ";
+        const InputSnapshot input{raw_input};
+        normalized = NormalizeInput(input);
+        raw_input.assign("changed");
+    }
+
+    assert(normalized.normalized_input == "nihao");
+    assert(normalized.normalized_to_raw ==
+           std::vector<uint32_t>({1, 2, 4, 5, 6, 8}));
+    assert(normalized.raw_to_normalized ==
+           std::vector<uint32_t>({0, 0, 1, 2, 2, 3, 4, 5, 5}));
+    printf("[  OK  ] analyzer_normalizer_owns_its_result\n");
 }
