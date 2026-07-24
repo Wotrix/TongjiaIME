@@ -123,6 +123,16 @@ void test_analyzer_legacy_split_parity() {
     printf("[  OK  ] analyzer_legacy_split_parity\n");
 }
 
+void test_analyzer_normalizer_uses_native_offset_types() {
+    static_assert(std::is_same_v<decltype(NormalizedInput{}.normalized_to_raw),
+                                 std::vector<size_t>>);
+    static_assert(std::is_same_v<decltype(NormalizedInput{}.raw_to_normalized),
+                                 std::vector<size_t>>);
+    static_assert(std::is_same_v<decltype(NormalizedInput{}.hard_boundaries),
+                                 std::vector<size_t>>);
+    printf("[  OK  ] analyzer_normalizer_uses_native_offset_types\n");
+}
+
 void test_analyzer_normalizer_ascii_lowercase() {
     const InputSnapshot input{"NiHao"};
     const auto normalized = NormalizeInput(input);
@@ -139,10 +149,40 @@ void test_analyzer_normalizer_removes_whitespace_and_maps_boundaries() {
     assert(normalized.normalized_input == "nihao");
     assert(normalized.invalid_character_count == 0);
     assert(normalized.normalized_to_raw ==
-           std::vector<uint32_t>({1, 2, 4, 5, 6, 8}));
+           std::vector<size_t>({1, 2, 4, 5, 6, 8}));
     assert(normalized.raw_to_normalized ==
-           std::vector<uint32_t>({0, 0, 1, 2, 2, 3, 4, 5, 5}));
+           std::vector<size_t>({0, 0, 1, 2, 2, 3, 4, 5, 5}));
     printf("[  OK  ] analyzer_normalizer_removes_whitespace_and_maps_boundaries\n");
+}
+
+void test_analyzer_normalizer_removes_unicode_whitespace() {
+    const std::vector<std::string> whitespace_sequences = {
+        "\x09", "\x0a", "\x0b", "\x0c", "\x0d", " ",
+        u8"\u0085", u8"\u00a0", u8"\u1680", u8"\u2000", u8"\u2001",
+        u8"\u2002", u8"\u2003", u8"\u2004", u8"\u2005", u8"\u2006",
+        u8"\u2007", u8"\u2008", u8"\u2009", u8"\u200a", u8"\u2028",
+        u8"\u2029", u8"\u202f", u8"\u205f", u8"\u3000"};
+
+    for (const auto& whitespace : whitespace_sequences) {
+        const std::string raw_input = "ni" + whitespace + "hao";
+        const auto normalized = NormalizeInput(InputSnapshot{raw_input});
+
+        assert(normalized.normalized_input == "nihao");
+        assert(normalized.invalid_character_count == 0);
+        assert(normalized.raw_to_normalized.size() == raw_input.size() + 1);
+        assert(normalized.normalized_to_raw.size() == normalized.normalized_input.size() + 1);
+        for (size_t offset = 2; offset <= 2 + whitespace.size(); ++offset) {
+            assert(normalized.raw_to_normalized[offset] == 2);
+        }
+        assert(normalized.normalized_to_raw.back() == raw_input.size());
+        assert(normalized.raw_to_normalized.back() == normalized.normalized_input.size());
+    }
+
+    const std::string leading_and_trailing = u8"\u2003Ni Hao\u3000";
+    const auto normalized = NormalizeInput(InputSnapshot{leading_and_trailing});
+    assert(normalized.normalized_input == "nihao");
+    assert(normalized.invalid_character_count == 0);
+    printf("[  OK  ] analyzer_normalizer_removes_unicode_whitespace\n");
 }
 
 void test_analyzer_normalizer_canonicalizes_apostrophe_variants() {
@@ -154,8 +194,18 @@ void test_analyzer_normalizer_canonicalizes_apostrophe_variants() {
         const auto normalized = NormalizeInput(input);
 
         assert(normalized.normalized_input == "ni'hao");
-        assert(normalized.hard_boundaries == std::vector<uint32_t>({2}));
+        assert(normalized.hard_boundaries == std::vector<size_t>({2}));
         assert(normalized.invalid_character_count == 0);
+
+        const size_t apostrophe_byte_count = raw_input.size() - 5;
+        assert(normalized.normalized_to_raw[2] == 2);
+        assert(normalized.normalized_to_raw[3] == 2 + apostrophe_byte_count);
+        for (size_t raw_offset = 3; raw_offset < 2 + apostrophe_byte_count; ++raw_offset) {
+            assert(normalized.raw_to_normalized[raw_offset] == 2);
+        }
+        assert(normalized.raw_to_normalized[2 + apostrophe_byte_count] == 3);
+        assert(normalized.normalized_to_raw.back() == raw_input.size());
+        assert(normalized.raw_to_normalized.back() == normalized.normalized_input.size());
     }
     printf("[  OK  ] analyzer_normalizer_canonicalizes_apostrophe_variants\n");
 }
@@ -175,7 +225,40 @@ void test_analyzer_normalizer_counts_multibyte_invalid_once() {
 
     assert(normalized.normalized_input == "nihao");
     assert(normalized.invalid_character_count == 1);
+    assert(normalized.normalized_to_raw ==
+           std::vector<size_t>({0, 1, 5, 6, 7, 8}));
+    assert(normalized.raw_to_normalized ==
+           std::vector<size_t>({0, 1, 2, 2, 2, 2, 3, 4, 5}));
     printf("[  OK  ] analyzer_normalizer_counts_multibyte_invalid_once\n");
+}
+
+void test_analyzer_normalizer_handles_malformed_utf8_sequences() {
+    const std::vector<std::string> malformed_sequences = {
+        std::string("\xc0\xaf", 2),
+        std::string("\xed\xa0\x80", 3),
+        std::string("\xf4\x90\x80\x80", 4),
+        std::string("\xe2\x80", 2),
+        std::string("\x80", 1)};
+
+    for (const auto& malformed : malformed_sequences) {
+        const std::string raw_input = "ni" + malformed + "hao";
+        const auto normalized = NormalizeInput(InputSnapshot{raw_input});
+
+        assert(normalized.normalized_input == "nihao");
+        assert(normalized.invalid_character_count == 1);
+        assert(normalized.raw_to_normalized.size() == raw_input.size() + 1);
+        assert(normalized.normalized_to_raw.size() == normalized.normalized_input.size() + 1);
+        for (size_t index = 1; index < normalized.raw_to_normalized.size(); ++index) {
+            assert(normalized.raw_to_normalized[index - 1] <=
+                   normalized.raw_to_normalized[index]);
+        }
+        for (size_t offset = 2; offset <= 2 + malformed.size(); ++offset) {
+            assert(normalized.raw_to_normalized[offset] == 2);
+        }
+        assert(normalized.normalized_to_raw.back() == raw_input.size());
+        assert(normalized.raw_to_normalized.back() == normalized.normalized_input.size());
+    }
+    printf("[  OK  ] analyzer_normalizer_handles_malformed_utf8_sequences\n");
 }
 
 void test_analyzer_normalizer_maps_unicode_apostrophe_boundaries() {
@@ -184,9 +267,9 @@ void test_analyzer_normalizer_maps_unicode_apostrophe_boundaries() {
     const auto normalized = NormalizeInput(input);
 
     assert(normalized.normalized_to_raw ==
-           std::vector<uint32_t>({0, 1, 2, 5, 6, 7, 8}));
+           std::vector<size_t>({0, 1, 2, 5, 6, 7, 8}));
     assert(normalized.raw_to_normalized ==
-           std::vector<uint32_t>({0, 1, 2, 2, 2, 3, 4, 5, 6}));
+           std::vector<size_t>({0, 1, 2, 2, 2, 3, 4, 5, 6}));
     assert(normalized.normalized_to_raw[2] == 2);
     assert(normalized.raw_to_normalized[3] == 2);
     assert(normalized.raw_to_normalized[4] == 2);
@@ -200,8 +283,8 @@ void test_analyzer_normalizer_empty_input() {
     const auto normalized = NormalizeInput(input);
 
     assert(normalized.normalized_input.empty());
-    assert(normalized.normalized_to_raw == std::vector<uint32_t>({0}));
-    assert(normalized.raw_to_normalized == std::vector<uint32_t>({0}));
+    assert(normalized.normalized_to_raw == std::vector<size_t>({0}));
+    assert(normalized.raw_to_normalized == std::vector<size_t>({0}));
     assert(normalized.hard_boundaries.empty());
     assert(normalized.invalid_character_count == 0);
     printf("[  OK  ] analyzer_normalizer_empty_input\n");
@@ -218,8 +301,8 @@ void test_analyzer_normalizer_owns_its_result() {
 
     assert(normalized.normalized_input == "nihao");
     assert(normalized.normalized_to_raw ==
-           std::vector<uint32_t>({1, 2, 4, 5, 6, 8}));
+           std::vector<size_t>({1, 2, 4, 5, 6, 8}));
     assert(normalized.raw_to_normalized ==
-           std::vector<uint32_t>({0, 0, 1, 2, 2, 3, 4, 5, 5}));
+           std::vector<size_t>({0, 0, 1, 2, 2, 3, 4, 5, 5}));
     printf("[  OK  ] analyzer_normalizer_owns_its_result\n");
 }

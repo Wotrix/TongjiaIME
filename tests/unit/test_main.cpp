@@ -124,11 +124,14 @@ void test_analyzer_types_and_defaults();
 void test_analyzer_config_defaults();
 void test_analyzer_syllable_inventory();
 void test_analyzer_legacy_split_parity();
+void test_analyzer_normalizer_uses_native_offset_types();
 void test_analyzer_normalizer_ascii_lowercase();
 void test_analyzer_normalizer_removes_whitespace_and_maps_boundaries();
+void test_analyzer_normalizer_removes_unicode_whitespace();
 void test_analyzer_normalizer_canonicalizes_apostrophe_variants();
 void test_analyzer_normalizer_drops_invalid_ascii();
 void test_analyzer_normalizer_counts_multibyte_invalid_once();
+void test_analyzer_normalizer_handles_malformed_utf8_sequences();
 void test_analyzer_normalizer_maps_unicode_apostrophe_boundaries();
 void test_analyzer_normalizer_empty_input();
 void test_analyzer_normalizer_owns_its_result();
@@ -205,15 +208,21 @@ int main() {
     register_test(test_analyzer_config_defaults, "analyzer_config_defaults");
     register_test(test_analyzer_syllable_inventory, "analyzer_syllable_inventory");
     register_test(test_analyzer_legacy_split_parity, "analyzer_legacy_split_parity");
+    register_test(test_analyzer_normalizer_uses_native_offset_types,
+                  "analyzer_normalizer_uses_native_offset_types");
     register_test(test_analyzer_normalizer_ascii_lowercase, "analyzer_normalizer_ascii_lowercase");
     register_test(test_analyzer_normalizer_removes_whitespace_and_maps_boundaries,
                   "analyzer_normalizer_removes_whitespace_and_maps_boundaries");
+    register_test(test_analyzer_normalizer_removes_unicode_whitespace,
+                  "analyzer_normalizer_removes_unicode_whitespace");
     register_test(test_analyzer_normalizer_canonicalizes_apostrophe_variants,
                   "analyzer_normalizer_canonicalizes_apostrophe_variants");
     register_test(test_analyzer_normalizer_drops_invalid_ascii,
                   "analyzer_normalizer_drops_invalid_ascii");
     register_test(test_analyzer_normalizer_counts_multibyte_invalid_once,
                   "analyzer_normalizer_counts_multibyte_invalid_once");
+    register_test(test_analyzer_normalizer_handles_malformed_utf8_sequences,
+                  "analyzer_normalizer_handles_malformed_utf8_sequences");
     register_test(test_analyzer_normalizer_maps_unicode_apostrophe_boundaries,
                   "analyzer_normalizer_maps_unicode_apostrophe_boundaries");
     register_test(test_analyzer_normalizer_empty_input, "analyzer_normalizer_empty_input");

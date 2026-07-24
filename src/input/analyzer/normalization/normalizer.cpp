@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -86,9 +85,13 @@ Utf8Token DecodeUtf8(std::string_view input, size_t offset) {
 }
 
 bool IsWhitespace(uint32_t codepoint) {
-    return codepoint == 0x09U || codepoint == 0x0aU || codepoint == 0x0bU ||
-           codepoint == 0x0cU || codepoint == 0x0dU || codepoint == 0x20U ||
-           codepoint == 0x00a0U || codepoint == 0x3000U;
+    return (codepoint >= 0x0009U && codepoint <= 0x000dU) ||
+           codepoint == 0x0020U || codepoint == 0x0085U ||
+           codepoint == 0x00a0U || codepoint == 0x1680U ||
+           (codepoint >= 0x2000U && codepoint <= 0x200aU) ||
+           codepoint == 0x2028U || codepoint == 0x2029U ||
+           codepoint == 0x202fU || codepoint == 0x205fU ||
+           codepoint == 0x3000U;
 }
 
 bool IsApostrophe(uint32_t codepoint) {
@@ -103,10 +106,10 @@ bool IsAsciiLetter(uint32_t codepoint) {
             codepoint <= static_cast<uint32_t>('z'));
 }
 
-void SetRawBoundaries(std::vector<uint32_t>* raw_to_normalized,
+void SetRawBoundaries(std::vector<size_t>* raw_to_normalized,
                       size_t raw_offset,
                       size_t byte_count,
-                      uint32_t normalized_offset) {
+                      size_t normalized_offset) {
     for (size_t index = 1; index <= byte_count; ++index) {
         (*raw_to_normalized)[raw_offset + index] = normalized_offset;
     }
@@ -117,12 +120,6 @@ void SetRawBoundaries(std::vector<uint32_t>* raw_to_normalized,
 NormalizedInput NormalizeInput(const InputSnapshot& input) {
     NormalizedInput result;
     const std::string_view raw_input = input.raw_input;
-    if (raw_input.size() > std::numeric_limits<uint32_t>::max()) {
-        result.normalized_to_raw.push_back(0);
-        result.raw_to_normalized.push_back(0);
-        return result;
-    }
-
     result.raw_to_normalized.assign(raw_input.size() + 1, 0);
 
     std::string canonical_input;
@@ -131,8 +128,7 @@ NormalizedInput NormalizeInput(const InputSnapshot& input) {
 
     for (size_t raw_offset = 0; raw_offset < raw_input.size();) {
         const Utf8Token token = DecodeUtf8(raw_input, raw_offset);
-        const uint32_t normalized_offset =
-            static_cast<uint32_t>(canonical_input.size());
+        const size_t normalized_offset = canonical_input.size();
         SetRawBoundaries(&result.raw_to_normalized,
                          raw_offset,
                          token.byte_count,
@@ -149,19 +145,19 @@ NormalizedInput NormalizeInput(const InputSnapshot& input) {
 
         if (canonical_character != '\0') {
             canonical_input.push_back(canonical_character);
-            result.normalized_to_raw.push_back(static_cast<uint32_t>(raw_offset));
+            result.normalized_to_raw.push_back(raw_offset);
             result.raw_to_normalized[raw_offset + token.byte_count] =
-                static_cast<uint32_t>(canonical_input.size());
+                canonical_input.size();
         }
 
         raw_offset += token.byte_count;
     }
 
     result.normalized_input = nian::input::pinyin::normalize(canonical_input);
-    result.normalized_to_raw.push_back(static_cast<uint32_t>(raw_input.size()));
+    result.normalized_to_raw.push_back(raw_input.size());
     for (size_t index = 0; index < result.normalized_input.size(); ++index) {
         if (result.normalized_input[index] == '\'') {
-            result.hard_boundaries.push_back(static_cast<uint32_t>(index));
+            result.hard_boundaries.push_back(index);
         }
     }
 

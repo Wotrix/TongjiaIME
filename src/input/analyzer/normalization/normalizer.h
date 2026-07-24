@@ -3,6 +3,7 @@
 
 #include "input/analyzer/types.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -21,9 +22,9 @@ namespace nian::input::analyzer {
 // ASCII apostrophes.
 struct NormalizedInput {
     std::string normalized_input;
-    std::vector<uint32_t> normalized_to_raw;
-    std::vector<uint32_t> raw_to_normalized;
-    std::vector<uint32_t> hard_boundaries;
+    std::vector<size_t> normalized_to_raw;
+    std::vector<size_t> raw_to_normalized;
+    std::vector<size_t> hard_boundaries;
     uint32_t invalid_character_count = 0;
 };
 
