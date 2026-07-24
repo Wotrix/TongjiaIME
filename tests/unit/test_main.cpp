@@ -168,6 +168,17 @@ void test_candidate_generator_deterministic_tie();
 void test_candidate_generator_fuzzy_cost();
 void test_candidate_generator_long_input_pruning();
 
+// Analyzer candidate pipeline / decoder adapter integration tests
+void test_decoder_integration_nihao_pipeline();
+void test_decoder_integration_zhongguo_pipeline();
+void test_decoder_integration_multi_span_combination();
+void test_decoder_integration_multiple_candidate_ranking();
+void test_decoder_integration_fuzzy_candidate();
+void test_decoder_integration_top_k();
+void test_decoder_integration_deterministic();
+void test_decoder_integration_empty_input();
+void test_decoder_integration_unknown_input();
+
 
 // Lexicon tests
 void test_word_entry_create();
@@ -314,6 +325,26 @@ int main() {
                   "candidate_generator_fuzzy_cost");
     register_test(test_candidate_generator_long_input_pruning,
                   "candidate_generator_long_input_pruning");
+
+    // Analyzer candidate pipeline / decoder adapter integration tests
+    register_test(test_decoder_integration_nihao_pipeline,
+                  "decoder_integration_nihao_pipeline");
+    register_test(test_decoder_integration_zhongguo_pipeline,
+                  "decoder_integration_zhongguo_pipeline");
+    register_test(test_decoder_integration_multi_span_combination,
+                  "decoder_integration_multi_span_combination");
+    register_test(test_decoder_integration_multiple_candidate_ranking,
+                  "decoder_integration_multiple_candidate_ranking");
+    register_test(test_decoder_integration_fuzzy_candidate,
+                  "decoder_integration_fuzzy_candidate");
+    register_test(test_decoder_integration_top_k,
+                  "decoder_integration_top_k");
+    register_test(test_decoder_integration_deterministic,
+                  "decoder_integration_deterministic");
+    register_test(test_decoder_integration_empty_input,
+                  "decoder_integration_empty_input");
+    register_test(test_decoder_integration_unknown_input,
+                  "decoder_integration_unknown_input");
 
     // Dictionary tests
     register_test(test_memory_dict_exact_match, "memory_dict_exact_match");

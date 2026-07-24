@@ -51,6 +51,7 @@ target_sources(nian_core
         src/input/decoder/dag.cpp
         src/input/decoder/viterbi.cpp
         src/input/decoder/decoder.cpp
+        src/input/decoder/decoder_adapter.cpp
 
         # input/analyzer
         src/input/analyzer/analyzer.cpp
