@@ -1,14 +1,11 @@
 #ifndef NIAN_INPUT_CANDIDATE_CANDIDATE_GENERATOR_H_
 #define NIAN_INPUT_CANDIDATE_CANDIDATE_GENERATOR_H_
 
+#include "engine/nian_dict.h"
 #include "input/analyzer/types.h"
 #include "input/candidate/candidate.h"
 
 #include <cstddef>
-
-namespace nian::input::lexicon {
-class LexiconDict;
-}
 
 namespace nian::input::candidate {
 
@@ -26,7 +23,7 @@ struct CandidateGeneratorConfig {
 // higher dictionary frequency, then stable lexical/span tie-breakers.
 CandidateList GenerateCandidates(
     const analyzer::AnalysisResult& analysis,
-    const lexicon::LexiconDict& lexicon,
+    const engine::IDict& dictionary,
     const CandidateGeneratorConfig& config = CandidateGeneratorConfig{});
 
 } // namespace nian::input::candidate

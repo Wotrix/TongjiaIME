@@ -53,6 +53,9 @@ public:
     virtual Status UpdateFrequency(std::string_view word, uint32_t delta) = 0;
 };
 
+IDictionary* CreateStaticDict();
+void DestroyStaticDict(IDictionary* dictionary);
+
 } // namespace nian::input
 
 #endif // NIAN_INPUT_DICTIONARY_INTERFACE_H_

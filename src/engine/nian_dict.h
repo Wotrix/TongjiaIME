@@ -29,7 +29,6 @@ struct DictResult {
 };
 
 // Dictionary interface
-// Implementations: SqliteDict (reads msime.db), MemoryDict (for testing)
 class IDict {
 public:
     virtual ~IDict() = default;
@@ -59,7 +58,6 @@ public:
 // Create a memory-based dictionary (for testing)
 IDict* CreateMemoryDict();
 
-// Create a SQLite-based dictionary (reads msime.db)
 IDict* CreateSqliteDict();
 
 // Destroy dictionary

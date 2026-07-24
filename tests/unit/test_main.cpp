@@ -45,6 +45,7 @@ void test_memory_dict_sort_by_frequency();
 void test_memory_dict_no_match();
 void test_memory_dict_limit();
 void test_embedded_dict_real_data();
+void test_legacy_static_dictionary_adapter();
 
 // Decoder tests
 void test_dag_basic();
@@ -195,6 +196,7 @@ void test_loader_zhongguo_exists();
 void test_lexicon_dict_search_exact();
 void test_lexicon_dict_search_prefix();
 void test_lexicon_dict_from_loader();
+void test_lexicon_dict_open_loads_text_file();
 void test_decoder_with_lexicon_nihao();
 void test_decoder_with_lexicon_zhongguo();
 void test_decoder_with_lexicon_women();
@@ -408,6 +410,10 @@ int main() {
     register_test(test_lexicon_dict_search_exact, "lexicon_dict_search_exact");
     register_test(test_lexicon_dict_search_prefix, "lexicon_dict_search_prefix");
     register_test(test_lexicon_dict_from_loader, "lexicon_dict_from_loader");
+    register_test(test_lexicon_dict_open_loads_text_file,
+                  "lexicon_dict_open_loads_text_file");
+    register_test(test_legacy_static_dictionary_adapter,
+                  "legacy_static_dictionary_adapter");
     register_test(test_decoder_with_lexicon_nihao, "decoder_with_lexicon_nihao");
     register_test(test_decoder_with_lexicon_zhongguo, "decoder_with_lexicon_zhongguo");
     register_test(test_decoder_with_lexicon_women, "decoder_with_lexicon_women");

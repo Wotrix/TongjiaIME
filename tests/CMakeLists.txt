@@ -15,6 +15,7 @@ add_executable(nian_tests
     unit/test_userdict_persistence.cpp
     unit/test_pinyin_splitter.cpp
     unit/test_lexicon.cpp
+    unit/test_dictionary_compat.cpp
     unit/test_voice_state_machine.cpp
     unit/test_c_api.cpp
     unit/test_analyzer.cpp

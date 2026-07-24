@@ -189,6 +189,15 @@ void test_lexicon_dict_from_loader() {
     printf("[  OK  ] lexicon_dict_from_loader: %zu entries\n", dict.trie().entry_count());
 }
 
+void test_lexicon_dict_open_loads_text_file() {
+    nian::input::lexicon::LexiconDict dict;
+    assert(dict.open(std::string(NIAN_TEST_DATA_DIR) + "/core.dict"));
+    const auto result = dict.search_exact("nihao");
+    assert(!result.entries.empty());
+    assert(result.entries.front().word == "你好");
+    std::printf("[  OK  ] lexicon_dict_open_loads_text_file\n");
+}
+
 void test_decoder_with_lexicon_nihao() {
     auto lr = load_core_dict();
     LexiconDict dict;

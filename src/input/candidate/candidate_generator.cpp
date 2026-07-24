@@ -1,7 +1,6 @@
 #include "input/candidate/candidate_generator.h"
 
 #include "input/analyzer/resources.h"
-#include "input/lexicon/dictionary.h"
 
 #include <algorithm>
 #include <cmath>
@@ -128,7 +127,7 @@ bool RetainBestState(
 
 CandidateList GenerateCandidates(
     const analyzer::AnalysisResult& analysis,
-    const lexicon::LexiconDict& lexicon,
+    const engine::IDict& dictionary,
     const CandidateGeneratorConfig& config) {
     const size_t max_candidates = std::min(
         config.max_candidates, kMaxGeneratedCandidates);
@@ -136,7 +135,7 @@ CandidateList GenerateCandidates(
         config.max_words_per_span, kMaxWordsPerCandidateSpan);
     if (max_candidates == 0 || max_words_per_span == 0 ||
         analysis.resources == nullptr || analysis.lattice.nodes.empty() ||
-        !lexicon.is_open()) {
+        !dictionary.is_open()) {
         return {};
     }
 
@@ -220,7 +219,7 @@ CandidateList GenerateCandidates(
                 }
                 next.end = edge.span.normalized_end;
 
-                auto exact = lexicon.search_exact(next.pinyin);
+                auto exact = dictionary.search_exact(next.pinyin);
                 std::sort(
                     exact.entries.begin(),
                     exact.entries.end(),
@@ -256,7 +255,7 @@ CandidateList GenerateCandidates(
                 }
 
                 const bool has_dictionary_prefix =
-                    !lexicon.search_prefix(next.pinyin, 1).entries.empty();
+                    !dictionary.search_prefix(next.pinyin, 1).entries.empty();
                 if (has_dictionary_prefix && RetainBestState(best_cost, next)) {
                     frontier.push(std::move(next));
                 }

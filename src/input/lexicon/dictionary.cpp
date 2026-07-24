@@ -1,6 +1,9 @@
 // nian-ime-core/src/input/lexicon/dictionary.cpp
 #include "input/lexicon/dictionary.h"
+#include "input/lexicon/loader.h"
+
 #include <algorithm>
+#include <utility>
 
 namespace nian::input::lexicon {
 
@@ -9,7 +12,22 @@ static engine::DictEntry to_engine_entry(const WordEntry& we) {
 }
 
 bool LexiconDict::open(const std::string& path) {
-    (void)path;
+    if (path.empty()) {
+        opened_ = true;
+        return true;
+    }
+
+    const LoadResult loaded = load_text_dict(path);
+    if (loaded.entries.empty() && !loaded.errors.empty()) {
+        opened_ = false;
+        return false;
+    }
+
+    LexTrie loaded_trie;
+    for (const WordEntry& entry : loaded.entries) {
+        loaded_trie.insert(entry);
+    }
+    trie_ = std::move(loaded_trie);
     opened_ = true;
     return true;
 }
