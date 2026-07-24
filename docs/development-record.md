@@ -2,6 +2,45 @@
 
 ## 里程碑
 
+### 2026-07-23：真实多源词库构建管线
+
+**完成：**
+
+- 建立 `tools/nlf_builder` 离线词库构建系统，支持 NLF v1 中间格式和
+  runtime `.dict` 导出。
+- 接入固定版本的 THUOCL、Rime 和 Jieba 真实上游词库，原始数据统一保存在
+  `third_party/`，与 `data/generated/` 生成物分离。
+- 完成 Rime、Jieba、THUOCL source adapter、同源去重、跨源词频合并、
+  中文过滤、拼音生成和确定性排序。
+- 正式生成 `core.nlf`、`tech.nlf`、`core.dict`、`tech.dict` 和
+  `skipped.tsv`。
+- `core` 词库达到 2,084,549 条，`tech` 词库达到 12,854 条。
+- Python 测试 37 项通过，CTest 1/1 通过；现有 C++ loader 对正式生成词库
+  实现零跳过、零错误加载，`LexTrie` 插入和精确查询验证通过。
+
+**技术决策：**
+
+- 词库构建保持纯离线，不修改 C++ runtime、loader、decoder、DAG、
+  Viterbi、拼音切分器或词库运行时架构。
+- 同一来源的重复词保留最高词频，不同来源的同词词频相加；source 信息仅用于
+  构建统计和调试，不增加 NLF 第五列。
+- Rime 和 Jieba 进入 `core/common`，THUOCL IT 独立进入 `tech`。
+- 上游版本通过 commit 固定，Jieba 官方 `dict.txt` 额外使用 Git blob
+  校验，保证生成过程可复现。
+
+**正式产物：**
+
+```text
+data/generated/
+├── core.nlf       2,084,549 entries
+├── core.dict      2,084,549 entries
+├── tech.nlf          12,854 entries
+├── tech.dict         12,854 entries
+└── skipped.tsv        3,599 skipped rows
+```
+
+---
+
 ### 2026-07-22：词库模块 nian_lexicon
 
 **完成：**
@@ -425,6 +464,19 @@ tech.dict entries=12854 lines_loaded=12854 lines_skipped=0 errors=0
 在前一阶段真实 Rime 验证之后，已补齐官方 Jieba 数据，并完成 THUOCL、
 Rime、Jieba 三源正式构建。该阶段仍只修改离线词库来源、生成物和文档，
 没有修改 C++ runtime、`nian_lexicon`、decoder、DAG、Viterbi 或拼音引擎。
+
+**本日开发进度：**
+
+- 下载并固定 `fxsjy/jieba` 官方版本，使用稀疏 checkout 接入真实
+  `jieba/dict.txt`，完成 commit 与 Git blob 双重校验。
+- 保留已经完成的 THUOCL 管线和 Rime 24 个顶层词典，执行
+  THUOCL + Rime + Jieba 三源正式构建。
+- 更新 `data/generated` 下的 NLF v1 中间文件、runtime `.dict` 和
+  `skipped.tsv`，记录三源统计及生成文件 SHA-256。
+- 完成 Python 单元测试、C++ CTest、现有 loader 直读和 `LexTrie`
+  精确检索验证。
+- 清理下载 ZIP、解压目录、临时 smoke 构建和临时 C++ 验证程序，仅保留
+  固定版本的上游源文件与正式生成物。
 
 **Jieba 上游固定：**
 
