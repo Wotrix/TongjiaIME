@@ -81,6 +81,7 @@ target_sources(nian_core
         src/input/dictionary/user_dict.cpp
         src/input/candidate/generator.cpp
         src/input/candidate/candidate_generator.cpp
+        src/input/pipeline/candidate_pipeline.cpp
         src/input/candidate/traditional_ranker.cpp
         src/input/candidate/merger.cpp
         src/input/ranker/ranker.cpp

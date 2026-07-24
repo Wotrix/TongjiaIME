@@ -169,6 +169,9 @@ void test_candidate_generator_deterministic_tie();
 void test_candidate_generator_fuzzy_cost();
 void test_candidate_generator_long_input_pruning();
 
+// Runtime candidate pipeline tests
+void test_candidate_pipeline_nihao();
+
 // Analyzer candidate pipeline / decoder adapter integration tests
 void test_decoder_integration_nihao_pipeline();
 void test_decoder_integration_zhongguo_pipeline();
@@ -327,6 +330,10 @@ int main() {
                   "candidate_generator_fuzzy_cost");
     register_test(test_candidate_generator_long_input_pruning,
                   "candidate_generator_long_input_pruning");
+
+    // Runtime candidate pipeline tests
+    register_test(test_candidate_pipeline_nihao,
+                  "candidate_pipeline_nihao");
 
     // Analyzer candidate pipeline / decoder adapter integration tests
     register_test(test_decoder_integration_nihao_pipeline,
