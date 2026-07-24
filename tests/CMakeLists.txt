@@ -20,6 +20,7 @@ add_executable(nian_tests
     unit/test_c_api.cpp
     unit/test_analyzer.cpp
     unit/test_candidate_generator.cpp
+    unit/test_session_pipeline.cpp
     unit/test_candidate_pipeline.cpp
     unit/test_decoder_integration.cpp
 )

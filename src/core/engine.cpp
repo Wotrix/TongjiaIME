@@ -5,6 +5,9 @@
 #include <string>
 #include "core/engine.h"
 #include "ai/ai_enhancer_interface.h"
+#include "engine/nian_dict_embedded.h"
+#include "input/lexicon/dictionary.h"
+#include "input/analyzer/resources.h"
 #include "base/logger.h"
 
 namespace nian::core {
@@ -23,6 +26,25 @@ Status Engine::Init(const EngineConfig& config) {
 
     if (initialized_) return base::kOk;
 
+    // Initialize dictionary
+    if (config.dict_path.empty()) {
+        dictionary_.reset(engine::CreateDictEmbedded(), engine::DestroyDict);
+        dictionary_->open("");
+    } else {
+        auto* lex = input::lexicon::CreateLexiconDict();
+        if (!lex->open(config.dict_path)) {
+            delete lex;
+            return base::kEngineError;
+        }
+        dictionary_.reset(lex, engine::DestroyDict);
+    }
+
+    // Initialize analyzer resources
+    analyzer_resources_ = input::analyzer::CreateDefaultAnalyzerResources();
+    if (!analyzer_resources_) {
+        dictionary_.reset();
+        return base::kEngineError;
+    }
 
     if (config.enable_ai) {
         ai_enhancer_.reset(ai::CreateAiEnhancer());
@@ -35,6 +57,8 @@ Status Engine::Init(const EngineConfig& config) {
 void Engine::Shutdown() {
     NIAN_LOG_INFO("Engine::Shutdown called");
     ai_enhancer_.reset();
+    dictionary_.reset();
+    analyzer_resources_.reset();
     initialized_ = false;
 }
 

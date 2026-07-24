@@ -119,6 +119,9 @@ void test_c_api_create_engine();
 void test_c_api_create_session();
 void test_c_api_handle_key();
 void test_c_api_null_param();
+void test_c_api_commit_candidate();
+void test_session_generates_pipeline_candidates();
+void test_session_commits_selected_pipeline_candidate();
 
 // Analyzer core tests
 void test_analyzer_types_and_defaults();
@@ -250,6 +253,11 @@ int main() {
     register_test(test_c_api_create_session, "c_api_create_session");
     register_test(test_c_api_handle_key, "c_api_handle_key");
     register_test(test_c_api_null_param, "c_api_null_param");
+    register_test(test_c_api_commit_candidate, "c_api_commit_candidate");
+    register_test(test_session_generates_pipeline_candidates,
+                  "session_generates_pipeline_candidates");
+    register_test(test_session_commits_selected_pipeline_candidate,
+                  "session_commits_selected_pipeline_candidate");
 
     // Analyzer core tests
     register_test(test_analyzer_types_and_defaults, "analyzer_types_and_defaults");

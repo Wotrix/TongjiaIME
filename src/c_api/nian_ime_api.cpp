@@ -25,6 +25,7 @@ nian_status_t nian_engine_create(const nian_config_t config, nian_engine_t* out_
 
     auto* engine = core::Engine::GetInstance();
     core::EngineConfig engine_config;
+    engine_config.enable_ai = false;
 
     if (config) {
 
@@ -46,10 +47,12 @@ void nian_engine_destroy(nian_engine_t engine) {
 
 
 nian_status_t nian_session_create(nian_engine_t engine, nian_session_t* out_session) {
-    (void)engine;
-    if (!out_session) return NIAN_ERROR_INVALID_PARAM;
+    if (!engine || !out_session) return NIAN_ERROR_INVALID_PARAM;
 
-    auto* session = new core::Session();
+    auto* core_engine = reinterpret_cast<core::Engine*>(engine);
+    if (!core_engine->IsInitialized()) return NIAN_ERROR_NOT_INITIALIZED;
+
+    auto* session = new core::Session(*core_engine);
     auto status = session->Init();
     if (status != base::kOk) {
         delete session;

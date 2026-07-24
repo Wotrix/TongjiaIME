@@ -15,6 +15,8 @@
 #include "base/status.h"
 #include "ai/ai_enhancer_interface.h"
 #include "voice/recognizer_interface.h"
+#include "engine/nian_dict.h"
+#include "input/analyzer/resources.h"
 
 namespace nian::core {
 
@@ -44,6 +46,12 @@ public:
 
     ai::IAiEnhancer* GetAiEnhancer() const;
 
+    std::shared_ptr<engine::IDict> GetDictionary() const {
+        return dictionary_;
+    }
+    std::shared_ptr<const input::analyzer::AnalyzerResources> GetAnalyzerResources() const {
+        return analyzer_resources_;
+    }
 
     void SetVoiceRecognizerFactory(CreateRecognizerFunc factory);
 
@@ -62,6 +70,8 @@ private:
     bool initialized_ = false;
     std::unique_ptr<ai::IAiEnhancer> ai_enhancer_;
     CreateRecognizerFunc voice_factory_ = nullptr;
+    std::shared_ptr<engine::IDict> dictionary_;
+    std::shared_ptr<const input::analyzer::AnalyzerResources> analyzer_resources_;
 };
 
 } // namespace nian::core

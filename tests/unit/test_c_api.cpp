@@ -2,6 +2,7 @@
 #include "nian_ime/nian_ime.h"
 #include <cstdio>
 #include <cassert>
+#include <string>
 
 void test_c_api_create_engine() {
     nian_engine_t engine = nullptr;
@@ -52,3 +53,28 @@ void test_c_api_null_param() {
     assert(status == NIAN_ERROR_INVALID_PARAM);
     printf("[  OK  ] c_api_null_param\n");
 }
+void test_c_api_commit_candidate() {
+    nian_engine_t engine = nullptr;
+    nian_engine_create(nullptr, &engine);
+
+    nian_session_t session = nullptr;
+    nian_session_create(engine, &session);
+
+    char composition[256] = {0};
+    char candidates[1024] = {0};
+    size_t comp_len = 0, cand_len = 0;
+
+    for (char ch : std::string("nihao")) {
+        nian_session_handle_key(session, static_cast<uint32_t>(ch), 0,
+            composition, sizeof(composition), &comp_len,
+            candidates, sizeof(candidates), &cand_len);
+    }
+
+    auto status = nian_session_commit_candidate(session, 0);
+    assert(status == NIAN_OK);
+
+    nian_session_destroy(session);
+    nian_engine_destroy(engine);
+    printf("[  OK  ] c_api_commit_candidate\n");
+}
+

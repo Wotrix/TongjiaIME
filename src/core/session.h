@@ -16,9 +16,13 @@
 
 
 #include "base/status.h"
+#include "core/engine.h"
 #include "input/context.h"
 #include "input/pinyin/engine.h"
 #include "input/candidate/interface.h"
+#include "input/pipeline/candidate_pipeline.h"
+#include "input/ranker/ranker.h"
+#include "input/userdict/user_dictionary.h"
 #include "voice/state_machine.h"
 
 
@@ -29,6 +33,7 @@ namespace nian::core {
 class Session {
 public:
     Session();
+    explicit Session(Engine& engine);
     ~Session();
 
 
@@ -52,9 +57,13 @@ public:
     voice::VoiceStateMachine& GetVoiceStateMachine() { return voice_state_; }
 
 private:
+    Engine* engine_ = nullptr;
     std::unique_ptr<input::IContext> context_;
-    std::unique_ptr<input::pinyin::IPinyinEngine> pinyin_engine_;
-    std::unique_ptr<input::ICandidateRanker> ranker_;
+    std::unique_ptr<input::userdict::UserDictionary> user_dictionary_;
+    std::unique_ptr<input::ranker::CandidateRanker> ranker_;
+    std::unique_ptr<input::pipeline::CandidatePipeline> pipeline_;
+    std::string composition_;
+    input::candidate::CandidateList pipeline_candidates_;
     voice::VoiceStateMachine voice_state_;
 };
 
