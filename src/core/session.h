@@ -18,8 +18,6 @@
 #include "base/status.h"
 #include "core/engine.h"
 #include "input/context.h"
-#include "input/pinyin/engine.h"
-#include "input/candidate/interface.h"
 #include "input/pipeline/candidate_pipeline.h"
 #include "input/ranker/ranker.h"
 #include "input/userdict/user_dictionary.h"
