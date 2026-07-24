@@ -15,7 +15,6 @@
 
 
 #include "input/context.h"
-#include "input/candidate/interface.h"
 #include "base/status.h"
 
 
@@ -31,7 +30,7 @@ enum class CommitStrategy : uint8_t {
 
 class InputIntegrator {
 public:
-    explicit InputIntegrator(input::IContext* context, input::ICandidateRanker* ranker);
+    explicit InputIntegrator(input::IContext* context);
 
     Status CommitRecognitionResult(
         const char* text,
@@ -43,7 +42,6 @@ public:
 
 private:
     input::IContext* context_;
-    input::ICandidateRanker* ranker_;
 };
 
 } // namespace nian::voice

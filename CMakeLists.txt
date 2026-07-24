@@ -1,8 +1,8 @@
-# nian-ime-core/CMakeLists.txt
+# nian-ime/CMakeLists.txt
 # 顶层构建：纯 C++17，零平台依赖
 
 cmake_minimum_required(VERSION 3.25)
-project(nian-ime-core
+project(nian-ime
     VERSION 0.1.0
     LANGUAGES CXX
     DESCRIPTION "NianIME Cross-Platform Core Engine"
@@ -123,6 +123,9 @@ if(NIAN_BUILD_TESTS)
 endif()
 
 # === 基准测试 ===
+# === Demo ===
+add_subdirectory(tools/demo)
+
 option(NIAN_BUILD_BENCHMARKS "Build benchmarks" OFF)
 if(NIAN_BUILD_BENCHMARKS)
     add_subdirectory(benchmarks)

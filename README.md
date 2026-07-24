@@ -1,6 +1,6 @@
-# NianIME Core
+# NianIME（念输入法）
 
-跨平台 AI 输入法核心引擎，基于 C++17 构建，零平台依赖。
+跨平台 AI 输入法核心引擎，基于 C++17 构建，零平台依赖。正式项目代号 `nian-ime`。
 
 ## 项目目标
 
@@ -56,8 +56,6 @@
 ### ❌ 未实现
 
 - 用户词库（SQLite + 词频学习）
-- AI 扩展接口
-- 平台适配层（TSF/Cocoa/Android/iOS）
 
 ## 数据流
 
@@ -80,16 +78,16 @@ ViterbiDecoder::decode() - Viterbi 搜索最优路径
 ## 构建
 
 ```powershell
-cd "E:\Development projects\Nian\nian-ime-core"
-cmake -S . -B build_vs -G "Visual Studio 17 2022" -A x64 -DNIAN_BUILD_TESTS=ON
-cmake --build build_vs --config Debug
+cd "E:\Development projects\Nian\nian-ime"
+cmake -S . -B build-debug -G "Visual Studio 17 2022" -A x64 -DNIAN_BUILD_TESTS=ON
+cmake --build build-debug --config Debug
 ```
 
 ## 运行测试
 
 ```powershell
-cd build_vs/tests
-.\Debug\nian_tests.exe
+cd build-debug/tests
+.\nian_tests.exe
 ```
 
 ## 项目结构
@@ -117,9 +115,9 @@ src/
 │       └── splitter/    ← 多路径切分器
 ├── base/                ← 基础工具层
 ├── platform/            ← 平台能力抽象（纯接口）
-├── core/                ← 引擎内核（待实现）
-├── ai/                  ← AI 扩展层（待实现）
-├── voice/               ← 语音扩展层（待实现）
+├── core/                ← 引擎内核
+├── ai/                  ← AI 扩展层
+├── voice/               ← 语音扩展层
 └── c_api/               ← C ABI 薄层
 ```
 
@@ -132,7 +130,6 @@ src/
 
 ## 参考资源
 
-- 水杉输入法 GitHub：https://github.com/metasequoiaime
 - Windows TSF 文档：https://docs.microsoft.com/en-us/windows/win32/tsf/text-services-framework
 
 ## 详细文档

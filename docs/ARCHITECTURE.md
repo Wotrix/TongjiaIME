@@ -264,7 +264,7 @@ serialize entries in deterministic word order
 - `learn()` 不自动触发磁盘写入，避免频繁 I/O，并保持学习与持久化解耦。
 
 
-### 5.7 候选生成管线（Candidate Pipeline）
+### 5.8 候选生成管线（Candidate Pipeline）（Candidate Pipeline）
 
 NianIME Core 内部核心候选生成路径：
 

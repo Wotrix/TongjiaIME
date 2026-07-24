@@ -19,10 +19,7 @@ __pycache__/
 .pytest_cache/
 
 # Generated dictionaries and reports
-/data/generated/*.dict
-/data/generated/*.nlf
-/data/generated/*.tsv
-
+/data/dictionary/generated/
 # Downloaded third-party source trees
 /third_party/*/source/
 
@@ -39,7 +36,13 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .superpowers/
+.vscode/
+.vs/
 *.py
 gen_*.py
 fix_*.py
 edit_*.py
+# Private docs (not for public repository)
+docs/NEXT_SESSION_HANDOFF.md
+docs/development-record.md
+docs/superpowers/

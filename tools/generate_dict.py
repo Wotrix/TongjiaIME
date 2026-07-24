@@ -3,7 +3,7 @@
 tools/generate_dict.py
 Generates embedded dictionary data for nian-ime-core.
 
-Input: msime.db (SQLite database from MetasequoiaIME)
+Input: msime.db (SQLite database)
 Output: src/engine/nian_dict_data.inc (C++ include file with embedded data)
 
 Usage:

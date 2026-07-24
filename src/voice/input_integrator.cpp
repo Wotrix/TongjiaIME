@@ -4,10 +4,8 @@
 
 namespace nian::voice {
 
-InputIntegrator::InputIntegrator(input::IContext* context, input::ICandidateRanker* ranker)
-    : context_(context), ranker_(ranker) {
-    (void)context;
-}
+InputIntegrator::InputIntegrator(input::IContext* context)
+    : context_(context) {}
 
 Status InputIntegrator::CommitRecognitionResult(
     const char* text, size_t len, CommitStrategy strategy) {
