@@ -69,9 +69,22 @@ void test_analyzer_config_defaults() {
 
 void test_analyzer_syllable_inventory() {
     const auto resources = CreateDefaultAnalyzerResources();
+    const auto second_resources = CreateDefaultAnalyzerResources();
     const auto& inventory = resources->syllables();
+    const auto& second_inventory = second_resources->syllables();
+    const auto& legacy_syllables = resources->legacy_split().syllables();
 
     assert(inventory.size() == 417);
+    assert(second_inventory.size() == inventory.size());
+    for (size_t index = 0; index < legacy_syllables.size(); ++index) {
+        const auto id = inventory.Find(legacy_syllables[index]);
+        const auto second_id = second_inventory.Find(legacy_syllables[index]);
+        assert(id.has_value());
+        assert(second_id.has_value());
+        assert(*id == static_cast<SyllableId>(index));
+        assert(*second_id == *id);
+    }
+
     const auto ni = inventory.Find("ni");
     const auto hao = inventory.Find("hao");
     const auto zhong = inventory.Find("zhong");
@@ -83,7 +96,9 @@ void test_analyzer_syllable_inventory() {
     assert(inventory.Resolve(*hao) == "hao");
     assert(inventory.Resolve(*zhong) == "zhong");
     assert(inventory.Resolve(kInvalidSyllableId).empty());
+    assert(inventory.Resolve(static_cast<SyllableId>(inventory.size())).empty());
     assert(inventory.IsPrefix("zho"));
+    assert(!inventory.IsPrefix(""));
     assert(!inventory.IsPrefix("xyz"));
     printf("[  OK  ] analyzer_syllable_inventory\n");
 }

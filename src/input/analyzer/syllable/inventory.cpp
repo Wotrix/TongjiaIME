@@ -31,6 +31,9 @@ std::string_view SyllableInventory::Resolve(SyllableId id) const {
 }
 
 bool SyllableInventory::IsPrefix(std::string_view text) const {
+    if (text.empty()) {
+        return false;
+    }
     for (const std::string& syllable : *syllables_) {
         if (syllable.size() >= text.size() &&
             std::string_view(syllable).substr(0, text.size()) == text) {
