@@ -582,6 +582,49 @@ failures: 0
 
 ---
 
+
+
+---
+
+## 2026-07-24：NianIME Core Task1 迁移重构（1-4/5）
+
+本轮完成 NianIME Core 重构收尾，将核心路径迁移到 NianIME 原生架构。
+
+### 已完成
+
+**Task 1 — 词典接口收敛：**
+- CandidateGenerator 改为依赖 const engine::IDict&
+- LexiconDict::open(path) 加载文本词典，open("") 支持测试中手工构建 Trie
+- StaticDictAdapter 包装 unique_ptr<engine::IDict>，无第二份存储
+- 添加 CreateStaticDict() / DestroyStaticDict()
+
+**Task 2 — CandidatePipeline 编排器：**
+- 新增 src/input/pipeline/candidate_pipeline.h/cpp
+- CandidatePipeline::Process() 真实执行 NianAnalyzer -> GenerateCandidates -> BuildPool -> Decode
+- 新增 test_candidate_pipeline.cpp，TDD 实现
+
+**Task 3 — Engine/Session 接入 Pipeline：**
+- Engine 持有 dictionary_ 和 analyzer_resources_，支持嵌入式/文件词典
+- Session 新增 explicit Session(Engine& engine) 构造函数
+- HandleKey() 使用 CandidatePipeline 替代旧的 IPinyinEngine
+- CommitCandidate() 提交文本并触发 UserDictionary::learn()
+- nian_session_create() 验证 Engine 有效后才创建 Session
+
+**Task 4 — 清理空壳 stub：**
+- 移除 5 个空壳 .cpp 文件（仅 namespace + include，无实现）
+- 从 CMakeLists.txt 移除对应条目
+
+### 核心路径
+
+重构后内部唯一核心候选生成路径：
+输入 -> NianAnalyzer -> CandidateGenerator(engine::IDict) -> CandidatePool -> DecoderAdapter(DAG/Viterbi) -> CandidateRanker(UserDictionary) -> 输出
+
+旧 IPinyinEngine、Context 等保留为兼容层。
+
+### 验证
+
+Debug clean build: PASS
+Debug CTest (152 tests): ALL PASS
 ## 2026-07-24：NianAnalyzer v1 Task 3 开发草稿（待续）
 
 本节用于下一开发窗口无缝继续，当前尚未开始 Task 3 源码实现。

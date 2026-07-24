@@ -2,7 +2,7 @@
 
 ## 一、项目目标
 
-基于开源项目「水杉输入法 MetasequoiaIME」二次开发，打造支持 Windows/macOS/Android/iOS 全平台的 AI 智能输入法。
+NianIME Core 是新一代跨平台中文输入法核心引擎，支持 Windows/macOS/Android/iOS 全平台。
 
 **核心架构**：「纯C++跨平台核心引擎 + 各平台原生适配层」分层方案，业务逻辑100%在核心层复用。
 
@@ -263,6 +263,29 @@ serialize entries in deterministic word order
 - 写入或替换失败时返回 false，已有目标文件保持不变。
 - `learn()` 不自动触发磁盘写入，避免频繁 I/O，并保持学习与持久化解耦。
 
+
+### 5.7 候选生成管线（Candidate Pipeline）
+
+NianIME Core 内部核心候选生成路径：
+
+`
+输入 (拼音串)
+ ↓
+NianAnalyzer — 拼音分析、音节切分、模糊展开
+ ↓
+CandidateGenerator — 通过 engine::IDict 查询词典
+ ↓
+CandidatePool — 多 span 候选组合
+ ↓
+DecoderAdapter — DAG 构建 + Viterbi 搜索 + Top-K
+ ↓
+CandidateRanker — 词频排序 + UserDictionary 提升
+ ↓
+输出 (排序后候选列表)
+`
+
+此管线是 Session::HandleKey() 的唯一核心候选路径。
+旧 IPinyinEngine 和 Context 保留为兼容层。
 ## 六、测试规范
 
 - 框架：自定义轻量断言（无 gtest 依赖）
@@ -274,6 +297,4 @@ serialize entries in deterministic word order
 
 | 项目 | 位置 | 说明 |
 |-----|------|------|
-| 水杉服务端 | `E:\Development projects\Nian\Benchmark\MetasequoiaImeServer\` | 参考实现 |
-| 水杉 TSF | `E:\Development projects\Nian\Benchmark\MetasequoiaImeTsf\` | Windows 适配层参考 |
-| googlepinyinime-rev | 水杉子模块 | Viterbi + Beam Search 搜索核心 |
+| googlepinyinime-rev | 第三方子模块 | Viterbi + Beam Search 搜索核心 |
