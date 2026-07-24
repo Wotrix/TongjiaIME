@@ -38,3 +38,8 @@ __pycache__/
 *~
 .DS_Store
 Thumbs.db
+.superpowers/
+*.py
+gen_*.py
+fix_*.py
+edit_*.py
