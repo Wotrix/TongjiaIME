@@ -8,6 +8,69 @@
 
 **Tech Stack:** C++17, STL contiguous containers, existing CMake build, custom C++ unit runner, CTest
 
+
+## Implementation Checkpoint — 2026-07-23
+
+> Date note: this plan file was previously created with `2026-07-24` in its
+> filename. The current session system date is `2026-07-23`; the filename is
+> retained to avoid breaking existing references.
+
+### Staged implementation status
+
+- **Staged Task 1 — complete:** analyzer contracts/config, immutable resources,
+  syllable inventory, and read-only legacy split adapter.
+- **Staged Task 2 — complete:** normalization layer with owning output,
+  bidirectional raw/normalized UTF-8 byte-boundary maps, hard apostrophe
+  boundaries, Unicode whitespace handling, invalid-input diagnostics, and
+  malformed UTF-8 safety.
+- **Next staged task:** exact weighted segmentation lattice only. Do not begin
+  fuzzy expansion, analyzer orchestration, Decoder integration, or Session
+  integration in the same change.
+
+### Implemented normalization contract
+
+The staged implementation intentionally refines the early sketch in Task 3:
+
+```cpp
+struct NormalizedInput {
+    std::string normalized_input;
+    std::vector<size_t> normalized_to_raw;
+    std::vector<size_t> raw_to_normalized;
+    std::vector<size_t> hard_boundaries;
+    uint32_t invalid_character_count = 0;
+};
+
+NormalizedInput NormalizeInput(const InputSnapshot& input);
+```
+
+Offsets are UTF-8 byte boundaries. Native `size_t` offsets avoid a silent
+contract failure for input larger than `UINT32_MAX`. Session-local prefix cache
+reuse remains deferred until `AnalyzerState` and orchestration are introduced;
+Task 2 performs deterministic full normalization and has no Decoder, dictionary,
+or Session dependency.
+
+### Checkpoint commits
+
+```text
+ff13842 feat: add analyzer core resources and legacy adapter
+b1bb250 fix: reject empty analyzer syllable prefixes
+88f160c feat: add analyzer normalization metadata
+608f120 fix: harden analyzer input normalization
+```
+
+### Verification at checkpoint
+
+- Debug clean build: passed.
+- Release clean build: passed.
+- Debug CTest: passed.
+- Release CTest: passed.
+- Custom unit runner: 107 registered tests, 0 failures.
+- Existing unrelated `splitter_apostrophe` test remains `SKIP (TODO)`.
+- No changes to Decoder, DAG, Viterbi, Lexicon, CandidateRanker,
+  UserDictionary, `nian_split`, or the legacy pinyin splitter.
+
+---
+
 ## Global Constraints
 
 - Do not delete or rename `src/engine/nian_split.*`.

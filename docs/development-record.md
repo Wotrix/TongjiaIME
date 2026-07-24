@@ -530,3 +530,52 @@ tech.dict entries=12854 lines_loaded=12854 lines_skipped=0 errors=0
 
 - 每个生成词库均抽取实际词条插入 `LexTrie`，随后通过精确拼音检索，证明
   runtime `.dict` 与现有 loader/trie 接口兼容。
+
+---
+
+## 2026-07-23：NianAnalyzer v1 Task 1 / Task 2 阶段检查点
+
+本轮开始建立 NianIME v2 的 Input Understanding Layer，采用新增模块和
+Legacy Adapter 的渐进迁移方式，没有替换现有生产解码链路。
+
+### 已完成
+
+- Analyzer 基础类型与配置：`types.h`、`config.h`。
+- 不可变资源层：`AnalyzerResources`、417 音节 `SyllableInventory`。
+- `LegacySplitAdapter`：只调用现有 `nian_split` API，没有复制切分逻辑。
+- Normalization Layer：
+  - ASCII 大小写规范化；
+  - 完整 Unicode `White_Space` 删除；
+  - 五种撇号统一为 ASCII `'` 并记录 hard boundary；
+  - 非法字符与 malformed UTF-8 检测；
+  - `normalized_to_raw` 和 `raw_to_normalized` 双向 UTF-8 字节边界映射；
+  - 输出完全自持有，不保存 `InputSnapshot::raw_input` 的借用视图。
+
+### 当前边界
+
+NianAnalyzer 目前仍未接入 Decoder，旧生产链路保持不变。尚未实现：
+
+- exact weighted segmentation lattice；
+- lazy Top-N path materialization；
+- fuzzy edge decoration；
+- `NianAnalyzer` orchestration / `AnalyzerState`；
+- Decoder 或 Session 接入。
+
+下一窗口应只开始 **staged Task 3：exact weighted segmentation lattice**，
+不在同一任务中实现 fuzzy、orchestration 或 Decoder integration。
+
+### 验证与版本
+
+```text
+branch: feat/nian-analyzer-v1-task1
+latest implementation commit: 608f120
+Debug clean build: PASS
+Release clean build: PASS
+Debug CTest: PASS
+Release CTest: PASS
+registered unit tests: 107
+failures: 0
+```
+
+旧 `src/input/pinyin/splitter` 的 `splitter_apostrophe` 测试仍是原有
+`SKIP (TODO)`；本轮没有修改旧 splitter。
