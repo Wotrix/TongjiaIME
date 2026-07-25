@@ -2,9 +2,7 @@
 
 跨平台 AI 输入法核心引擎，基于 C++17 构建，零平台依赖。正式项目代号 `nian-ime`。
 
-## 项目目标
-
-打造类似微信输入法、微软拼音、豆包输入法的现代输入法引擎，支持 Windows/macOS/Android/iOS 全平台。
+**项目目标**支持 Windows/macOS/Android/iOS 全平台。
 
 ## 架构
 
