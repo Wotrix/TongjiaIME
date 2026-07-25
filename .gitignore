@@ -36,6 +36,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .superpowers/
+.worktrees/
 .vscode/
 .vs/
 *.py
