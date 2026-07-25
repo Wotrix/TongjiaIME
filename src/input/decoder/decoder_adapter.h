@@ -3,6 +3,7 @@
 
 #include "input/analyzer/types.h"
 #include "input/candidate/candidate.h"
+#include "input/language/language_model.h"
 
 #include <cstddef>
 
@@ -50,7 +51,8 @@ public:
     candidate::CandidateList Decode(
         const analyzer::AnalysisResult& analysis,
         const CandidatePool& pool,
-        size_t top_k) const;
+        size_t top_k,
+        const language::LanguageContext& context = {}) const;
 
 private:
     const ranker::CandidateRanker* ranker_ = nullptr;

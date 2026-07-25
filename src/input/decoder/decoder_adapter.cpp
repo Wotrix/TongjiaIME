@@ -4,6 +4,7 @@
 #include "input/decoder/dag.h"
 #include "input/decoder/viterbi.h"
 #include "input/ranker/ranker.h"
+#include "input/language/language_model.h"
 
 #include <algorithm>
 #include <cmath>
@@ -166,7 +167,8 @@ std::vector<DagNode> BuildDecoderDag(
 candidate::Candidate ProjectPath(
     const Path& path,
     const std::map<CandidateKey, const candidate::Candidate*>& lookup,
-    size_t& lexical_step_count) {
+    size_t& lexical_step_count,
+    std::vector<std::string>& words) {
     candidate::Candidate result;
     uint64_t frequency_sum = 0;
     size_t lexical_steps = 0;
@@ -190,6 +192,7 @@ candidate::Candidate ProjectPath(
         }
         result.end_position = source.end_position;
         result.word += source.word;
+        words.push_back(source.word);
         result.pinyin += source.pinyin;
         result.cost += source.cost;
         result.decoder_score +=
@@ -338,7 +341,8 @@ CandidatePool DecoderAdapter::BuildPool(
 candidate::CandidateList DecoderAdapter::Decode(
     const analyzer::AnalysisResult& analysis,
     const CandidatePool& pool,
-    size_t top_k) const {
+    size_t top_k,
+    const language::LanguageContext& context) const {
     const size_t path_budget = DecoderPathBudget(
         top_k, config_.max_decoder_paths);
     if (ranker_ == nullptr || top_k == 0 || path_budget == 0 ||
@@ -361,15 +365,19 @@ candidate::CandidateList DecoderAdapter::Decode(
 
     candidate::CandidateList projected;
     std::vector<size_t> segment_counts;
+    std::vector<std::vector<std::string>> token_sequences;
     projected.reserve(paths.size());
     segment_counts.reserve(paths.size());
+    token_sequences.reserve(paths.size());
     for (const auto& path : paths) {
         size_t lexical_step_count = 0;
+        std::vector<std::string> words;
         candidate::Candidate candidate =
-            ProjectPath(path, lookup, lexical_step_count);
+            ProjectPath(path, lookup, lexical_step_count, words);
         if (!candidate.word.empty()) {
             projected.push_back(std::move(candidate));
             segment_counts.push_back(lexical_step_count);
+            token_sequences.push_back(std::move(words));
         }
     }
     if (projected.empty()) {
@@ -386,12 +394,13 @@ candidate::CandidateList DecoderAdapter::Decode(
         rank_candidate.frequency = candidate.frequency;
         rank_candidate.path_score = candidate.decoder_score;
         rank_candidate.segment_count = segment_counts[index];
+        rank_candidate.words = token_sequences[index];
         rank_candidate.source = candidate.source_tag.value_or(std::string{});
         rank_candidate.original_index = index;
         rank_candidates.push_back(std::move(rank_candidate));
     }
 
-    const auto ranked = ranker_->rank(rank_candidates);
+    const auto ranked = ranker_->rank(rank_candidates, context);
     candidate::CandidateList results;
     results.reserve(std::min(top_k, ranked.size()));
     for (const auto& ranked_candidate : ranked) {

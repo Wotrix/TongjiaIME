@@ -6,6 +6,7 @@
 #include "input/candidate/candidate_generator.h"
 #include "input/decoder/decoder_adapter.h"
 #include "input/ranker/ranker.h"
+#include "input/language/language_model.h"
 
 #include <cstddef>
 #include <memory>
@@ -24,7 +25,8 @@ public:
 
     candidate::CandidateList Process(
         const analyzer::InputSnapshot& input,
-        size_t top_k) const;
+        size_t top_k,
+        const language::LanguageContext& context = {}) const;
 
 private:
     analyzer::NianAnalyzer analyzer_;

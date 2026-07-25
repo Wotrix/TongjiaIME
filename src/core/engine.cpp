@@ -10,6 +10,7 @@
 #include "input/lexicon/dictionary.h"
 #include "input/lexicon/static_dictionary.h"
 #include "input/analyzer/resources.h"
+#include "input/language/language_model_manager.h"
 #include "base/logger.h"
 
 namespace nian::core {
@@ -69,6 +70,22 @@ Status Engine::Init(const EngineConfig& config) {
         return base::kEngineError;
     }
 
+    if (!config.language_model_resource.empty()) {
+        if (!config.dictionary_resource_provider) {
+            dictionary_.reset();
+            analyzer_resources_.reset();
+            return base::kInvalidParam;
+        }
+        auto manager = std::make_unique<input::language::LanguageModelManager>(
+            config.dictionary_resource_provider);
+        if (!manager->Load(config.language_model_resource)) {
+            dictionary_.reset();
+            analyzer_resources_.reset();
+            return base::kEngineError;
+        }
+        language_model_manager_ = std::move(manager);
+    }
+
     if (config.enable_ai) {
         ai_enhancer_.reset(ai::CreateAiEnhancer());
     }
@@ -82,11 +99,16 @@ void Engine::Shutdown() {
     ai_enhancer_.reset();
     dictionary_.reset();
     analyzer_resources_.reset();
+    language_model_manager_.reset();
     initialized_ = false;
 }
 
 ai::IAiEnhancer* Engine::GetAiEnhancer() const {
     return ai_enhancer_.get();
+}
+
+const input::language::ILanguageModel* Engine::GetLanguageModel() const {
+    return language_model_manager_ == nullptr ? nullptr : language_model_manager_->model();
 }
 
 void Engine::SetVoiceRecognizerFactory(CreateRecognizerFunc factory) {

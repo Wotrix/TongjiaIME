@@ -18,6 +18,7 @@
 #include "engine/nian_dict.h"
 #include "input/analyzer/resources.h"
 #include "input/lexicon/resource_provider.h"
+#include "input/language/language_model_manager.h"
 
 namespace nian::core {
 
@@ -31,6 +32,7 @@ struct EngineConfig {
         dictionary_resource_provider;
     std::vector<std::string> static_dictionary_resources;
     std::string user_dict_path;
+    std::string language_model_resource;
     std::string ai_config_json;
     uint32_t max_candidates = 8;
     bool enable_ai = true;
@@ -56,6 +58,7 @@ public:
     std::shared_ptr<const input::analyzer::AnalyzerResources> GetAnalyzerResources() const {
         return analyzer_resources_;
     }
+    const input::language::ILanguageModel* GetLanguageModel() const;
 
     void SetVoiceRecognizerFactory(CreateRecognizerFunc factory);
 
@@ -76,6 +79,7 @@ private:
     CreateRecognizerFunc voice_factory_ = nullptr;
     std::shared_ptr<engine::IDict> dictionary_;
     std::shared_ptr<const input::analyzer::AnalyzerResources> analyzer_resources_;
+    std::unique_ptr<input::language::LanguageModelManager> language_model_manager_;
 };
 
 } // namespace nian::core

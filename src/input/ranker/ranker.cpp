@@ -2,6 +2,7 @@
 // Candidate Ranking v0 implementation
 
 #include "input/ranker/ranker.h"
+#include "input/language/language_model.h"
 #include "input/userdict/user_dictionary.h"
 
 #include <algorithm>
@@ -23,6 +24,17 @@ CandidateRanker::CandidateRanker(
     RankingWeights weights)
     : weights_(weights), user_dictionary_(user_dictionary) {}
 
+CandidateRanker::CandidateRanker(
+    const language::ILanguageModel* language_model,
+    RankingWeights weights)
+    : weights_(weights), language_model_(language_model) {}
+
+CandidateRanker::CandidateRanker(
+    const userdict::IUserDictionary* user_dictionary,
+    const language::ILanguageModel* language_model,
+    RankingWeights weights)
+    : weights_(weights), user_dictionary_(user_dictionary), language_model_(language_model) {}
+
 uint32_t CandidateRanker::user_frequency(const Candidate& candidate) const {
     if (user_dictionary_ == nullptr) {
         return 0;
@@ -32,7 +44,8 @@ uint32_t CandidateRanker::user_frequency(const Candidate& candidate) const {
 
 CandidateScore CandidateRanker::score_with_user_frequency(
     const Candidate& candidate,
-    uint32_t learned_frequency) const {
+    uint32_t learned_frequency,
+    const language::LanguageContext& context) const {
     const size_t segment_count = std::max<size_t>(1, candidate.segment_count);
     const double normalized_segments = static_cast<double>(segment_count);
 
@@ -49,28 +62,53 @@ CandidateScore CandidateRanker::score_with_user_frequency(
             max_bonus,
             user_weight * std::log1p(static_cast<double>(learned_frequency)));
     }
+    if (language_model_ != nullptr && std::isfinite(weights_.language)) {
+        std::vector<std::string> words = context.preceding_words;
+        if (candidate.words.empty()) {
+            words.push_back(candidate.word);
+        } else {
+            words.insert(words.end(), candidate.words.begin(), candidate.words.end());
+        }
+        const double language_score = language_model_->score(words);
+        if (std::isfinite(language_score)) {
+            result.language_model_score = weights_.language * language_score;
+        }
+    }
     return result;
 }
 
 CandidateScore CandidateRanker::score(const Candidate& candidate) const {
-    return score_with_user_frequency(candidate, user_frequency(candidate));
+    return score(candidate, language::LanguageContext{});
+}
+
+CandidateScore CandidateRanker::score(
+    const Candidate& candidate,
+    const language::LanguageContext& context) const {
+    return score_with_user_frequency(candidate, user_frequency(candidate), context);
 }
 
 std::vector<Candidate> CandidateRanker::rank(
     const std::vector<Candidate>& candidates) const {
+    return rank(candidates, language::LanguageContext{});
+}
+
+std::vector<Candidate> CandidateRanker::rank(
+    const std::vector<Candidate>& candidates,
+    const language::LanguageContext& context) const {
     std::vector<Candidate> ranked = candidates;
 
     for (auto& candidate : ranked) {
         candidate.user_frequency = user_frequency(candidate);
-        candidate.score =
-            score_with_user_frequency(candidate, candidate.user_frequency).total();
+        const CandidateScore breakdown =
+            score_with_user_frequency(candidate, candidate.user_frequency, context);
+        candidate.language_score = breakdown.language_model_score;
+        candidate.score = breakdown.total();
     }
 
     std::stable_sort(ranked.begin(), ranked.end(),
         [](const Candidate& lhs, const Candidate& rhs) {
             return lhs.score > rhs.score;
         });
-
     return ranked;
 }
 

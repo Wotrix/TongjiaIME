@@ -11,6 +11,10 @@
 namespace nian::input::userdict {
 class IUserDictionary;
 }
+namespace nian::input::language {
+class ILanguageModel;
+struct LanguageContext;
+}
 
 namespace nian::input::ranker {
 
@@ -19,22 +23,35 @@ public:
     explicit CandidateRanker(RankingWeights weights = {});
     CandidateRanker(const userdict::IUserDictionary* user_dictionary,
                     RankingWeights weights = {});
+    CandidateRanker(const language::ILanguageModel* language_model,
+                    RankingWeights weights = {});
+    CandidateRanker(const userdict::IUserDictionary* user_dictionary,
+                    const language::ILanguageModel* language_model,
+                    RankingWeights weights = {});
 
     // Scores and stably sorts a copy of decoder candidates.
     std::vector<Candidate> rank(const std::vector<Candidate>& candidates) const;
+    std::vector<Candidate> rank(
+        const std::vector<Candidate>& candidates,
+        const language::LanguageContext& context) const;
 
     // Exposed for diagnostics and future composition with additional models.
     CandidateScore score(const Candidate& candidate) const;
+    CandidateScore score(
+        const Candidate& candidate,
+        const language::LanguageContext& context) const;
 
 private:
     uint32_t user_frequency(const Candidate& candidate) const;
     CandidateScore score_with_user_frequency(
         const Candidate& candidate,
-        uint32_t learned_frequency) const;
+        uint32_t learned_frequency,
+        const language::LanguageContext& context) const;
 
     RankingWeights weights_;
     // Non-owning. The injected dictionary must outlive this ranker.
     const userdict::IUserDictionary* user_dictionary_ = nullptr;
+    const language::ILanguageModel* language_model_ = nullptr;
 };
 
 } // namespace nian::input::ranker

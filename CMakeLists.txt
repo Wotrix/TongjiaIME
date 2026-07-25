@@ -77,6 +77,10 @@ target_sources(nian_core
         src/input/lexicon/static_dictionary.cpp
         src/input/lexicon/composite_dictionary.cpp
 
+        # input/language
+        src/input/language/ngram_model.cpp
+        src/input/language/ngram_loader.cpp
+
         # input
         src/input/pinyin/engine.cpp
                         src/input/dictionary/static_dict.cpp
