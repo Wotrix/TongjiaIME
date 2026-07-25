@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace nian::input::ranker {
 
@@ -29,6 +30,8 @@ struct Candidate {
     // Keeps the ranker independent from decoder::Path while allowing callers
     // to map ranked candidates back to their original decoder output.
     size_t original_index = 0;
+    std::vector<std::string> words;
+    double language_score = 0.0;
 
     Candidate() = default;
 
@@ -36,12 +39,14 @@ struct Candidate {
               std::string candidate_pinyin,
               uint32_t candidate_frequency,
               double decoder_path_score = 0.0,
-              size_t lexical_segment_count = 1)
+              size_t lexical_segment_count = 1,
+              std::vector<std::string> candidate_words = {})
         : word(std::move(candidate_word)),
           pinyin(std::move(candidate_pinyin)),
           frequency(candidate_frequency),
           path_score(decoder_path_score),
-          segment_count(lexical_segment_count) {}
+          segment_count(lexical_segment_count),
+          words(std::move(candidate_words)) {}
 };
 
 struct CandidateScore {
@@ -49,9 +54,11 @@ struct CandidateScore {
     double path_score = 0.0;
     double length_bonus = 0.0;
     double user_frequency_bonus = 0.0;
+    double language_model_score = 0.0;
 
     double total() const {
-        return frequency_score + path_score + length_bonus + user_frequency_bonus;
+        return frequency_score + path_score + length_bonus + user_frequency_bonus +
+            language_model_score;
     }
 };
 
@@ -62,6 +69,7 @@ struct RankingWeights {
     double user_frequency = 2.0;
     double max_user_frequency_bonus = 6.0;
     uint32_t min_user_frequency_for_bonus = 2;
+    double language = 0.4;
 };
 
 } // namespace nian::input::ranker

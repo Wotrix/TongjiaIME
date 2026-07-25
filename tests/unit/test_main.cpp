@@ -217,6 +217,12 @@ void test_ndict_rejects_corrupted_header();
 void test_ndict_candidate_pipeline_uses_static_dictionary();
 void test_ndict_composite_dictionary_deduplicates();
 void test_ndict_engine_uses_static_dictionary();
+
+// Language intelligence tests
+void test_ngram_loader_and_queries();
+void test_ngram_loader_rejects_invalid_version_and_crc();
+void test_ngram_backoff();
+void test_ranker_language_model_ordering();
 int main(int argc, char* argv[]) {
     printf("=== NianIME Core Tests ===\n\n");
 
@@ -455,6 +461,14 @@ int main(int argc, char* argv[]) {
                   "ndict_composite_dictionary_deduplicates");
     register_test(test_ndict_engine_uses_static_dictionary,
                   "ndict_engine_uses_static_dictionary");
+
+    // Language intelligence tests
+    register_test(test_ngram_loader_and_queries, "ngram_loader_and_queries");
+    register_test(test_ngram_loader_rejects_invalid_version_and_crc,
+                  "ngram_loader_rejects_invalid_version_and_crc");
+    register_test(test_ngram_backoff, "ngram_backoff");
+    register_test(test_ranker_language_model_ordering,
+                  "ranker_language_model_ordering");
     // Pinyin splitter tests
     register_test(test_normalize_basic, "normalize_basic");
     register_test(test_trie_basic, "trie_basic");

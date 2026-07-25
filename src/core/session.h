@@ -62,6 +62,7 @@ private:
     std::unique_ptr<input::pipeline::CandidatePipeline> pipeline_;
     std::string composition_;
     input::candidate::CandidateList pipeline_candidates_;
+    std::vector<std::string> committed_words_;
     voice::VoiceStateMachine voice_state_;
 };
 

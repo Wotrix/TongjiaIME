@@ -4,6 +4,7 @@
 #include "input/context.h"
 #include "input/pipeline/candidate_pipeline.h"
 #include "input/ranker/ranker.h"
+#include "input/language/language_model.h"
 #include "input/userdict/user_dictionary.h"
 #include "input/analyzer/analyzer.h"
 #include "base/logger.h"
@@ -25,8 +26,10 @@ Status Session::Init() {
     if (!dict || !dict->is_open() || !resources) return base::kNotInitialized;
 
     context_.reset(input::CreateContext());
+    committed_words_.clear();
     user_dictionary_ = std::make_unique<input::userdict::UserDictionary>();
-    ranker_ = std::make_unique<input::ranker::CandidateRanker>(user_dictionary_.get());
+    ranker_ = std::make_unique<input::ranker::CandidateRanker>(
+        user_dictionary_.get(), engine_->GetLanguageModel());
     pipeline_ = std::make_unique<input::pipeline::CandidatePipeline>(
         resources, *dict, *ranker_);
 
@@ -61,7 +64,9 @@ Status Session::HandleKey(
         return base::kOk;
     }
 
-    pipeline_candidates_ = pipeline_->Process({composition_}, 8);
+    input::language::LanguageContext language_context;
+    language_context.preceding_words = committed_words_;
+    pipeline_candidates_ = pipeline_->Process({composition_}, 8, language_context);
 
     std::vector<input::Candidate> mapped;
     mapped.reserve(pipeline_candidates_.size());
@@ -86,6 +91,10 @@ Status Session::CommitCandidate(size_t index) {
     const auto& selected = pipeline_candidates_[index];
     context_->CommitText(selected.word);
     user_dictionary_->learn(selected.word, selected.pinyin);
+    committed_words_.push_back(selected.word);
+    if (committed_words_.size() > 2) {
+        committed_words_.erase(committed_words_.begin());
+    }
     composition_.clear();
     pipeline_candidates_.clear();
     context_->SetCandidates({});

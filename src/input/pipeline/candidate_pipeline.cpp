@@ -19,7 +19,8 @@ CandidatePipeline::CandidatePipeline(
 
 candidate::CandidateList CandidatePipeline::Process(
     const analyzer::InputSnapshot& input,
-    size_t top_k) const {
+    size_t top_k,
+    const language::LanguageContext& context) const {
     if (dictionary_ == nullptr || !dictionary_->is_open() || top_k == 0) {
         return {};
     }
@@ -30,7 +31,7 @@ candidate::CandidateList CandidatePipeline::Process(
         candidate::GenerateCandidates(analysis, *dictionary_, generator_config_);
     const decoder::CandidatePool pool =
         decoder_adapter_.BuildPool(analysis, generated);
-    return decoder_adapter_.Decode(analysis, pool, top_k);
+    return decoder_adapter_.Decode(analysis, pool, top_k, context);
 }
 
 } // namespace nian::input::pipeline
