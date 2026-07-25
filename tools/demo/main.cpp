@@ -1,22 +1,159 @@
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "core/engine.h"
 #include "core/session.h"
 #include "input/context.h"
+#include "input/lexicon/resource_provider.h"
 
-int main() {
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace {
+
+#ifdef _WIN32
+std::wstring Utf8ToWidePath(const std::string& path) {
+    if (path.empty() || path.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
+        return {};
+    }
+
+    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.data(),
+                                           static_cast<int>(path.size()), nullptr, 0);
+    if (length <= 0) {
+        return {};
+    }
+
+    std::wstring wide_path(static_cast<size_t>(length), L'\0');
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.data(),
+                            static_cast<int>(path.size()), wide_path.data(), length) != length) {
+        return {};
+    }
+    return wide_path;
+}
+#endif
+
+class FileResource final : public nian::input::lexicon::ReadOnlyResource {
+public:
+    explicit FileResource(const std::string& path) {
+#ifdef _WIN32
+        const std::wstring wide_path = Utf8ToWidePath(path);
+        if (wide_path.empty()) {
+            return;
+        }
+        file_ = CreateFileW(wide_path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file_ == INVALID_HANDLE_VALUE) {
+            file_ = nullptr;
+            return;
+        }
+        LARGE_INTEGER size;
+        if (!GetFileSizeEx(file_, &size) || size.QuadPart <= 0 ||
+            static_cast<unsigned long long>(size.QuadPart) > SIZE_MAX) {
+            CloseHandle(file_);
+            file_ = nullptr;
+            return;
+        }
+        mapping_ = CreateFileMappingA(file_, nullptr, PAGE_READONLY, 0, 0, nullptr);
+        if (mapping_ == nullptr) {
+            CloseHandle(file_);
+            file_ = nullptr;
+            return;
+        }
+        data_ = static_cast<const uint8_t*>(MapViewOfFile(mapping_, FILE_MAP_READ, 0, 0, 0));
+        if (data_ == nullptr) {
+            CloseHandle(mapping_);
+            CloseHandle(file_);
+            mapping_ = nullptr;
+            file_ = nullptr;
+            return;
+        }
+        size_ = static_cast<size_t>(size.QuadPart);
+#else
+        std::ifstream input(path, std::ios::binary | std::ios::ate);
+        if (!input) {
+            return;
+        }
+        const std::streamsize file_size = input.tellg();
+        if (file_size <= 0) {
+            return;
+        }
+        input.seekg(0);
+        bytes_.resize(static_cast<size_t>(file_size));
+        if (!input.read(reinterpret_cast<char*>(bytes_.data()), file_size)) {
+            bytes_.clear();
+            return;
+        }
+        data_ = bytes_.data();
+        size_ = bytes_.size();
+#endif
+    }
+
+    ~FileResource() override {
+#ifdef _WIN32
+        if (data_ != nullptr) {
+            UnmapViewOfFile(data_);
+        }
+        if (mapping_ != nullptr) {
+            CloseHandle(mapping_);
+        }
+        if (file_ != nullptr) {
+            CloseHandle(file_);
+        }
+#endif
+    }
+
+    nian::input::lexicon::MemoryView view() const override {
+        return {data_, size_};
+    }
+
+private:
+#ifdef _WIN32
+    HANDLE file_ = nullptr;
+    HANDLE mapping_ = nullptr;
+#else
+    std::vector<uint8_t> bytes_;
+#endif
+    const uint8_t* data_ = nullptr;
+    size_t size_ = 0;
+};
+
+class FileResourceProvider final : public nian::input::lexicon::IResourceProvider {
+public:
+    std::shared_ptr<const nian::input::lexicon::ReadOnlyResource> Open(
+        const std::string& resource_id) const override {
+        auto resource = std::make_shared<FileResource>(resource_id);
+        return resource->view().data == nullptr ? nullptr : resource;
+    }
+};
+
+} // namespace
+
+int main(int argc, char* argv[]) {
     std::printf("NianIME CLI Demo\n");
     std::printf("===============\n\n");
 
-    // Step 1 -- initialize the engine with the embedded dictionary.
     nian::core::EngineConfig config;
-    config.dict_path.clear();
     config.enable_ai = false;
     config.enable_voice = false;
+    if (argc > 1) {
+        config.dictionary_resource_provider = std::make_shared<FileResourceProvider>();
+        for (int index = 1; index < argc; ++index) {
+            config.static_dictionary_resources.emplace_back(argv[index]);
+        }
+        std::printf("Loading ndict resources:\n");
+        for (const std::string& resource : config.static_dictionary_resources) {
+            std::printf("  %s\n", resource.c_str());
+        }
+    } else {
+        std::printf("Using embedded dictionary. Pass core.ndict [tech.ndict] for production data.\n");
+    }
 
     nian::core::Engine* engine = nian::core::Engine::GetInstance();
     if (engine->Init(config) != nian::base::kOk) {

@@ -7,6 +7,7 @@ data/
 ├── core.dict                                  — 测试词库（71 条，Git 跟踪）
 └── dictionary/
     ├── README.md                              — 正式词库来源说明
+    ├── schema/ndict-v1.md                     — Runtime 二进制格式
     └── generated/
         ├── core.dict     (63MB,  2,084,549 条) — 正式核心词库（不提交 Git）
         ├── tech.dict     (431KB,    12,854 条) — 技术词汇词库
@@ -19,18 +20,20 @@ data/
 
 - `data/core.dict` 是小型测试词库，由 Git 跟踪
 - `data/dictionary/generated/` 包含真实词库数据（2M+ 条），体积较大，不提交 GitHub
-- NLF 中间格式暂不用于 runtime，仅供后续 Dictionary Engine（v0.2）使用
+- `.dict` 与 `.nlf` 是离线构建输入，不参与 Runtime 加载
+- `.ndict` 是 v0.2 Runtime 只读格式，建议以独立 Release 资产发布
 
 ## 词库构建
 
-参见 `tools/nlf_builder/README.md`。
+参见 `tools/nlf_builder/README.md` 与 `tools/ndict_builder/README.md`。
 
 ## 使用方式
 
-Demo 默认使用嵌入词典（217 条）。如需加载真实词库：
+Demo 默认使用嵌入词典。传入一个或多个 `.ndict` 文件后，Demo 使用
+`IResourceProvider` 提供的只读资源加载生产词典：
 
-```cpp
-config.dict_path = "data/dictionary/generated/core.dict";
+```powershell
+build/demo/nian_demo.exe data/dictionary/generated/core.ndict data/dictionary/generated/tech.ndict
 ```
 
-注意：当前 loader 为文本逐行加载，2M 条词库首次加载约需 10-20 秒。
+Windows Demo 使用文件映射；Core 不绑定文件系统或平台映射 API。
