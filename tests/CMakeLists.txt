@@ -23,6 +23,7 @@ add_executable(nian_tests
     unit/test_session_pipeline.cpp
     unit/test_candidate_pipeline.cpp
     unit/test_decoder_integration.cpp
+    unit/test_ndict_runtime.cpp
 )
 
 target_link_libraries(nian_tests PRIVATE nian_core)

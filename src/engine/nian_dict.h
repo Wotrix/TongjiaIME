@@ -50,6 +50,12 @@ public:
     // e.g., "ni" -> [{"你好", 1000}, {"霓虹", 800}, ...]
     virtual DictResult search_prefix(const std::string& pinyin, uint32_t limit = 10) const = 0;
 
+    // Fast path for candidate generation. Implementations backed by compact
+    // prefix indexes should override this to avoid materializing candidates.
+    virtual bool has_prefix(const std::string& pinyin) const {
+        return !search_prefix(pinyin, 1).entries.empty();
+    }
+
     // Search by jianpin (first letter of each syllable)
     // e.g., "nh" -> [{"你好", 1000}, ...]
     virtual DictResult search_jianpin(const std::string& jianpin, uint32_t limit = 10) const = 0;

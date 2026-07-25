@@ -72,6 +72,10 @@ target_sources(nian_core
         src/input/lexicon/trie.cpp
         src/input/lexicon/dictionary.cpp
         src/input/lexicon/loader.cpp
+        src/input/lexicon/ndict_format.cpp
+        src/input/lexicon/ndict_loader.cpp
+        src/input/lexicon/static_dictionary.cpp
+        src/input/lexicon/composite_dictionary.cpp
 
         # input
         src/input/pinyin/engine.cpp

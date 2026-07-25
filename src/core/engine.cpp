@@ -6,7 +6,9 @@
 #include "core/engine.h"
 #include "ai/ai_enhancer_interface.h"
 #include "engine/nian_dict_embedded.h"
+#include "input/lexicon/composite_dictionary.h"
 #include "input/lexicon/dictionary.h"
+#include "input/lexicon/static_dictionary.h"
 #include "input/analyzer/resources.h"
 #include "base/logger.h"
 
@@ -26,8 +28,29 @@ Status Engine::Init(const EngineConfig& config) {
 
     if (initialized_) return base::kOk;
 
-    // Initialize dictionary
-    if (config.dict_path.empty()) {
+    // Production dictionaries are supplied by the platform-owned resource
+    // provider. The core never maps or opens ndict files directly.
+    if (!config.static_dictionary_resources.empty()) {
+        if (!config.dictionary_resource_provider) {
+            return base::kInvalidParam;
+        }
+        std::vector<std::shared_ptr<engine::IDict>> dictionaries;
+        dictionaries.reserve(config.static_dictionary_resources.size());
+        for (const std::string& resource_id : config.static_dictionary_resources) {
+            auto dictionary = std::make_shared<input::lexicon::StaticDictionary>(
+                config.dictionary_resource_provider);
+            if (!dictionary->open(resource_id)) {
+                return base::kEngineError;
+            }
+            dictionaries.push_back(std::move(dictionary));
+        }
+        if (dictionaries.size() == 1) {
+            dictionary_ = dictionaries.front();
+        } else {
+            dictionary_ = std::make_shared<input::lexicon::CompositeDictionary>(
+                std::move(dictionaries));
+        }
+    } else if (config.dict_path.empty()) {
         dictionary_.reset(engine::CreateDictEmbedded(), engine::DestroyDict);
         dictionary_->open("");
     } else {

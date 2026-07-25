@@ -254,8 +254,7 @@ CandidateList GenerateCandidates(
                         max_words_per_span);
                 }
 
-                const bool has_dictionary_prefix =
-                    !dictionary.search_prefix(next.pinyin, 1).entries.empty();
+                const bool has_dictionary_prefix = dictionary.has_prefix(next.pinyin);
                 if (has_dictionary_prefix && RetainBestState(best_cost, next)) {
                     frontier.push(std::move(next));
                 }

@@ -43,6 +43,8 @@ Thumbs.db
 gen_*.py
 fix_*.py
 edit_*.py
+!tools/ndict_builder/build_ndict.py
+!tools/ndict_builder/tests/test_builder.py
 # Private docs (not for public repository)
 docs/NEXT_SESSION_HANDOFF.md
 docs/development-record.md

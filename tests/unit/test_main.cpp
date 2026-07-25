@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 struct TestEntry {
     void (*func)();
@@ -208,7 +209,15 @@ void test_decoder_with_lexicon_zhongguo();
 void test_decoder_with_lexicon_women();
 void test_decoder_with_lexicon_multi_path();
 void test_decoder_with_lexicon_ninhao();
-int main() {
+
+// Production ndict runtime tests
+void test_ndict_static_dictionary_exact_and_prefix();
+void test_ndict_static_dictionary_jianpin_lookup();
+void test_ndict_rejects_corrupted_header();
+void test_ndict_candidate_pipeline_uses_static_dictionary();
+void test_ndict_composite_dictionary_deduplicates();
+void test_ndict_engine_uses_static_dictionary();
+int main(int argc, char* argv[]) {
     printf("=== NianIME Core Tests ===\n\n");
 
     // Pinyin segmenter tests
@@ -434,6 +443,18 @@ int main() {
     register_test(test_decoder_with_lexicon_women, "decoder_with_lexicon_women");
     register_test(test_decoder_with_lexicon_multi_path, "decoder_with_lexicon_multi_path");
     register_test(test_decoder_with_lexicon_ninhao, "decoder_with_lexicon_ninhao");
+    register_test(test_ndict_static_dictionary_exact_and_prefix,
+                  "ndict_static_dictionary_exact_and_prefix");
+    register_test(test_ndict_static_dictionary_jianpin_lookup,
+                  "ndict_static_dictionary_jianpin_lookup");
+    register_test(test_ndict_rejects_corrupted_header,
+                  "ndict_rejects_corrupted_header");
+    register_test(test_ndict_candidate_pipeline_uses_static_dictionary,
+                  "ndict_candidate_pipeline_uses_static_dictionary");
+    register_test(test_ndict_composite_dictionary_deduplicates,
+                  "ndict_composite_dictionary_deduplicates");
+    register_test(test_ndict_engine_uses_static_dictionary,
+                  "ndict_engine_uses_static_dictionary");
     // Pinyin splitter tests
     register_test(test_normalize_basic, "normalize_basic");
     register_test(test_trie_basic, "trie_basic");
@@ -445,6 +466,9 @@ int main() {
     register_test(test_splitter_apostrophe, "splitter_apostrophe");
 
     for (int i = 0; i < g_test_count; ++i) {
+        if (argc > 1 && std::strcmp(g_tests[i].name, argv[1]) != 0) {
+            continue;
+        }
         printf("[ RUN  ] %s\n", g_tests[i].name);
         g_tests[i].func();
     }

@@ -17,6 +17,7 @@
 #include "voice/recognizer_interface.h"
 #include "engine/nian_dict.h"
 #include "input/analyzer/resources.h"
+#include "input/lexicon/resource_provider.h"
 
 namespace nian::core {
 
@@ -26,6 +27,9 @@ using voice::CreateRecognizerFunc;
 
 struct EngineConfig {
     std::string dict_path;
+    std::shared_ptr<const input::lexicon::IResourceProvider>
+        dictionary_resource_provider;
+    std::vector<std::string> static_dictionary_resources;
     std::string user_dict_path;
     std::string ai_config_json;
     uint32_t max_candidates = 8;
