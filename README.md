@@ -50,6 +50,9 @@
 | 　LexTrie | `src/input/lexicon/trie.h/cpp` | Trie 拼音→候选词索引 |
 | 　LexiconDict | `src/input/lexicon/dictionary.h/cpp` | 实现 engine::IDict 接口 |
 | 　Loader | `src/input/lexicon/loader.h/cpp` | 文本词库加载 `data/core.dict` |
+| N-gram 语言模型 | `src/input/language/` | `.ngram v1` mmap 校验、trigram→bigram→unigram 回退 |
+| 候选排序 | `src/input/ranker/` | 组合词频、路径、用户与平均 log probability |
+| 离线模型构建 | `tools/ngram_builder/` | 可复现中文语料统计与 `.ngram v1` 编译流水线 |
 
 ### ❌ 未实现
 
@@ -67,6 +70,8 @@ split_candidates() - 生成多路径切分
 DagBuilder::build() - 构建 DAG（节点=位置，边=候选词）
     ↓
 ViterbiDecoder::decode() - Viterbi 搜索最优路径
+    ↓
+CandidateRanker::rank() - 结合词典分数与 N-gram 上下文重排
     ↓
 输出: "你好" + Top-K 候选路径
     ↓
@@ -87,6 +92,22 @@ cmake --build build-debug --config Debug
 cd build-debug/tests
 .\nian_tests.exe
 ```
+
+## 构建语言模型资源
+
+正式训练输入必须是 UTF-8、每行一句、以空白预分词的中文语料：
+
+```powershell
+python tools/ngram_builder/build_ngram.py `
+  --input path/to/pretokenized-corpus `
+  --output data/language/core.ngram `
+  --order 3
+```
+
+构建器生成与现有 C++ Runtime 完全兼容的 `.ngram v1`，并同时输出包含
+来源 SHA256、参数、条目数、CRC32、模型 SHA256 和大小的报告。生产语料与
+`core.ngram` 尚未提交；发布前必须完成语料许可证、衍生模型再分发和
+Release/Git LFS 策略审查。
 
 ## 项目结构
 
@@ -121,10 +142,9 @@ src/
 
 ## 下一步
 
-1. ~~获取真实词库数据~~ → ✅ nian_lexicon 支持加载文本词库
-2. 集成测试通过（单词 → decoder 全链路）
-3. 用户词库（SQLite + 词频学习）
-4. 平台适配层开发
+1. 准备并审核可再分发的预分词中文语料，生成正式 `core.ngram`
+2. 用户词库（SQLite + 词频学习）
+3. 平台适配层开发
 
 ## 参考资源
 
@@ -134,3 +154,5 @@ src/
 
 - [架构设计](docs/ARCHITECTURE.md)
 - [开发进度](docs/development-record.md)
+- [Language Intelligence 与资源流水线](docs/language-intelligence.md)
+- [N-gram Builder 使用说明](tools/ngram_builder/README.md)

@@ -128,3 +128,21 @@ def test_formal_and_legacy_clis_build_models(tmp_path: Path):
 
     assert validate_ngram(formal.read_bytes()).order == 3
     assert formal.read_bytes() == legacy.read_bytes()
+
+
+def test_small_corpus_matches_committed_golden(tmp_path: Path):
+    fixtures = Path(__file__).parent / "fixtures"
+    corpus = fixtures / "small_corpus.txt"
+    golden_model = fixtures / "golden.ngram"
+    golden_report = fixtures / "golden.report.json"
+    output = tmp_path / "golden.ngram"
+
+    result = build_model(BuildConfig(corpus, output, order=3))
+    expected_report = json.loads(golden_report.read_text(encoding="utf-8"))
+
+    assert output.read_bytes() == golden_model.read_bytes()
+    assert stable_report(result.report) == expected_report
+
+
+def test_stable_report_excludes_environment_specific_fields():
+    assert stable_report({"python_version": "3.x", "value": 1}) == {"value": 1}

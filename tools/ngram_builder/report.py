@@ -10,7 +10,7 @@ from .counter import CountSet
 from .ngram_format import NgramMetadata
 
 
-_VOLATILE_REPORT_FIELDS = frozenset({"elapsed_seconds", "output_path"})
+_VOLATILE_REPORT_FIELDS = frozenset({"elapsed_seconds", "output_path", "python_version"})
 
 
 def sha256_bytes(data: bytes) -> str:

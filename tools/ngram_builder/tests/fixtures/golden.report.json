@@ -1,0 +1,37 @@
+{
+  "content_crc32": 3192801041,
+  "counts": {
+    "bigrams": 6,
+    "input_files": 1,
+    "raw_tokens": 11,
+    "raw_vocabulary": 9,
+    "retained_tokens": 11,
+    "sentences": 4,
+    "trigrams": 4,
+    "unigrams": 9,
+    "vocabulary": 9
+  },
+  "discarded_tokens": 0,
+  "empty_lines": 0,
+  "file_size_bytes": 528,
+  "format": "NianIME .ngram v1",
+  "normalization_changes": 0,
+  "parameters": {
+    "max_count_entries": 1000000,
+    "max_vocabulary": 0,
+    "min_bigram_count": 1,
+    "min_trigram_count": 1,
+    "min_unigram_count": 1,
+    "order": 3,
+    "tokenizer": "pretokenized"
+  },
+  "report_version": 1,
+  "sources": [
+    {
+      "path": "small_corpus.txt",
+      "sha256": "caafed9efb16274a242c9ce76aa9ef994c069a1ffc3194f3ea74b19356850059",
+      "size_bytes": 84
+    }
+  ],
+  "whole_file_sha256": "2c73616fa464ecd8a9be5a2e6eb478773254ba6c27a2e541841f50430d77c133"
+}
