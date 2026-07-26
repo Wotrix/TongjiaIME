@@ -1,6 +1,34 @@
 # nian-ime-core/tests/CMakeLists.txt
 
 add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+set(NIAN_NGRAM_BUILDER_MODEL
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/ngram_builder_fixture.ngram")
+
+add_custom_command(
+    OUTPUT "${NIAN_NGRAM_BUILDER_MODEL}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    COMMAND "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/build_ngram.py"
+            --input "${CMAKE_CURRENT_SOURCE_DIR}/unit/data/ngram_builder_corpus.txt"
+            --output "${NIAN_NGRAM_BUILDER_MODEL}"
+            --order 3
+    DEPENDS
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/build_ngram.py"
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/cleaner.py"
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/counter.py"
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/ngram_format.py"
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/probability.py"
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/report.py"
+            "${PROJECT_SOURCE_DIR}/tools/ngram_builder/tokenizer.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/unit/data/ngram_builder_corpus.txt"
+    VERBATIM)
+
+add_custom_target(nian_ngram_builder_fixture
+    DEPENDS "${NIAN_NGRAM_BUILDER_MODEL}")
+
 
 add_executable(nian_tests
     unit/test_main.cpp
@@ -27,6 +55,7 @@ add_executable(nian_tests
     unit/test_ngram.cpp
 )
 
+add_dependencies(nian_tests nian_ngram_builder_fixture)
 target_link_libraries(nian_tests PRIVATE nian_core)
 
 # The test suite uses standard assert(); keep assertions active in every
@@ -41,6 +70,7 @@ target_include_directories(nian_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src
 target_compile_definitions(nian_tests PRIVATE
     NIAN_TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
     NIAN_TEST_TEMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/tmp"
+    NIAN_TEST_NGRAM_BUILDER_MODEL="${NIAN_NGRAM_BUILDER_MODEL}"
 )
 
 add_test(NAME nian_unit_tests COMMAND nian_tests)

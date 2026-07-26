@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -139,6 +141,33 @@ void test_ngram_loader_rejects_invalid_version_and_crc() {
     assert(!NgramLoader::Load({count_file.data(), count_file.size()}, view));
     std::printf("[  OK  ] ngram_loader_rejects_invalid_version_and_crc\n");
 }
+
+void test_ngram_builder_runtime_compatibility() {
+    std::ifstream input(NIAN_TEST_NGRAM_BUILDER_MODEL, std::ios::binary);
+    assert(input);
+    const std::vector<uint8_t> file(
+        (std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    assert(!file.empty());
+
+    nian::input::language::NgramView view;
+    assert(NgramLoader::Load({file.data(), file.size()}, view));
+    assert(view.header->order == 3);
+    assert(view.vocabulary_count == 7);
+    assert(view.unigram_count == 7);
+    assert(view.bigram_count == 6);
+    assert(view.trigram_count == 5);
+
+    NgramModel model;
+    assert(model.Load({file.data(), file.size()}));
+    const float trigram_score = model.score({"人工", "智能", "改变"});
+    assert(std::fabs(trigram_score - (-0.59725314F)) < 0.0001F);
+
+    const float backed_off_score = model.score({"软件", "人工", "智能"});
+    assert(std::fabs(backed_off_score - (-1.29040039F)) < 0.0001F);
+    assert(trigram_score > backed_off_score);
+    std::printf("[  OK  ] ngram_builder_runtime_compatibility\n");
+}
+
 
 void test_ngram_backoff() {
     std::vector<uint8_t> file = make_test_model();
