@@ -88,3 +88,12 @@ def test_excluded_tokens_reset_ngram_window(tmp_path: Path):
     assert counts.unigram == {"保留": 1, "连接": 1}
     assert counts.bigram == {}
     assert counts.trigram == {}
+def test_count_corpus_reports_cleaning_statistics(tmp_path: Path):
+    corpus = tmp_path / "cleaning.txt"
+    corpus.write_text("ＡＩ， ……\n\n", encoding="utf-8")
+
+    counts = count_corpus([corpus], tmp_path, PretokenizedTokenizer(), order=1)
+
+    assert counts.changed_line_count == 1
+    assert counts.discarded_token_count == 1
+    assert counts.empty_line_count == 1

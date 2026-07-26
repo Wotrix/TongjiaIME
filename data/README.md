@@ -37,3 +37,9 @@ build/demo/nian_demo.exe data/dictionary/generated/core.ndict data/dictionary/ge
 ```
 
 Windows Demo 使用文件映射；Core 不绑定文件系统或平台映射 API。
+## 语言模型资源
+
+`data/language/` 用于由 `tools/ngram_builder/build_ngram.py` 生成的
+`.ngram v1` 模型及外部构建报告。正式语料必须预分词、可追溯且许可证允许
+训练与模型发布；当前尚未提交生产 `core.ngram`。详情见
+`data/language/README.md` 与 `tools/ngram_builder/README.md`。

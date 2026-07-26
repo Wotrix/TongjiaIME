@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from typing import AbstractSet, Iterable, Iterator, Mapping
 
-from .cleaner import clean_line
+from .cleaner import CleanResult, clean_line
 from .tokenizer import Tokenizer
 
 
@@ -28,6 +28,9 @@ class CountSet:
     trigram: Mapping[tuple[str, str, str], int]
     sentence_count: int
     token_count: int
+    changed_line_count: int = 0
+    discarded_token_count: int = 0
+    empty_line_count: int = 0
 
 
 class _SpillCounter:
@@ -126,12 +129,12 @@ def discover_inputs(path: Path) -> list[Path]:
     )
 
 
-def iter_sentences(
+def _iter_cleaned_sentences(
     paths: Iterable[Path],
     root: Path,
     tokenizer: Tokenizer,
-) -> Iterator[list[str]]:
-    """Yield cleaned, non-empty sentences and attach source locations to errors."""
+) -> Iterator[tuple[list[str], CleanResult]]:
+    """Yield every cleaned line and attach source locations to errors."""
 
     root = Path(root)
     for path in paths:
@@ -144,14 +147,25 @@ def iter_sentences(
                     except ValueError as error:
                         raise ValueError(f"{path}:{line_number}: {error}") from error
                     words = tokenizer.tokenize(cleaned.text)
-                    if words:
-                        yield words
+                    yield words, cleaned
         except UnicodeDecodeError as error:
             try:
                 display_path = path.relative_to(root)
             except ValueError:
                 display_path = path
             raise ValueError(f"{display_path}: malformed UTF-8: {error}") from error
+
+
+def iter_sentences(
+    paths: Iterable[Path],
+    root: Path,
+    tokenizer: Tokenizer,
+) -> Iterator[list[str]]:
+    """Yield cleaned, non-empty sentences."""
+
+    for words, _cleaned in _iter_cleaned_sentences(paths, root, tokenizer):
+        if words:
+            yield words
 
 
 def count_corpus(
@@ -176,8 +190,16 @@ def count_corpus(
     trigram_counter = _SpillCounter("trigram", max_count_entries, work_dir)
     sentence_count = 0
     token_count = 0
+    changed_line_count = 0
+    discarded_token_count = 0
+    empty_line_count = 0
 
-    for words in iter_sentences(paths, root, tokenizer):
+    for words, cleaned in _iter_cleaned_sentences(paths, root, tokenizer):
+        changed_line_count += int(cleaned.changed)
+        discarded_token_count += cleaned.discarded_tokens
+        if not words:
+            empty_line_count += 1
+            continue
         sentence_count += 1
         window: deque[str] = deque(maxlen=2)
         for word in words:
@@ -196,4 +218,13 @@ def count_corpus(
     bigrams = bigram_counter.finish() if order >= 2 else {}
     trigrams = trigram_counter.finish() if order >= 3 else {}
     unigrams = {key[0]: count for key, count in unigram_tuples.items()}
-    return CountSet(unigrams, bigrams, trigrams, sentence_count, token_count)
+    return CountSet(
+        unigrams,
+        bigrams,
+        trigrams,
+        sentence_count,
+        token_count,
+        changed_line_count,
+        discarded_token_count,
+        empty_line_count,
+    )

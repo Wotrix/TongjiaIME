@@ -52,6 +52,6 @@ def clean_line(text: str) -> CleanResult:
     result = " ".join(tokens)
     return CleanResult(
         text=result,
-        changed=result != original,
+        changed=result != original.rstrip("\r\n"),
         discarded_tokens=discarded,
     )
