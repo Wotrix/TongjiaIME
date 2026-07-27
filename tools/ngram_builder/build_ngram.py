@@ -14,10 +14,23 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tools.ngram_builder.counter import count_corpus, discover_inputs
-from tools.ngram_builder.ngram_format import NgramMetadata, compile_ngram, validate_ngram
+from tools.ngram_builder.ngram_format import (
+    NgramMetadata,
+    compile_ngram,
+    validate_ngram,
+)
 from tools.ngram_builder.probability import calculate_probabilities, select_vocabulary
-from tools.ngram_builder.report import create_report, report_bytes, source_records
-from tools.ngram_builder.tokenizer import PretokenizedTokenizer, SimpleChineseTokenizer, Tokenizer
+from tools.ngram_builder.report import (
+    create_report,
+    report_bytes,
+    source_records,
+    verify_source_records,
+)
+from tools.ngram_builder.tokenizer import (
+    PretokenizedTokenizer,
+    SimpleChineseTokenizer,
+    Tokenizer,
+)
 
 
 @dataclass(frozen=True)
@@ -30,6 +43,7 @@ class BuildConfig:
     min_trigram_count: int = 1
     max_vocabulary: int = 0
     max_count_entries: int = 1_000_000
+    max_model_entries: int = 5_000_000
     work_dir: Path | None = None
     tokenizer_name: str = "pretokenized"
 
@@ -50,8 +64,11 @@ def _validate_config(config: BuildConfig) -> None:
         config.min_bigram_count,
         config.min_trigram_count,
         config.max_count_entries,
+        config.max_model_entries,
     ) < 1:
-        raise ValueError("minimum counts and max-count-entries must be positive")
+        raise ValueError(
+            "minimum counts, max-count-entries, and max-model-entries must be positive"
+        )
     if config.max_vocabulary < 0:
         raise ValueError("max-vocabulary cannot be negative")
     if config.tokenizer_name not in ("pretokenized", "simple"):
@@ -83,6 +100,105 @@ def _stage_file(path: Path, data: bytes) -> Path:
     return temporary_path
 
 
+def _validate_output_paths(paths: list[Path], input_path: Path, output_path: Path) -> None:
+    resolved_inputs = {path.resolve() for path in paths}
+    report_path = Path(str(output_path) + ".report.json")
+    for target in (output_path, report_path):
+        resolved = target.resolve()
+        if resolved in resolved_inputs:
+            raise ValueError(f"output path collides with corpus input: {target}")
+        if input_path.is_dir() and target.suffix.lower() == ".txt":
+            try:
+                resolved.relative_to(input_path.resolve())
+            except ValueError:
+                pass
+            else:
+                raise ValueError("discoverable .txt output cannot be inside the corpus directory")
+
+
+def _verify_sources(
+    input_path: Path,
+    paths: list[Path],
+    root: Path,
+    expected: list[dict[str, Any]],
+) -> None:
+    message = "corpus changed during build; retry with an immutable input snapshot"
+    try:
+        if discover_inputs(input_path) != paths:
+            raise ValueError(message)
+        verify_source_records(paths, root, expected)
+    except OSError as error:
+        raise ValueError(message) from error
+
+
+def _backup_path(path: Path) -> Path:
+    descriptor, name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".bak", dir=path.parent
+    )
+    os.close(descriptor)
+    backup = Path(name)
+    backup.unlink()
+    return backup
+
+
+def _publish_pair(
+    model_temp: Path, output_path: Path, report_temp: Path, report_path: Path
+) -> None:
+    model_backup = _backup_path(output_path)
+    report_backup = _backup_path(report_path)
+    model_existed = output_path.exists()
+    report_existed = report_path.exists()
+    model_backed_up = False
+    report_backed_up = False
+    model_published = False
+    report_published = False
+    preserve_backups = False
+    try:
+        if model_existed:
+            os.replace(output_path, model_backup)
+            model_backed_up = True
+        if report_existed:
+            os.replace(report_path, report_backup)
+            report_backed_up = True
+        os.replace(model_temp, output_path)
+        model_published = True
+        os.replace(report_temp, report_path)
+        report_published = True
+    except Exception as publication_error:
+        rollback_errors: list[tuple[str, Path, Exception]] = []
+        rollback_steps = (
+            ("model", model_backup, output_path, model_backed_up, model_published),
+            ("report", report_backup, report_path, report_backed_up, report_published),
+        )
+        for name, backup, target, backed_up, published in rollback_steps:
+            try:
+                if backed_up:
+                    os.replace(backup, target)
+                elif published:
+                    target.unlink(missing_ok=True)
+            except Exception as rollback_error:
+                rollback_errors.append((name, backup, rollback_error))
+        if rollback_errors:
+            preserve_backups = True
+            recovery_paths = [
+                str(path) for path in (model_backup, report_backup) if path.exists()
+            ]
+            details = "; ".join(
+                f"{name}: {error}" for name, _, error in rollback_errors
+            )
+            recovery = ", ".join(recovery_paths) if recovery_paths else "none"
+            raise RuntimeError(
+                "publication failed and rollback was incomplete; "
+                "manual recovery required; "
+                f"preserved backups: {recovery}; rollback errors: {details}"
+            ) from publication_error
+        raise
+    finally:
+        if not preserve_backups:
+            model_backup.unlink(missing_ok=True)
+            report_backup.unlink(missing_ok=True)
+
+
 def build_model(config: BuildConfig) -> BuildResult:
     """Build and atomically publish one model plus its external report."""
 
@@ -94,6 +210,9 @@ def build_model(config: BuildConfig) -> BuildResult:
     if not paths:
         raise ValueError("corpus contains no .txt input files")
     root = input_path if input_path.is_dir() else input_path.parent
+    _validate_output_paths(paths, input_path, output_path)
+    sources = source_records(paths, root)
+    work_dir = config.work_dir or (output_path.parent / ".ngram-work")
     tokenizer = _tokenizer(config.tokenizer_name)
 
     raw_counts = count_corpus(
@@ -102,8 +221,10 @@ def build_model(config: BuildConfig) -> BuildResult:
         tokenizer,
         order=1,
         max_count_entries=config.max_count_entries,
-        work_dir=config.work_dir,
+        max_model_entries=config.max_model_entries,
+        work_dir=work_dir,
     )
+    _verify_sources(input_path, paths, root, sources)
     vocabulary = select_vocabulary(
         raw_counts.unigram,
         min_count=config.min_unigram_count,
@@ -119,8 +240,10 @@ def build_model(config: BuildConfig) -> BuildResult:
         order=config.order,
         selected_vocabulary=set(vocabulary),
         max_count_entries=config.max_count_entries,
-        work_dir=config.work_dir,
+        max_model_entries=config.max_model_entries,
+        work_dir=work_dir,
     )
+    _verify_sources(input_path, paths, root, sources)
     tables = calculate_probabilities(
         retained_counts,
         order=config.order,
@@ -137,12 +260,13 @@ def build_model(config: BuildConfig) -> BuildResult:
         "min_trigram_count": config.min_trigram_count,
         "max_vocabulary": config.max_vocabulary,
         "max_count_entries": config.max_count_entries,
+        "max_model_entries": config.max_model_entries,
         "tokenizer": config.tokenizer_name,
     }
     report = create_report(
         output_path=output_path,
         parameters=parameters,
-        sources=source_records(paths, root),
+        sources=sources,
         raw_counts=raw_counts,
         retained_counts=retained_counts,
         metadata=metadata,
@@ -156,9 +280,9 @@ def build_model(config: BuildConfig) -> BuildResult:
         model_temporary = _stage_file(output_path, model_data)
         report_temporary = _stage_file(report_path, report_bytes(report))
         validate_ngram(model_temporary.read_bytes())
-        os.replace(model_temporary, output_path)
+        _verify_sources(input_path, paths, root, sources)
+        _publish_pair(model_temporary, output_path, report_temporary, report_path)
         model_temporary = None
-        os.replace(report_temporary, report_path)
         report_temporary = None
     finally:
         if model_temporary is not None:
@@ -179,6 +303,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-trigram-count", type=int, default=1)
     parser.add_argument("--max-vocabulary", type=int, default=0)
     parser.add_argument("--max-count-entries", type=int, default=1_000_000)
+    parser.add_argument("--max-model-entries", type=int, default=5_000_000)
     parser.add_argument("--work-dir", type=Path, default=None)
     parser.add_argument(
         "--tokenizer",

@@ -88,6 +88,8 @@ def test_excluded_tokens_reset_ngram_window(tmp_path: Path):
     assert counts.unigram == {"保留": 1, "连接": 1}
     assert counts.bigram == {}
     assert counts.trigram == {}
+
+
 def test_count_corpus_reports_cleaning_statistics(tmp_path: Path):
     corpus = tmp_path / "cleaning.txt"
     corpus.write_text("ＡＩ， ……\n\n", encoding="utf-8")
@@ -97,3 +99,19 @@ def test_count_corpus_reports_cleaning_statistics(tmp_path: Path):
     assert counts.changed_line_count == 1
     assert counts.discarded_token_count == 1
     assert counts.empty_line_count == 1
+
+
+def test_final_model_limit_fails_and_cleans_spills(tmp_path: Path):
+    corpus = tmp_path / "limit.txt"
+    corpus.write_text("一 二 三 四\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="exceeds max model entries"):
+        count_corpus(
+            [corpus],
+            tmp_path,
+            PretokenizedTokenizer(),
+            order=3,
+            max_count_entries=2,
+            max_model_entries=2,
+            work_dir=tmp_path,
+        )
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["limit.txt"]

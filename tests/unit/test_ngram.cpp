@@ -165,9 +165,18 @@ void test_ngram_builder_runtime_compatibility() {
     const float backed_off_score = model.score({"软件", "人工", "智能"});
     assert(std::fabs(backed_off_score - (-1.29040039F)) < 0.0001F);
     assert(trigram_score > backed_off_score);
+
+    std::ifstream pruned_input(NIAN_TEST_NGRAM_BUILDER_PRUNED_MODEL, std::ios::binary);
+    assert(pruned_input);
+    const std::vector<uint8_t> pruned_file(
+        (std::istreambuf_iterator<char>(pruned_input)), std::istreambuf_iterator<char>());
+    nian::input::language::NgramView pruned_view;
+    assert(NgramLoader::Load({pruned_file.data(), pruned_file.size()}, pruned_view));
+    assert(pruned_view.vocabulary_count == 5);
+    assert(pruned_view.bigram_count == 2);
+    assert(pruned_view.trigram_count == 1);
     std::printf("[  OK  ] ngram_builder_runtime_compatibility\n");
 }
-
 
 void test_ngram_backoff() {
     std::vector<uint8_t> file = make_test_model();

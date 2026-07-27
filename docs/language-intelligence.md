@@ -29,7 +29,9 @@ whitespace. The formal path never guesses Chinese word boundaries. The optional
 The build performs normalization, deterministic sparse unigram/bigram/trigram
 counting, vocabulary and minimum-count pruning, float32 natural-log MLE
 probability calculation, and compilation into the existing `.ngram v1` layout.
-Large count maps spill into sorted temporary runs and merge deterministically.
+Large count maps spill into sorted temporary runs and merge deterministically. A
+separate per-section final-entry ceiling prevents the merge result from growing
+without bound; the final sparse tables still reside in memory for compilation.
 
 ```powershell
 python tools/ngram_builder/build_ngram.py `
@@ -53,13 +55,16 @@ python tools/ngram_builder/ngram_builder.py corpus.txt output.ngram --order 3
 Input paths, vocabulary, and N-gram records are sorted by UTF-8 byte order. The
 same corpus and parameters produce byte-identical model data, including when the
 counter spills to disk. The external report records source SHA256 values, build
-parameters, entry counts, Header CRC32, whole-file SHA256, size, Python version,
-and elapsed time. SHA256 is not embedded in `.ngram v1`.
+parameters, builder source fingerprint, counts before and after pruning, spill
+activity, Header CRC32, whole-file SHA256, size, Python version, platform, and
+elapsed time. Strict corpus errors abort rather than being skipped, so successful
+reports have `rejected_lines: 0`. SHA256 is not embedded in `.ngram v1`.
 
 The committed synthetic golden model is 528 bytes with 9 vocabulary/unigram,
-6 bigram, and 4 trigram records. CMake also invokes the Python builder on a test
-corpus and loads that exact generated artifact through the unchanged C++
-`NgramLoader` and `NgramModel`, preventing format drift between the two sides.
+6 bigram, and 4 trigram records. CMake also invokes the Python builder for both
+unpruned and vocabulary/min-count-pruned fixtures, then loads those exact artifacts
+through the unchanged C++ `NgramLoader` and `NgramModel`, preventing format drift
+between the two sides.
 
 ## Production resource status
 

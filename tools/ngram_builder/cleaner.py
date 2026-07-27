@@ -32,11 +32,16 @@ def _strip_edge_punctuation(token: str) -> str:
     return token[start:end]
 
 
-def clean_line(text: str) -> CleanResult:
+def _only_punctuation_or_symbols(token: str) -> bool:
+    return bool(token) and all(unicodedata.category(char)[0] in {"P", "S"} for char in token)
+
+
+def clean_line(text: str, *, strip_bom: bool = True) -> CleanResult:
     """Normalize one corpus line without inferring Chinese word boundaries."""
 
     original = text
-    text = text.lstrip("\ufeff")
+    if strip_bom and text.startswith("\ufeff"):
+        text = text[1:]
     _reject_controls(text)
     normalized = unicodedata.normalize("NFKC", text)
 
@@ -44,7 +49,7 @@ def clean_line(text: str) -> CleanResult:
     discarded = 0
     for token in normalized.split():
         cleaned = _strip_edge_punctuation(token)
-        if cleaned:
+        if cleaned and not _only_punctuation_or_symbols(cleaned):
             tokens.append(cleaned)
         else:
             discarded += 1
