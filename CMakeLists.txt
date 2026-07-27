@@ -134,6 +134,11 @@ endif()
 # === Demo ===
 add_subdirectory(tools/demo)
 
+option(NIAN_BUILD_NGRAM_RUNTIME_EVAL "Build offline N-gram runtime evaluator" OFF)
+if(NIAN_BUILD_NGRAM_RUNTIME_EVAL)
+    add_subdirectory(tools/ngram_runtime_eval)
+endif()
+
 option(NIAN_BUILD_BENCHMARKS "Build benchmarks" OFF)
 if(NIAN_BUILD_BENCHMARKS)
     add_subdirectory(benchmarks)
