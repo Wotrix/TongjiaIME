@@ -221,6 +221,7 @@ void test_ndict_engine_uses_static_dictionary();
 // Language intelligence tests
 void test_ngram_loader_and_queries();
 void test_ngram_loader_rejects_invalid_version_and_crc();
+void test_ngram_builder_runtime_compatibility();
 void test_ngram_backoff();
 void test_ranker_language_model_ordering();
 int main(int argc, char* argv[]) {
@@ -466,6 +467,8 @@ int main(int argc, char* argv[]) {
     register_test(test_ngram_loader_and_queries, "ngram_loader_and_queries");
     register_test(test_ngram_loader_rejects_invalid_version_and_crc,
                   "ngram_loader_rejects_invalid_version_and_crc");
+    register_test(test_ngram_builder_runtime_compatibility,
+                  "ngram_builder_runtime_compatibility");
     register_test(test_ngram_backoff, "ngram_backoff");
     register_test(test_ranker_language_model_ordering,
                   "ranker_language_model_ordering");
