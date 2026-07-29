@@ -4,6 +4,7 @@
 - 每次提交必须同时更新 README.md（如有必要）
 - 新增/修改功能时必须同步更新 README.md、CHANGELOG.md、ARCHITECTURE.md 和 DEVELOPMENT.md
 - 新增功能时必须同步更新相关文档
+- 开发文档（README、CHANGELOG、ARCHITECTURE、DEVELOPMENT）必须与项目实际结构保持一致
 - 不等待用户提醒，主动维护文档一致性
 
 ## 版本号
