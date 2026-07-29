@@ -1,4 +1,4 @@
-# Development Guide
+# 开发指南
 
 ## 开发流程
 
@@ -6,23 +6,30 @@
 feature branch → commit → test → merge main
 ```
 
-1. 从 `main` 创建 feature 分支
-2. 按 TDD 编写代码和测试
-3. 确保 152/152 tests passed
-4. 提交 PR 并等待 review
-5. 合并到 `main`
+## 工作流程
+1. 从 main 创建 feature 分支
+2. 编写代码和测试
+3. 确保 75/99 项 Python 测试 + C++ ctest 通过
+4. 合并到 main
 
-## 构建
-
+## 构建（C++）
 ```powershell
-# 配置
-cmake -S . -B build-debug -G "Ninja" -DCMAKE_BUILD_TYPE=Debug
+cmake -B build -GNinja -DNIAN_BUILD_NGRAM_RUNTIME_EVAL=ON
+ninja -C build nian_ngram_runtime_eval
+ctest --test-dir build -R ngram-runtime-eval
+```
 
-# 编译
-cmake --build build-debug --config Debug
+## 测试
+```powershell
+# Python 全量测试
+python -m pytest tools/ngram_builder/tests pyngram/tests -q
 
-# 测试
-ctest --test-dir build-debug -C Debug --output-on-failure
+# C++ CTest（需要 cmake + ninja 配置）
+ctest --test-dir build -R ngram-runtime-eval
+```
+
+测试状态：75 passed, 24 skipped（需 core.ngram 模型文件）
+C++ ctest：1/1 passed
 
 # Demo
 .\build-debug\demo\nian_demo.exe
@@ -52,8 +59,13 @@ include/          ← 公共头文件
 tests/unit/       ← 单元测试（自定义框架，无 gtest 依赖）
 
 tools/
-├── demo/         ← CLI Demo
-└── nlf_builder/  ← NLF 离线词库构建器
+├── demo/             ← CLI Demo
+├── nlf_builder/      ← NLF 离线词库构建器
+├── ngram_builder/    ← N-gram 语言模型训练流水线
+├── ngram_runtime_eval/ ← C++ 运行时评估器
+└── ngram_benchmark/  ← Python 语言模型 benchmark
+
+pyngram/              ← 独立语言模型包（.ngram 编译、校验、查询）
 
 data/dictionary/generated/   ← 正式词库（2M+ 条，不提交到 Git）
 third_party/      ← 第三方上游词库源数据
@@ -66,3 +78,5 @@ docs/             ← 项目文档
 2. 零 UI、零系统 IO：系统能力通过接口注入 + 回调提供
 3. 对外接口遵循 C ABI：`extern "C"` + 不透明句柄
 4. 单向分层依赖，异步回调，统一错误码
+5. 语言模型使用 .ngram v1 格式，离线训练（pyngram），在线 mmap 加载
+6. 大型模型资源不提交 Git 历史，使用 GitHub Releases / Git LFS 发布
