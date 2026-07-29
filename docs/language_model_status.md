@@ -16,6 +16,16 @@ Next:
 - Local C++ validation (see cpp_runtime_validation_checklist.md)
 - general.ngram production model training
 
+Release Status: v0.3.2 ready
+
+## Subsystems
+
+- Naming: nian-ime (CMake), pyngram v0.1.0 (Python package)
+- Build: cmake + ninja + C++17 (gcc/msvc/clang)
+- Dict: .ndict v3 (core.ndict, tech.ndict)
+- Decode: DAG + Viterbi
+- LM: .ngram v1 (core50k.ngram, 79.7 MB)
+
 ## Ranking Validation
 
 Status: PASS
