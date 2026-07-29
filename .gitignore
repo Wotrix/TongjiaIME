@@ -53,3 +53,5 @@ edit_*.py
 docs/NEXT_SESSION_HANDOFF.md
 docs/development-record.md
 docs/superpowers/
+
+.codex/
