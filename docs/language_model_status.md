@@ -1,6 +1,6 @@
 # NianIME Language Model Current Status
 Version: NianIME v0.3.2
-Phase: Infrastructure Complete -> Next: Runtime Validation (local C++)
+Phase: Infrastructure Complete -> Runtime Validation Complete
 
 Completed:
 - Training pipeline
@@ -15,6 +15,14 @@ Blocked:
 Next:
 - Local C++ validation (see cpp_runtime_validation_checklist.md)
 - general.ngram production model training
+
+## Ranking Validation
+
+Status: PASS
+
+- C++ runtime verified (cmake + ninja + ctest)
+- Ranking benchmark completed (5/6 expected behavior, 0 wrong flips)
+- Default language_weight = 0.4 validated
 
 ## Completed
 
