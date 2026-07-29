@@ -1,6 +1,6 @@
 # NianIME Language Model Current Status
 Version: NianIME v0.3.2
-Phase: Infrastructure Complete
+Phase: Infrastructure Complete -> Next: Runtime Validation (local C++)
 
 Completed:
 - Training pipeline
