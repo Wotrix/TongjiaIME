@@ -1,4 +1,18 @@
-# Changelog
+# 变更日志
+
+## v0.2 — 2026-07-29
+
+### 语言模型基础设施与生产词典运行时
+
+- **.ndict 生产词典** — 正式词库运行时可加载（core.ndict / tech.ndict）
+- **.ngram v1 格式** — 二进制语言模型格式，mmap 加载，零拷贝查询
+- **NgramBuilder** — 离线 N-gram 训练流水线（计数、MLE 概率、编译）
+- **pyngram 独立包** — Python .ngram 编译器、校验器、运行时查询 API
+- **C++ NgramLoader 验证** — cmake + ninja + ctest 通过
+- **CandidateRanker 语言模型集成** — language_weight=0.4 通过验证
+- **中文 Wikipedia 语料流水线** — 流式抽取、确定性分词、去重、分区
+- **core.ngram** — 50K 页 Wikipedia 训练模型（76 MB, 194K 词汇, PPL 363）
+- **75 项 Python 测试 + C++ ctest** — 全部通过
 
 ## v0.1.0 — 2026-07-24
 

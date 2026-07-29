@@ -13,7 +13,7 @@
 | CLI Demo | ✅ 完成 |
 | 152 tests passed | ✅ 完成 |
 
-## v0.2 — Dictionary Engine
+## v0.2 — Dictionary Engine ✅
 
 - 大规模真实词库接入（2M+ entries）
 - NLF v1 离线构建管线
@@ -21,7 +21,7 @@
 - DAT Trie（双数组 Trie）索引
 - 词库热更新
 
-## v0.3 — Language Model
+## v0.3 — Language Model ✅
 
 - Unigram / Bigram / Trigram 语言模型
 - N-gram 概率计算
@@ -47,3 +47,4 @@
 - 云同步词库
 - 个性化学习模型
 - 跨设备输入体验
+最新版本 v0.2 已发布，代码已合并到 main。
