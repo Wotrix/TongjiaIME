@@ -31,7 +31,7 @@ Full pipeline: CandidateGenerator, Decoder, CandidateRanker, NgramModel, cpp_run
 
 ```json
 {
-  "model": "core50k.ngram",
+  "model": "core.ngram",
   "baseline_top1": 0.75,
   "ngram_top1": 0.85,
   "categories": {

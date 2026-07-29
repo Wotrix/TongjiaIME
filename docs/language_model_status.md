@@ -1,5 +1,5 @@
 # NianIME Language Model Current Status
-Version: NianIME v0.3.2
+Version: NianIME v0.2
 Phase: Infrastructure Complete -> Runtime Validation Complete
 
 Completed:
@@ -12,11 +12,24 @@ Blocked:
 - C++ Runtime validation (no cmake/ninja)
 - End-to-end ranking benchmark
 
-Next:
+
+## 清理
+
+已删除内部文件：
+- docs/superpowers/ (5 个旧规划文件)
+- docs/development-record.md
+- docs/NEXT_SESSION_HANDOFF.md
+- docs/language-intelligence.md
+- docs/language_model_merge_summary.md
+- docs/language_model_release_note.md
+
+保留文档：17 份核心文档
+
+## Next:
 - Local C++ validation (see cpp_runtime_validation_checklist.md)
 - general.ngram production model training
 
-Release Status: v0.3.2 ready
+Release Status: v0.2 ready
 
 ## Subsystems
 
@@ -24,7 +37,7 @@ Release Status: v0.3.2 ready
 - Build: cmake + ninja + C++17 (gcc/msvc/clang)
 - Dict: .ndict v3 (core.ndict, tech.ndict)
 - Decode: DAG + Viterbi
-- LM: .ngram v1 (core50k.ngram, 79.7 MB)
+- LM: .ngram v1 (core.ngram, 79.7 MB)
 
 ## Ranking Validation
 
@@ -47,7 +60,7 @@ Status: PASS
 - pyngram package — `pyngram/`
 - Docs — `docs/language_model.md`
 - Consistency tests — `test_runtime.py` (10 tests)
-- Pilot model — `core50k.ngram` (76 MB)
+- Pilot model — `core.ngram` (76 MB)
 
 ## Current Model
 

@@ -2,7 +2,7 @@
 
 ## 1. Model Overview
 
-core50k.ngram is a pilot language model trained on 50,000 Chinese Wikipedia pages.
+core.ngram is a pilot language model trained on 50,000 Chinese Wikipedia pages.
 It uses the .ngram v1 binary format with trigram MLE probabilities and
 trigram-to-bigram-to-unigram-to-floor backoff.
 

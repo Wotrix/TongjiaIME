@@ -3,7 +3,7 @@
 ## Purpose
 
 general.ngram is the NianIME v0.4 default general-purpose language model.
-It replaces core50k.ngram (pilot) with a production-scale model trained on
+It replaces core.ngram (pilot) with a production-scale model trained on
 the full Chinese Wikipedia corpus.
 
 ## Pipeline

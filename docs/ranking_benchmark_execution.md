@@ -23,13 +23,13 @@ The CTest fixture uses:
 
 ## Full Benchmark
 
-Replace golden.ngram / ranking_cases.tsv with core50k.ngram and the full test set:
+Replace golden.ngram / ranking_cases.tsv with core.ngram and the full test set:
 
 ```powershell
-./build/nian_ngram_runtime_eval     --model data/language/core50k.ngram     --cases tools/ngram_runtime_eval/ranking_cases.tsv     --output build/ranking_report.json
+./build/nian_ngram_runtime_eval     --model data/language/core.ngram     --cases tools/ngram_runtime_eval/ranking_cases.tsv     --output build/ranking_report.json
 ```
 
-The evaluator loads core50k.ngram via NgramModel::Load (mmap),
+The evaluator loads core.ngram via NgramModel::Load (mmap),
 creates two CandidateRanker instances:
 - Baseline: RankingWeights.language = 0.0 (no LM)
 - Enhanced: RankingWeights.language = 0.4 (with LM)

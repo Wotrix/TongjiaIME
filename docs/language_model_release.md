@@ -1,8 +1,8 @@
 # NianIME Language Model Release Strategy
 
-## Current: core50k.ngram
+## Current: core.ngram
 
-core50k.ngram is an experimental model. It proves the training pipeline
+core.ngram is an experimental model. It proves the training pipeline
 works and provides a reference for C++ Runtime validation, but it is not
 a production release.
 

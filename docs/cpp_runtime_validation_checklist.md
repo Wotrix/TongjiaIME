@@ -25,7 +25,7 @@ ctest --test-dir build -R ngram-runtime-eval --output-on-failure
 
 ```powershell
 ./build/nian_ngram_runtime_eval ^
-    --model data/language/core50k.ngram ^
+    --model data/language/core.ngram ^
     --cases tools/ngram_runtime_eval/ranking_cases.tsv ^
     --output build/ranking_report.json
 ```
@@ -47,11 +47,11 @@ ctest --test-dir build -R ngram-runtime-eval --output-on-failure
 
 ## CandidateRanker Benchmark
 
-After verification, run the C++ benchmark with core50k.ngram:
+After verification, run the C++ benchmark with core.ngram:
 
 ```powershell
 ./build/nian_ngram_runtime_eval ^
-    --model data/language/core50k.ngram ^
+    --model data/language/core.ngram ^
     --cases tools/ngram_runtime_eval/ranking_cases.tsv ^
     --output build/ranking_report.json
 ```

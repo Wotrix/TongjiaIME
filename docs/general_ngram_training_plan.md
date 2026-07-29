@@ -1,6 +1,6 @@
 # general.ngram Production Training Plan
 
-## Current: core50k.ngram (pilot)
+## Current: core.ngram (pilot)
 
 76 MB pilot model on 50K Wikipedia pages. Validates pipeline, not production-scale.
 
@@ -25,7 +25,7 @@ Expected size: 200-300 MB (requires Git LFS)
 ## Prerequisites
 
 1. Local C++ build (cmake, ninja)
-2. CTest passing with core50k.ngram
+2. CTest passing with core.ngram
 3. Python/C++ score consistency verified
 4. ~10 GB disk space for dump + corpus + model
 5. Git LFS for tracking model binaries

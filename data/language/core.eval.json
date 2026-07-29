@@ -1,0 +1,33 @@
+{
+  "dependencies": {
+    "python": "3.14.6"
+  },
+  "elapsed_seconds": 9.652291,
+  "holdout": {
+    "path": "C:\\tmp\\nian-output\\corpus50k\\holdout.txt",
+    "sha256": "8b2239b66141e193ebd48897cf44f193e28db3825a185d6bd33489a75965c0e8",
+    "size_bytes": 20045824
+  },
+  "model": {
+    "path": "C:\\tmp\\nian-output\\core50k.ngram",
+    "sha256": "ef037c3c6c0bb3a4b2dc7c4955d31e195afa5eb4ec4f1f2a81686a33b2a7b22e",
+    "size_bytes": 79743776
+  },
+  "report_version": 1,
+  "results": {
+    "average_log_probability": -5.894807,
+    "max_perplexity": 485165195.40979,
+    "oov_rate": 0.00934,
+    "oov_tokens": 36189,
+    "perplexity": 363.146837,
+    "perplexity_percentiles": {
+      "p50": 428.560913,
+      "p90": 5054.504863,
+      "p99": 57663.676028
+    },
+    "sentences": 109341,
+    "tokens": 3874760,
+    "total_log_probability": -22840963.388272
+  },
+  "task": "holdout_evaluation"
+}

@@ -1,8 +1,8 @@
-# NianIME v0.3.2 Release Summary
+# NianIME v0.2 Release Summary
 
 ## Overview
 
-NianIME v0.3.2 introduces a production N-gram language model infrastructure
+NianIME v0.2 introduces a production N-gram language model infrastructure
 with offline training, validated C++ runtime integration, and CandidateRanker
 improvement.
 
@@ -28,7 +28,7 @@ improvement.
 | C++ (cmake + ninja + ctest) | 1/1 | PASS |
 | Ranking (CandidateRanker) | 5/6 expected | 0 wrong flips |
 
-Model: core50k.ngram (79.7 MB, 194K vocab, PPL 363, OOV 0.93%)
+Model: core.ngram (79.7 MB, 194K vocab, PPL 363, OOV 0.93%)
 
 ## Resource Policy
 

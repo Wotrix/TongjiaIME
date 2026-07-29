@@ -57,7 +57,7 @@ CRC32 covers all content after the header.
 - License: CC BY-SA 4.0 and GFDL
 - Provenance: Wikimedia Foundation dumps (dumps.wikimedia.org)
 
-### Current Model: core50k.ngram
+### Current Model: core.ngram
 
 | Metric | Value |
 |--------|-------|
@@ -161,7 +161,7 @@ identical results to `evaluate._NgramModel.score()`.
 | `tools/ngram_builder/evaluate.py` | Holdout evaluator CLI |
 | `tools/ngram_builder/prepare_wiki_corpus.py` | Corpus preparation CLI |
 | `tools/ngram_runtime_eval/main.cpp` | C++ runtime evaluator |
-| `data/language/core50k.ngram` | Current pilot model |
+| `data/language/core.ngram` | Current pilot model |
 | `data/language/core50k.benchmark.json` | Benchmark report |
 | `docs/` | This and other documentation |
 

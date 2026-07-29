@@ -6,7 +6,7 @@ Run ALL of these before starting full Wikipedia training.
 
 - [ ] C++ evaluator compiled successfully
 - [ ] CTest passes (ngram-runtime-eval)
-- [ ] core50k.ngram loads via NgramLoader (mmap)
+- [ ] core.ngram loads via NgramLoader (mmap)
 - [ ] Python vs C++ score consistency verified
 - [ ] Ranking benchmark shows Top-K improvement with LM
 
@@ -35,7 +35,7 @@ Record these before training:
 - [ ] tokenizer: Jieba (HMM off) + core.dict
 - [ ] input: pre-tokenized (whitespace-separated)
 
-Adjust parameters if core50k.ngram evaluation shows need.
+Adjust parameters if core.ngram evaluation shows need.
 
 ## Training
 
