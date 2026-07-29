@@ -32,6 +32,9 @@ ctest --test-dir build -R ngram-runtime-eval --output-on-failure
 
 ## Validation Items
 
+- [ ] mmap load: NgramLoader::Load returns true
+- [ ] byte order matches expected endianness
+
 - [ ] cmake configure succeeds (NIAN_BUILD_NGRAM_RUNTIME_EVAL=ON)
 - [ ] ninja build succeeds (0 warnings with /W4 /WX)
 - [ ] CTest passes (ngram-runtime-eval)

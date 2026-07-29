@@ -1,8 +1,20 @@
-# NianIME Language Model — Current Status
+# NianIME Language Model Current Status
+Version: NianIME v0.3.2
+Phase: Infrastructure Complete
 
-**Version:** NianIME v0.3
-**Branch:** feature/core-ngram-training
-**Tests:** 85/85 passed
+Completed:
+- Training pipeline
+- Runtime format (.ngram v1)
+- Python validation (99/99 tests)
+- Benchmark infrastructure
+
+Blocked:
+- C++ Runtime validation (no cmake/ninja)
+- End-to-end ranking benchmark
+
+Next:
+- Local C++ validation (see cpp_runtime_validation_checklist.md)
+- general.ngram production model training
 
 ## Completed
 
