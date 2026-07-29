@@ -1,0 +1,47 @@
+# NianIME Language Model — Current Status
+
+**Version:** NianIME v0.3
+**Branch:** feature/core-ngram-training
+**Tests:** 85/85 passed
+
+## Completed
+
+- .ngram v1 format — `pyngram/format.py`, `ngram_format.h`
+- Ngram compiler/validator — `pyngram/format.py`
+- Python NgramModel runtime — `pyngram/runtime.py`
+- Wikipedia corpus pipeline — `prepare_wiki_corpus.py`
+- Deterministic tokenizer — `segmenter.py`
+- Ngram builder CLI — `build_ngram.py`
+- Python holdout evaluator — `evaluate.py`
+- Benchmark CLI — `tools/ngram_benchmark/benchmark.py`
+- pyngram package — `pyngram/`
+- Docs — `docs/language_model.md`
+- Consistency tests — `test_runtime.py` (10 tests)
+- Pilot model — `core50k.ngram` (76 MB)
+
+## Current Model
+
+- Format: .ngram v1 | 76 MB | trigram
+- Vocabulary: 194,152 | Bigrams: 2,125,136 | Trigrams: 3,012,690
+- Training: 50K Wikipedia pages, 75M tokens
+- Thresholds: uni 5 / bi 4 / tri 3
+- Perplexity: 363.15 | OOV rate: 0.93%
+
+## Validated (Python)
+
+- NgramModel.score() matches evaluate._NgramModel.score()
+- Backoff: trigram;unigram:floor(-20.0) matches C++ spec
+- OOV detection returns floor score
+- Empty input returns 0.0
+
+## Blocked (needs C++ build)
+
+- mmap loading + header validation
+- C++ lookup_unigram/bigram/trigram consistency
+- CandidateRanker end-to-end benchmark
+- IME Top-K improvement test
+
+## Test Coverage
+
+- pyngram/tests: 10/10 (load, lookup, score, consistency)
+- tools/ngram_builder/tests: 75/75 (extraction, build, eval)

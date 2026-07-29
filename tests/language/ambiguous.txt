@@ -1,0 +1,22 @@
+# Pinyin ambiguity cases: correct vs incorrect homophone
+# LM should score correct (first) sentence higher than incorrect (second)
+我 有 充足 的 时间 完成 任务
+我 有 充足 的 实践 完成 任务
+事实 证明 了 这个 理论
+实时 证明 了 这个 理论
+工作 效率 大大 提升
+工做 效率 大大 提升
+必须 加强 学习 才能 进步
+必需 加强 学习 才能 进步
+这个 项目 的 范围 很 大
+这个 项目 的 泛围 很 大
+企业 需要 招聘 新 员工
+企业 需要 照聘 新 员工
+经济 发展 速度 很快
+经济 发展 速度 很 快
+双方 达成 了 共识
+双方 达成 了 公式
+这些 制度 需要 改革
+这些 制度 需要 改阁
+学生 应该 独立 完成 作业
+学生 应该 独力 完成 作业

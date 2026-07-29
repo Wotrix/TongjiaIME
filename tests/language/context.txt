@@ -1,0 +1,21 @@
+# Context scoring: sentences with/without strong trigram context
+# Natural trigram (correct order)
+今天 天气 真 好 我们 去 散步 吧
+# Reversed (no trigram support)
+好 真 天气 今天 吧 散步 去 我们
+# Natural trigram
+人工 智能 正在 改变 软件 开发 方式
+# No trigram support (word salad)
+改变 软件 智能 人工 方式 开发 正在
+# Common bigram collocation
+自然 语言 处理 是 重要 方向
+# Uncommon collocation
+语言 自然 方向 重要 处理 是
+# Long sentence with many trigrams
+机器 学习 模型 需要 大量 高质量 训练 数据 才能 取得 好 效果
+# Short sentence with one strong bigram
+学习 需要 数据 大量 高质量 机器 才能 效果 模型 取得 好 训练
+# 成语 (idiom) with high trigram probability
+坚持 不 懈 努力 学习
+# Random 成语-like sequence (no trigrams)
+懈 不 坚持 学习 努力
