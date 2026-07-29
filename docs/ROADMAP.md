@@ -1,6 +1,6 @@
 # Roadmap
 
-## v0.1 — Core Engine ✅
+## v0.1 — 核心引擎 ✅
 
 | 模块 | 状态 |
 |------|------|
@@ -13,7 +13,7 @@
 | CLI Demo | ✅ 完成 |
 | 152 tests passed | ✅ 完成 |
 
-## v0.2 — Dictionary Engine ✅
+## v0.2 — 词典引擎 ✅
 
 - 大规模真实词库接入（2M+ entries）
 - NLF v1 离线构建管线
@@ -21,7 +21,7 @@
 - DAT Trie（双数组 Trie）索引
 - 词库热更新
 
-## v0.3 — Language Model ✅
+## v0.3 — 语言模型 ✅
 
 - Unigram / Bigram / Trigram 语言模型
 - N-gram 概率计算
