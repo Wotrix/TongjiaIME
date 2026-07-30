@@ -61,3 +61,11 @@
 - ✅ `CandidateRanker` Facade：既有 API、学习频率注入、语言模型偏好方向和稳定排序均保留；内部委托一次 Feature 提取与一次统一评分，`CandidateScore` 缓存最终分数。
 - ✅ `ExpressionRanker` Facade：保持 `SetHistory()` / `Rank()` API；`RankedExpression::score` 仅来自 `FeatureExtractor::extract_expression()` 与 `UnifiedRanker::score()`，使用稳定排序并且不会影响普通候选的评分。
 - ⏳ 未来 `nian.nrgm`：本地部署资源固定为 `data/language/nian.nrgm`，生产 `.nrgm` 二进制通过 Release / 制品渠道分发且不提交 Git；由 runtime-owned `NrgmLanguageModelFeatureProvider` 持有加载运行时，非拥有注入 `FeatureExtractor`。原始证据校准到有限 `[0,1]`，缺模型／仅 OOV／无效数值为 `0.0`。仅 `RankingConfig::language_model_weight` 控制 LM，未来 Context Provider 同样对应 `context_score` / `context_weight`；不修改 Decoder、ExpressionProvider、`.ndict`、词加载、`RankingFeature` 或 `UnifiedRanker`。
+
+## Expression Recommendation Engine — 第一阶段设计已确认，待实施
+
+- ⏳ `ExpressionRecommendationEngine`：宿主显式对完整文本调用，不改变实时拼音 CandidatePipeline。
+- ⏳ `ExpressionContextAnalyzer` / `ScenarioDetector`：复用情绪检测并保守识别 `success`、`complaint`、`thanks`；中性技术文本不产生表达推荐。
+- ⏳ `ExpressionKnowledgeBase`：新增 `scenario.json`、`expression_map.json` 的受限知识映射；少量高质量映射先行，不改 `emoji.dict`、`kaomoji.dict`。
+- ⏳ 导入审计：分析 2,120 条外部原始记录（1,405 条去重颜文字），只生成报告和人工审核文件，不自动导入。
+- ⏳ 排序：新候选复用 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，用户历史继续以正向 `user_score` 影响排序。

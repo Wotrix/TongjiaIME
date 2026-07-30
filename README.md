@@ -13,6 +13,7 @@
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 开发指南与构建说明 |
 | [language_model.md](docs/language_model.md) | N-gram 语言模型架构与训练 |
 | [ranking.md](docs/ranking.md) | 候选排序与 Unified Ranking Layer 说明 |
+| [Expression Recommendation 设计](docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md) | 已确认、待实施的整句语义表达推荐设计 |
 | [ROADMAP.md](docs/ROADMAP.md) | 路线图 |
 | [release_v0.2.md](docs/release_v0.2.md) | v0.2 发布说明 |
 
@@ -26,6 +27,7 @@
 | 语言模型 | 本地部署资源为 `data/language/nian.nrgm`；生产 `.nrgm` 二进制不提交 Git，由 Release / 制品渠道提供；未来通过 Provider 接入统一排序层 |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 | 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
+| Expression Recommendation | 第一阶段设计已确认：宿主显式整句调用，待实施；不进入实时拼音 CandidatePipeline，现有生产表达词库未变更 |
 
 ## 验证
 

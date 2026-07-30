@@ -1,5 +1,14 @@
 # 变更日志
 
+## Unreleased — Expression Recommendation Engine 第一阶段设计
+
+### 设计规格
+
+- **宿主显式整句推荐** — 已确认 `ExpressionRecommendationEngine` 只在宿主拥有完整文本时调用，不接入实时拼音 `CandidatePipeline`。
+- **增量架构** — 设计新增 Context Analyzer、ScenarioDetector、ExpressionKnowledgeBase、CandidateGenerator 和 Recommendation Engine；最终表达排序继续只经 `ExpressionRanker`、`FeatureExtractor` 与 `UnifiedRanker`。
+- **数据与导入边界** — 设计 `scenario.json`、`expression_map.json` 和只读导入审计工具；不会覆盖 `emoji.dict`、`kaomoji.dict`、`.ndict` 或生产模型。
+- **测试与既有阻塞** — 设计新增表达推荐定向单测；完整 C++ 测试目标现有缺失源文件的问题继续保留并单独报告。
+
 ## Unreleased — 合并后文档与验证状态
 
 ### 文档与验证
