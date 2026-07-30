@@ -24,6 +24,7 @@
 | 候选排序 | CandidateRanker + 语言模型（weight=0.4）|
 | 语言模型 | .ngram v1，mmap 零拷贝，core.ngram 76 MB |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
+| 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
 
 ## 验证
 

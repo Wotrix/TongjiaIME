@@ -35,6 +35,18 @@ C ABI 对外接口（extern "C" + 不透明句柄）
 
 详见 `language_model.md`。
 
+## 用户词典存储
+
+`UserDictionary` 只依赖纯 C++ 的 `IUserDictionaryStorage`，并将词频与最近使用时间作为 `UserEntry` 集合交给 Storage 加载和保存：
+
+```text
+UserDictionary
+  ├── MemoryStorage（进程内快照；测试或宿主管理的内存状态）
+  └── FileStorage（桌面 TSV 文件；兼容既有 UserDictionary(path) API）
+```
+
+核心排序读取仍通过既有 `IUserDictionary`，因此 `CandidateRanker`、Decoder 与 Session 主流程不依赖存储实现。Session 的默认用户词典仍为纯内存，未在本次改造中引入平台路径或宿主配置。未来 Android 可实现 SQLite/JNI Storage；iOS 可实现 SQLite、Core Data 或 App Group Storage，且无需修改核心层或 TSV 词典格式。
+
 ## 约束
 
 - 核心层仅 C++17 + STL，禁止平台 API

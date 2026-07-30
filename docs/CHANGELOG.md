@@ -1,5 +1,13 @@
 # 变更日志
 
+## Unreleased — 用户词典跨平台存储抽象
+
+- **IUserDictionaryStorage** — 核心层的用户词典加载/保存抽象，保持 C++17 + STL 接口
+- **MemoryStorage** — 深拷贝内存快照，支持测试与宿主管理的内存持久化
+- **FileStorage** — 延续既有四列 TSV 格式、损坏行跳过与原子替换保存行为
+- **UserDictionary Storage 注入** — 新增 `shared_ptr<IUserDictionaryStorage>` 构造入口；`UserDictionary(path)` API 保持兼容
+- **测试** — 覆盖 MemoryStorage、FileStorage 恢复、旧路径 API 与 CandidateRanker 读取恢复后的用户词频
+- **边界** — 未修改 CandidateRanker、Decoder、Session 默认内存行为、词典格式、语言模型或表达式系统；Android/iOS Storage 仅预留后续适配点
 ## v0.2 — 2026-07-29
 
 ### 语言模型基础设施与生产词典运行时

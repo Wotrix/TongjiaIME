@@ -56,6 +56,7 @@ add_executable(nian_tests
     unit/test_ranker.cpp
     unit/test_userdict.cpp
     unit/test_userdict_persistence.cpp
+    unit/test_userdict_storage.cpp
     unit/test_pinyin_splitter.cpp
     unit/test_lexicon.cpp
     unit/test_dictionary_compat.cpp

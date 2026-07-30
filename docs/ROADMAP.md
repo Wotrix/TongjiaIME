@@ -8,7 +8,7 @@
 | Decoder (DAG / Viterbi) | ✅ 完成 |
 | NianAnalyzer v1 | ✅ 完成 |
 | Lexicon | ✅ 完成 |
-| UserDictionary | ✅ 完成 |
+| UserDictionary（词频、时间戳、Storage 抽象） | ✅ 完成 |
 | C ABI | ✅ 完成 |
 | CLI Demo | ✅ 完成 |
 | 152 tests passed | ✅ 完成 |
@@ -34,6 +34,8 @@
 - macOS 适配层
 - Android 适配层
 - iOS 适配层
+- Android SQLite/JNI 用户词典 Storage
+- iOS SQLite / Core Data / App Group 用户词典 Storage
 
 ## v0.5 — AI & Voice
 
