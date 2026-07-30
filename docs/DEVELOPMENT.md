@@ -108,9 +108,9 @@ Unified Ranking Layer 的 Feature 模型和唯一最终公式位于 `src/input/r
 
 `ExpressionRanker` 也不得保留本地总分公式：保持 `SetHistory()` / `Rank()` 签名不变，为每项表达式以 `ExpressionHistory` 偏好调用一次 `FeatureExtractor::extract_expression()` 和一次 `UnifiedRanker::score()`，将结果写入 `RankedExpression::score`。它使用 `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` 配置并以 `std::stable_sort` 保留同分 Provider 顺序。表达式排序不得改变普通 `CandidateRanker` 的评分状态，也不得引入 `original_text` 特殊规则。不得通过修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 `ExpressionProvider` 来完成迁移。
 
-## 表达知识 JSON 定向验证（Task 1）
+## 表达知识与上下文定向验证（Task 1–2）
 
-严格 JSON 读取器位于 `src/input/expression/expression_json.*`，仅作为后续表达知识文件的私有基础层。按照测试优先流程，先记录目标因 JSON 源文件尚不存在而无法编译的初始失败；实现后使用以下独立 CMake 开关验证：
+严格 JSON 读取器位于 `src/input/expression/expression_json.*`；Task 2 的 `ScenarioDetector` 与 `ExpressionContextAnalyzer` 只作为后续表达推荐的私有 Context 基础层。按照测试优先流程，先记录目标因 Context / Scenario 头文件尚不存在而无法编译的初始失败；实现后使用以下独立 CMake 开关验证：
 
 ```powershell
 cmake -S . -B build-expression-recommendation -G Ninja -DNIAN_BUILD_TESTS=OFF -DNIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS=ON
@@ -118,10 +118,10 @@ cmake --build build-expression-recommendation --target nian_expression_recommend
 ctest --test-dir build-expression-recommendation -R expression-recommendation-unit --output-on-failure
 ```
 
-`NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认 `OFF`。它保留 `target_link_libraries(... nian_core)`，并强制启用断言；不要将该定向测试迁入或用来规避 `tests/CMakeLists.txt`。完整遗留测试配置仍须单独执行 `cmake --fresh -S . -B build-existing-unit-baseline -G Ninja -DNIAN_BUILD_TESTS=ON`，并如实保留 `unit/test_expression.cpp` 缺失的 CMake 失败。
+`NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认 `OFF`。它保留 `target_link_libraries(... nian_core)`，强制启用断言，并为 MSVC 显式使用 UTF-8；CTest 工作目录固定为源码根目录，以读取 `tests/unit/data/expression_recommendation/scenario.json` 与 `data/expression/emotion.json`。不要将该定向测试迁入或用来规避 `tests/CMakeLists.txt`。完整遗留测试配置仍须单独执行 `cmake --fresh -S . -B build-existing-unit-baseline -G Ninja -DNIAN_BUILD_TESTS=ON`，并如实保留 `unit/test_expression.cpp` 缺失的 CMake 失败。
 
 ## Expression Recommendation Engine 开发边界（待实施）
 
 已确认的 Expression Recommendation 第一阶段只允许宿主在取得完整文本后显式调用；不得接入实时拼音 `CandidatePipeline`，也不得修改 Analyzer 主流程、Decoder、DAG/Viterbi、`ExpressionProvider` / `ExpressionRanker` 的公开 API、UserDictionary Storage、`.ndict` 或 `nian.nrgm`。实现必须从 `ExpressionContextAnalyzer`、`ScenarioDetector`、`ExpressionKnowledgeBase` 和候选生成器开始，最后复用 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，不得增加第二套最终评分公式。
 
-新增规则须默认保守：没有同时满足有效场景与情绪证据时返回空推荐；`人工智能发展`、`python开发`、`机器学习模型` 必须作为无误触发回归样例。外部颜文字导入只能用 `tools/expression_builder/import_expression_sources.py` 生成审计报告与人工审核 JSON，绝不直接覆盖 `data/expression/kaomoji.dict` 或 `.ndict`。实现与测试规范见 `docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md`。
+新增规则须默认保守：`ScenarioDetector` 仅在分数达到规则阈值时返回场景，任何负关键词直接抑制规则；`ExpressionContextAnalyzer` 可以为直接调用者保留无场景的已识别情绪与强度。只有未来 `ExpressionRecommendationEngine` 负责要求非空场景、非空情绪和正强度后再生成候选；`人工智能发展`、`python开发`、`机器学习模型` 仍必须作为引擎层无误触发回归样例。外部颜文字导入只能用 `tools/expression_builder/import_expression_sources.py` 生成审计报告与人工审核 JSON，绝不直接覆盖 `data/expression/kaomoji.dict` 或 `.ndict`。实现与测试规范见 `docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md`。

@@ -65,8 +65,8 @@
 ## Expression Recommendation Engine — 第一阶段进行中
 
 - ✅ Task 1 JSON 基础：私有严格 `expression_json.*` 已完成，并通过默认关闭的独立 `expression-recommendation-unit` CTest；不改动实时拼音流程、词典或既有表达 Provider / Ranker。
-- ⏳ `ExpressionRecommendationEngine`：宿主显式对完整文本调用，不改变实时拼音 CandidatePipeline。
-- ⏳ `ExpressionContextAnalyzer` / `ScenarioDetector`：复用情绪检测并保守识别 `success`、`complaint`、`thanks`；中性技术文本不产生表达推荐。
+- ✅ Task 2 Context 基础：私有 `ScenarioDetector` 严格加载版本化规则、以复合证据/负关键词/阈值保守判定；`ExpressionContextAnalyzer` 复用且不修改 `EmotionDetector`，保留无场景的已识别情绪和强度。当前仅提交定向 `success` fixture，不新增生产场景数据。
+- ⏳ `ExpressionRecommendationEngine`：宿主显式对完整文本调用，届时才拒绝无场景、无情绪或非正强度 Context；不改变实时拼音 CandidatePipeline。
 - ⏳ `ExpressionKnowledgeBase`：新增 `scenario.json`、`expression_map.json` 的受限知识映射；少量高质量映射先行，不改 `emoji.dict`、`kaomoji.dict`。
 - ⏳ 导入审计：分析 2,120 条外部原始记录（1,405 条去重颜文字），只生成报告和人工审核文件，不自动导入。
 - ⏳ 排序：新候选复用 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，用户历史继续以正向 `user_score` 影响排序。

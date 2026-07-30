@@ -1,5 +1,13 @@
 # 变更日志
 
+## Unreleased — 表达场景与上下文识别
+
+### Task 2
+
+- **保守场景规则** — 新增私有 `ScenarioDetector` 与 `ScenarioResult`，严格加载版本化 `scenario.json`；关键词仅提供弱证据，完整复合模式提供强证据，负关键词直接抑制，阈值与输入文件顺序保证保守且稳定的命中结果。
+- **上下文分析** — 新增 `ExpressionContext` 与 `ExpressionContextAnalyzer`，以临时 `EmotionDetector` 读取既有对象形式 `emotion.json`，将旧标签规范化为 Context 标签，并在无场景时保留已识别的情绪及强度；没有新增 `ExpressionRecommendationEngine` 或候选生成。
+- **定向验证** — 既有 `expression-recommendation-unit` 扩展为解析器与 Context 测试；MSVC 目标显式 UTF-8 编译、CTest 在源码根目录运行以读取受控 fixture。2026-07-30 为 1/1 通过，完整遗留测试列表的缺失源文件阻塞仍保持可见。
+
 ## Unreleased — 表达知识 JSON 基础
 
 ### Task 1

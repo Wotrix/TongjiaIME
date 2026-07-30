@@ -85,6 +85,8 @@ target_sources(nian_core
         src/input/expression/expression_provider.cpp
         src/input/expression/expression_ranker.cpp
         src/input/expression/expression_json.cpp
+        src/input/expression/scenario_detector.cpp
+        src/input/expression/expression_context_analyzer.cpp
 
         # input
         src/input/pinyin/engine.cpp
@@ -151,9 +153,12 @@ if(NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_options(nian_expression_recommendation_tests PRIVATE
         "$<$<CXX_COMPILER_ID:MSVC>:/FI${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/assertions_enabled.h>"
+        $<$<CXX_COMPILER_ID:MSVC>:/utf-8>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-UNDEBUG>)
     add_test(NAME expression-recommendation-unit
              COMMAND nian_expression_recommendation_tests)
+    set_tests_properties(expression-recommendation-unit PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 
 # === 基准测试 ===

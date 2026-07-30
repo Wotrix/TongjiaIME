@@ -27,7 +27,7 @@
 | 语言模型 | 本地部署资源为 `data/language/nian.nrgm`；生产 `.nrgm` 二进制不提交 Git，由 Release / 制品渠道提供；未来通过 Provider 接入统一排序层 |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 | 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
-| Expression Recommendation | Task 1 已完成严格 JSON 解析基础与独立 CTest；宿主整句推荐引擎仍待实施，不进入实时拼音 CandidatePipeline，现有生产表达词库未变更 |
+| Expression Recommendation | Task 1 严格 JSON 基础与 Task 2 保守 `ScenarioDetector` / `ExpressionContextAnalyzer` 已完成；Analyzer 可保留独立情绪强度但不生成候选，宿主整句推荐引擎仍待实施且不进入实时拼音 CandidatePipeline |
 
 ## 验证
 
@@ -35,7 +35,7 @@
 - C++ ngram runtime ctest：1/1 passed
 - 合并后定向 C++ 验证：Unified Ranking 13 项 + UserDictionary Storage 4 项通过
 - `CompositeLanguageModel` 的完整公开头文件已恢复，`nian_core` 可在关闭测试的配置下构建；完整 `nian_tests` CMake 目标仍受既有缺失测试源文件阻塞，详见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，本次未删除、隐藏或替代这些条目
-- 表达知识 JSON 定向 CTest（2026-07-30）：`expression-recommendation-unit` 为 1/1 通过；目标关闭默认测试、单独链接 `nian_core`，不更改 `tests/CMakeLists.txt`，既有 `unit/test_expression.cpp` 缺失仍保持可见
+- 表达推荐定向 CTest（2026-07-30）：`expression-recommendation-unit` 为 1/1 通过，覆盖严格 JSON、场景复合证据与上下文情绪/强度；目标关闭默认测试、单独链接 `nian_core`，不更改 `tests/CMakeLists.txt`，既有 `unit/test_expression.cpp` 缺失仍保持可见
 - 语言模型：`data/language/nian.nrgm` 是本地部署资源；生产 `.nrgm` 二进制不进入 Git。Unified Ranking 尚未注入该模型，LM Feature 默认仍为 `0`
 
 ## 构建

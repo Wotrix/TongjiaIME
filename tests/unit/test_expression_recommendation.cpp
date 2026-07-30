@@ -1,4 +1,6 @@
+#include "input/expression/expression_context_analyzer.h"
 #include "input/expression/expression_json.h"
+#include "input/expression/scenario_detector.h"
 
 #include <cassert>
 #include <clocale>
@@ -155,6 +157,149 @@ void test_expression_json_parses_json_decimal_independently_of_numeric_locale() 
     std::printf("[ SKIP ] no installed non-C LC_NUMERIC locale; direct 1.5 parsing verified\n");
 }
 
+void test_scenario_detector_requires_compound_success_evidence() {
+    nian::input::expression::ScenarioDetector detector;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario.json"));
+    assert(detector.Detect("终于完成项目了").scenario == "success");
+    assert(detector.Detect("项目完成情况说明").scenario.empty());
+    std::printf("[  OK  ] scenario_detector_requires_compound_success_evidence\n");
+}
+
+void test_context_analyzer_normalizes_emotion_and_strength() {
+    nian::input::expression::ScenarioDetector detector;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario.json"));
+    nian::input::expression::ExpressionContextAnalyzer analyzer;
+    analyzer.SetScenarioDetector(&detector);
+    assert(analyzer.LoadEmotionRulesFromJsonFile("data/expression/emotion.json"));
+    const auto mild = analyzer.Analyze("开心");
+    const auto strong = analyzer.Analyze("真的太开心了！！！");
+    const auto success = analyzer.Analyze("终于完成项目了");
+    assert(mild.emotion == "joy");
+    assert(strong.emotion == "joy");
+    assert(strong.intensity > mild.intensity);
+    assert(mild.scenario.empty());
+    assert(strong.scenario.empty());
+    assert(success.scenario == "success");
+    assert(success.emotion == "joy");
+    assert(success.intensity >= 1.0);
+    std::printf("[  OK  ] context_analyzer_normalizes_emotion_and_strength\n");
+}
+
+void test_emotion_detector_strength_is_preserved_for_scenario_context() {
+    nian::input::expression::ScenarioDetector detector;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario.json"));
+    nian::input::expression::ExpressionContextAnalyzer analyzer;
+    analyzer.SetScenarioDetector(&detector);
+    assert(analyzer.LoadEmotionRulesFromJsonFile("data/expression/emotion.json"));
+    assert(analyzer.Analyze("谢谢你的帮助").intensity >= 1.0);
+    std::printf("[  OK  ] emotion_detector_strength_is_preserved_for_scenario_context\n");
+}
+
+void test_scenario_detector_negative_keyword_overrides_threshold() {
+    nian::input::expression::ScenarioDetector detector;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario_review_rules.json"));
+    const auto positive =
+        detector.Detect("neg-alpha neg-beta neg-gamma neg-delta");
+    assert(positive.scenario == "negative_invalidation");
+    assert(positive.matched_keywords.size() == 4);
+    assert(positive.confidence > 1.2);
+    assert(detector.Detect(
+               "neg-alpha neg-beta neg-gamma neg-delta neg-block")
+               .scenario.empty());
+    std::printf("[  OK  ] scenario_detector_negative_keyword_overrides_threshold\n");
+}
+
+void test_scenario_detector_deduplicates_configured_keywords() {
+    nian::input::expression::ScenarioDetector detector;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario_review_rules.json"));
+    assert(detector.Detect("dup-token").scenario.empty());
+    std::printf("[  OK  ] scenario_detector_deduplicates_configured_keywords\n");
+}
+
+void test_scenario_detector_applies_per_rule_thresholds() {
+    nian::input::expression::ScenarioDetector detector;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario_review_rules.json"));
+    assert(detector.Detect("threshold-low").scenario == "threshold_low");
+    assert(detector.Detect("threshold-high-a").scenario.empty());
+    assert(detector.Detect("threshold-high-a threshold-high-b").scenario ==
+           "threshold_high");
+    std::printf("[  OK  ] scenario_detector_applies_per_rule_thresholds\n");
+}
+
+void test_scenario_detector_keeps_first_rule_on_exact_score_tie() {
+    nian::input::expression::ScenarioDetector detector;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario_review_rules.json"));
+    assert(detector.Detect("tie-token").scenario == "tie_first");
+    std::printf("[  OK  ] scenario_detector_keeps_first_rule_on_exact_score_tie\n");
+}
+
+void test_scenario_detector_keeps_rules_after_invalid_reload() {
+    nian::input::expression::ScenarioDetector detector;
+    std::string error;
+    assert(detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario_review_rules.json",
+        &error));
+    assert(detector.Detect("threshold-low").scenario == "threshold_low");
+    assert(!detector.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/scenario_invalid_reload.json",
+        &error));
+    assert(!error.empty());
+    assert(detector.Detect("threshold-low").scenario == "threshold_low");
+    std::printf("[  OK  ] scenario_detector_keeps_rules_after_invalid_reload\n");
+}
+
+void test_context_analyzer_keeps_emotion_rules_after_invalid_reload() {
+    nian::input::expression::ExpressionContextAnalyzer analyzer;
+    std::string error;
+    assert(analyzer.LoadEmotionRulesFromJsonFile(
+        "tests/unit/data/expression_recommendation/emotion_review_rules.json",
+        &error));
+    assert(analyzer.Analyze("normal-positive").emotion == "joy");
+    assert(!analyzer.LoadEmotionRulesFromJsonFile(
+        "tests/unit/data/expression_recommendation/emotion_invalid_reload.json",
+        &error));
+    assert(!error.empty());
+    assert(analyzer.Analyze("normal-positive").emotion == "joy");
+    std::printf("[  OK  ] context_analyzer_keeps_emotion_rules_after_invalid_reload\n");
+}
+
+void test_context_analyzer_normalizes_all_task_two_emotions() {
+    nian::input::expression::ExpressionContextAnalyzer analyzer;
+    assert(analyzer.LoadEmotionRulesFromJsonFile(
+        "tests/unit/data/expression_recommendation/emotion_review_rules.json"));
+
+    struct NormalizationCase {
+        const char* text;
+        const char* expected_emotion;
+    };
+    const NormalizationCase cases[] = {
+        {"normal-positive", "joy"},
+        {"normal-success", "joy"},
+        {"normal-encourage", "joy"},
+        {"normal-sad", "sadness"},
+        {"normal-angry", "anger"},
+        {"normal-shocked", "surprise"},
+        {"normal-sleep", "tired"},
+        {"normal-tired", "tired"},
+        {"normal-shy", "embarrassed"},
+        {"normal-love", "love"},
+        {"normal-gratitude", "gratitude"},
+        {"normal-helpless", "helpless"},
+    };
+    for (const NormalizationCase& normalization_case : cases) {
+        assert(analyzer.Analyze(normalization_case.text).emotion ==
+               normalization_case.expected_emotion);
+    }
+    std::printf("[  OK  ] context_analyzer_normalizes_all_task_two_emotions\n");
+}
+
 } // namespace
 
 int main() {
@@ -166,5 +311,15 @@ int main() {
     test_expression_json_handles_utf16_surrogates();
     test_expression_json_requires_output_value();
     test_expression_json_parses_json_decimal_independently_of_numeric_locale();
+    test_scenario_detector_requires_compound_success_evidence();
+    test_context_analyzer_normalizes_emotion_and_strength();
+    test_emotion_detector_strength_is_preserved_for_scenario_context();
+    test_scenario_detector_negative_keyword_overrides_threshold();
+    test_scenario_detector_deduplicates_configured_keywords();
+    test_scenario_detector_applies_per_rule_thresholds();
+    test_scenario_detector_keeps_first_rule_on_exact_score_tie();
+    test_scenario_detector_keeps_rules_after_invalid_reload();
+    test_context_analyzer_keeps_emotion_rules_after_invalid_reload();
+    test_context_analyzer_normalizes_all_task_two_emotions();
     return 0;
 }

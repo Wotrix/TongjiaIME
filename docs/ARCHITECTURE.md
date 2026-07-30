@@ -47,11 +47,13 @@ UserDictionary
 
 核心排序读取仍通过既有 `IUserDictionary`，因此 `CandidateRanker`、Decoder 与 Session 主流程不依赖存储实现。Session 的默认用户词典仍为纯内存，未在本次改造中引入平台路径或宿主配置。未来 Android 可实现 SQLite/JNI Storage；iOS 可实现 SQLite、Core Data 或 App Group Storage，且无需修改核心层或 TSV 词典格式。
 
-## 表达知识 JSON 基础（Task 1）
+## 表达知识与上下文基础（Task 1–2）
 
-`src/input/expression/expression_json.*` 是表达推荐后续知识文件的私有、无 I/O JSON 基础层：游标解析器只在字符串外跳过 JSON 空白，要求对象键唯一且分隔符完整，数字仅通过 `std::strtod` 接受有限值，并处理 JSON 转义、UTF-16 surrogate pair 与 UTF-8 校验。它目前不调用或改变 `Analyzer`、`CandidatePipeline`、Decoder/DAG/Viterbi、`ExpressionProvider`、`ExpressionRanker`、`CandidateRanker`、`UnifiedRanker` 或用户词典。
+`src/input/expression/expression_json.*` 是表达推荐后续知识文件的私有、无 I/O JSON 基础层：游标解析器只在字符串外跳过 JSON 空白，要求对象键唯一且分隔符完整，数字仅通过 `std::strtod` 接受有限值，并处理 JSON 转义、UTF-16 surrogate pair 与 UTF-8 校验。它不调用或改变 `Analyzer`、`CandidatePipeline`、Decoder/DAG/Viterbi、`ExpressionProvider`、`ExpressionRanker`、`CandidateRanker`、`UnifiedRanker` 或用户词典。
 
-顶层 CMake 的 `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认关闭；开启时只注册独立的 `expression-recommendation-unit` CTest，用于验证该基础层并链接既有 `nian_core`。该目标不接管 `tests/CMakeLists.txt`，因此遗留完整测试列表对缺失 `tests/unit/test_expression.cpp` 的配置失败仍保持可见。
+Task 2 在同一私有目录增加 `ScenarioDetector`、`ScenarioResult`、`ExpressionContext` 和 `ExpressionContextAnalyzer`。场景规则加载先完成完整临时校验，再原子替换有效规则；检测按规则数据顺序累计不同关键词的弱证据与完整复合模式的强证据，负关键词直接使规则失效，分数相同保留先出现的规则。Analyzer 不修改 `EmotionDetector` API：它从对象形式 `emotion.json` 重建临时检测器，将结果规范化，并保留独立情绪的强度；只有未来引擎才拒绝无场景 Context。该阶段没有 `ExpressionRecommendationEngine`、知识库或候选生成器。
+
+顶层 CMake 的 `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认关闭；开启时只注册独立的 `expression-recommendation-unit` CTest，用于验证 JSON、场景和 Context，并链接既有 `nian_core`。该目标以 UTF-8 编译并在源码根目录运行，以读取受控 JSON fixture；不接管 `tests/CMakeLists.txt`，因此遗留完整测试列表对缺失 `tests/unit/test_expression.cpp` 的配置失败仍保持可见。
 
 ## 约束
 
