@@ -1,11 +1,17 @@
 # NianIME Language Model Resources
 
-Model assets have been reorganized into `models/`. This directory retains
-only the `.gitignore` and this README for backward-compatibility references.
+Runtime resource directory for the language model that the `NgramLoader`
+reads at startup. This is the deploy target — model training assets live
+in `models/` and are synced here via `tools/deploy_model.ps1`.
 
-The runtime loader expects the production model at a configurable resource
-path (default `data/language/nian.nrgm`). Deploy by copying or symlinking from
-`models/production/nian.nrgm` to `data/language/nian.nrgm`.
+## Quick Deploy
+
+```powershell
+.\tools\deploy_model.ps1 -CopyReport
+```
+
+This copies `models/production/nian.nrgm` (and its report) into
+`data/language/`, ready for runtime loading.
 
 ## Model Evolution
 
@@ -113,6 +119,47 @@ models/
     ├── nian.eval.json            # Evaluation results
     └── nian.eval_wiki.json      # Wikipedia evaluation results
 ```
+
+## Model Lifecycle
+
+```
+Train (models/)  →  Release (deploy)  →  Runtime (data/language/)
+```
+
+1. **Training** produces a new model in `models/production/`.
+2. **Evaluation** verifies the model passes all benchmarks.
+3. **Deploy** copies the approved model to `data/language/` for runtime use.
+
+### Deploy Command
+
+```powershell
+# Deploy production model (interactive)
+.\tools\deploy_model.ps1
+
+# Deploy with report JSON
+.\tools\deploy_model.ps1 -CopyReport
+
+# Force overwrite without prompt
+.\tools\deploy_model.ps1 -Force
+
+# Deploy a custom experiment model
+.\tools\deploy_model.ps1 -Source models/experiments/nian-v2/nian.nrgm -Force
+```
+
+### Runtime Loading
+
+The runtime does **not** read `models/` directly. The host application
+must set `EngineConfig.language_model_resource` to the deployed path:
+
+```cpp
+nian::core::EngineConfig config;
+config.language_model_resource = "data/language/nian.nrgm";
+config.dictionary_resource_provider = /* your IResourceProvider */;
+engine->Init(config);
+```
+
+If `language_model_resource` is empty, the runtime operates without
+language model scoring (LM feature = 0).
 
 ## Training
 
