@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace nian::input::expression {
 
@@ -24,35 +25,30 @@ void ExpressionRanker::SetHistory(ExpressionHistory* history) {
 std::vector<RankedExpression> ExpressionRanker::Rank(
     const std::vector<ExpressionCandidate>& candidates,
     const EmotionResult& emotion,
-    const std::string& /*original_text*/) const {
+    const std::string& original_text) const {
 
     std::vector<RankedExpression> ranked;
 
     for (const auto& candidate : candidates) {
-        RankedExpression re;
-        re.text = candidate.text;
-        re.expression = candidate.expression;
-        re.emotion = candidate.emotion;
-        re.type = candidate.type;
-
-        double score = candidate.score;
-
-        score *= emotion.intensity;
-
-        if (history_ != nullptr) {
-            re.user_preference = history_->GetPreference(candidate.expression);
-            score += re.user_preference;
-        }
-
-        re.score = score;
-        re.intensity = emotion.intensity;
-        ranked.push_back(re);
+        const double history_preference = history_ == nullptr
+            ? 0.0 : history_->GetPreference(candidate.expression);
+        const ranker::RankingFeature feature = feature_extractor_.extract_expression(
+            {candidate, emotion, original_text, history_preference});
+        RankedExpression output;
+        output.text = candidate.text;
+        output.expression = candidate.expression;
+        output.emotion = candidate.emotion;
+        output.type = candidate.type;
+        output.user_preference = history_preference;
+        output.intensity = emotion.intensity;
+        output.score = unified_ranker_.score(feature);
+        ranked.push_back(std::move(output));
     }
 
-    std::sort(ranked.begin(), ranked.end(),
-              [](const RankedExpression& a, const RankedExpression& b) {
-                  return a.score > b.score;
-              });
+    std::stable_sort(ranked.begin(), ranked.end(),
+        [](const RankedExpression& lhs, const RankedExpression& rhs) {
+            return lhs.score > rhs.score;
+        });
 
     return ranked;
 }

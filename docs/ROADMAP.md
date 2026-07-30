@@ -49,11 +49,11 @@
 - 跨设备输入体验
 最新版本 v0.2 已发布，代码已合并到 main。
 
-## Unified Ranking Layer — CandidateRanker Facade 已迁移
+## Unified Ranking Layer — CandidateRanker 与 ExpressionRanker Facade 已迁移
 
 - ✅ `RankingFeature`：已实现 Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature 及清洗逻辑。
 - ✅ `UnifiedRanker`：已实现唯一最终加权求和公式，并清洗有限非负权重。
 - ✅ `FeatureExtractor`：已集中提取 Candidate / Expression 初始 `[0, 1]` Feature，并提供非拥有的 Candidate、Expression、Language Model Provider 合约；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`，不加载 `nian.nrgm`。
 - ✅ `CandidateRanker` Facade：既有 API、学习频率注入、语言模型偏好方向和稳定排序均保留；内部委托一次 Feature 提取与一次统一评分，`CandidateScore` 缓存最终分数。
-- ⏳ `ExpressionRanker` Facade：后续单独迁移，保持现有 API 和运行时路径。
+- ✅ `ExpressionRanker` Facade：保持 `SetHistory()` / `Rank()` API；`RankedExpression::score` 仅来自 `FeatureExtractor::extract_expression()` 与 `UnifiedRanker::score()`，使用稳定排序并且不会影响普通候选的评分。
 - ⏳ `.ngram`：后续通过可注入 Language Model Feature Provider 接入，不修改 Decoder 或词典系统。

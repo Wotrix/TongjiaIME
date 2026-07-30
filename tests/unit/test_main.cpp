@@ -75,6 +75,9 @@ void test_feature_extractor_language_model_provider_is_positive_and_bounded();
 void test_unified_candidate_ranker_preserves_default_ordering();
 void test_unified_candidate_ranker_user_learning_boosts_only_injected_dictionary();
 void test_unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing();
+void test_unified_expression_score_and_history_change_expression_order();
+void test_unified_expression_ranking_does_not_change_normal_candidate_scores();
+void test_unified_expression_equal_scores_preserve_provider_order();
 
 // User dictionary tests
 void test_userdict_new_word_learning();
@@ -467,6 +470,12 @@ void test_ninekey_zhongguo();
                   "unified_candidate_ranker_user_learning_boosts_only_injected_dictionary");
     register_test(test_unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing,
                   "unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing");
+    register_test(test_unified_expression_score_and_history_change_expression_order,
+                  "unified_expression_score_and_history_change_expression_order");
+    register_test(test_unified_expression_ranking_does_not_change_normal_candidate_scores,
+                  "unified_expression_ranking_does_not_change_normal_candidate_scores");
+    register_test(test_unified_expression_equal_scores_preserve_provider_order,
+                  "unified_expression_equal_scores_preserve_provider_order");
 
     // User dictionary tests
     register_test(test_userdict_new_word_learning, "userdict_new_word_learning");

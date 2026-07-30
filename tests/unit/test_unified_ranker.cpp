@@ -1,6 +1,7 @@
 // nian-ime-core/tests/unit/test_unified_ranker.cpp
 // Unified ranking feature and final score tests
 
+#include "input/expression/expression_ranker.h"
 #include "input/ranker/feature_extractor.h"
 #include "input/ranker/ranker.h"
 #include "input/userdict/user_dictionary.h"
@@ -189,4 +190,60 @@ void test_unified_candidate_ranker_default_lm_weight_without_provider_changes_no
     assert(without_model[0].language_score == 0.0);
     assert(without_model[1].language_score == 0.0);
     std::printf("[  OK  ] unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing\n");
+}
+
+void test_unified_expression_score_and_history_change_expression_order() {
+    using namespace nian::input::expression;
+
+    ExpressionHistory history;
+    for (int i = 0; i < 14; ++i) {
+        history.RecordSelection("learned-expression");
+    }
+
+    ExpressionRanker ranker;
+    ranker.SetHistory(&history);
+    EmotionResult emotion;
+    emotion.intensity = 1.0;
+    const auto ranked = ranker.Rank({
+        {"text", "base-expression", "neutral", 0.80},
+        {"text", "learned-expression", "neutral", 0.20},
+    }, emotion, "text");
+
+    assert(ranked.front().expression == "learned-expression");
+    assert(ranked.front().user_preference == 2.0);
+    std::printf("[  OK  ] unified_expression_score_and_history_change_expression_order\n");
+}
+
+void test_unified_expression_ranking_does_not_change_normal_candidate_scores() {
+    using nian::input::ranker::Candidate;
+    using nian::input::ranker::CandidateRanker;
+    using namespace nian::input::expression;
+
+    CandidateRanker candidate_ranker;
+    const double before = candidate_ranker.rank(
+        {Candidate{"normal", "normal", 100}}).front().score;
+    EmotionResult emotion;
+    emotion.intensity = 1.0;
+    ExpressionRanker().Rank(
+        {{"text", "expression", "neutral", 1.0}}, emotion, "text");
+    const double after = candidate_ranker.rank(
+        {Candidate{"normal", "normal", 100}}).front().score;
+
+    assert(before == after);
+    std::printf("[  OK  ] unified_expression_ranking_does_not_change_normal_candidate_scores\n");
+}
+
+void test_unified_expression_equal_scores_preserve_provider_order() {
+    using namespace nian::input::expression;
+
+    EmotionResult emotion;
+    emotion.intensity = 1.0;
+    const auto ranked = ExpressionRanker().Rank({
+        {"text", "first-provider-expression", "neutral", 0.5},
+        {"text", "second-provider-expression", "neutral", 0.5},
+    }, emotion, "text");
+
+    assert(ranked[0].expression == "first-provider-expression");
+    assert(ranked[1].expression == "second-provider-expression");
+    std::printf("[  OK  ] unified_expression_equal_scores_preserve_provider_order\n");
 }

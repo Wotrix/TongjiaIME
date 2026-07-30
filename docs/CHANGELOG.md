@@ -12,7 +12,8 @@
 - **CandidateRanker 兼容 Facade** — 保持四个构造函数、两个 `rank` overload 与两个 `score` overload；每次候选评分只提取一次 `RankingFeature` 并调用一次 `UnifiedRanker`，不再保有最终加权公式。
 - **配置映射与诊断** — 旧 `RankingWeights` / `RankerConfig` 布局保持不变，确定性映射到 Feature 提取和 Unified Ranking 配置；`CandidateScore::total()` 改读缓存 `final_score`，旧诊断字段仍可用。
 - **学习与语言模型兼容** — 学习频率仅经注入的 `IUserDictionary::get_frequency` 读取；旧 `ILanguageModel` 在 Facade 内部适配成正向 `[0, 1]` Provider，保留偏好顺序；无模型时 LM Feature 为 `0`。
-- **行为边界** — 保留 `std::stable_sort`；未修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider。`ExpressionRanker` 保持既有路径。
+- **ExpressionRanker 兼容 Facade** — 保持 `SetHistory()` / `Rank()` 公开 API；每个表达式通过 `FeatureExtractor::extract_expression()` 提取 Feature，并只由 `UnifiedRanker::score()` 产生 `RankedExpression::score`。配置 `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` 保留基础分 × 强度和历史偏好的正向效果，`std::stable_sort` 保留同分 Provider 顺序；表达式排序不会改变普通 CandidateRanker 的分数。
+- **行为边界** — 未修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider。
 
 ## v0.2.3 — 2026-07-29
 

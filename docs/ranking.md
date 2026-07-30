@@ -53,7 +53,9 @@ score = dictionary_score * dictionary_weight
 
 The constructor sanitizes the configuration and `score()` sanitizes the Feature. `src/input/ranker/feature_extractor.*` centralizes initial Candidate and Expression Feature extraction before the final weighted sum. It exposes `ICandidateFeatureProvider`, `IExpressionFeatureProvider`, and `ILanguageModelFeatureProvider` as non-owning Provider contracts; callers keep every Provider alive longer than its `FeatureExtractor`. Initial output is positive and normalized to `[0, 1]`. Without an injected LM Provider, both `language_model_score` and `context_score` default to `0`; this layer does not load `nian.nrgm` or perform real model I/O.
 
-`CandidateRanker` now consumes this core as a compatibility Facade; it has no local final weighted formula. A private adapter preserves legacy `ILanguageModel` preference direction by converting finite non-positive log probabilities with `exp(log_probability)` into a `[0, 1]` Language Model Feature. With no legacy model, no Provider is supplied and the Feature is `0`. Decoder, Pipeline, DAG/Viterbi, dictionary loading, UserDictionary Storage, and ExpressionProvider remain unchanged; `ExpressionRanker` is not part of this migration.
+`CandidateRanker` now consumes this core as a compatibility Facade; it has no local final weighted formula. A private adapter preserves legacy `ILanguageModel` preference direction by converting finite non-positive log probabilities with `exp(log_probability)` into a `[0, 1]` Language Model Feature. With no legacy model, no Provider is supplied and the Feature is `0`.
+
+`ExpressionRanker` also consumes the core as a compatibility Facade while preserving `SetHistory()` and `Rank()` unchanged. Per expression, it reads the optional `ExpressionHistory` preference, calls `FeatureExtractor::extract_expression()`, and obtains `RankedExpression::score` only from `UnifiedRanker::score()`. Its `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` configuration keeps the existing positive effects of base score × intensity and capped history preference without a second local total formula. `std::stable_sort` preserves Provider order for equal final scores, and expression ranking has no effect on a normal `CandidateRanker` score. Decoder, Pipeline, DAG/Viterbi, dictionary loading, UserDictionary Storage, and ExpressionProvider remain unchanged; no `original_text` rule is introduced.
 
 ## Design Decisions
 
@@ -86,7 +88,7 @@ Benchmark data from v0.3.2 (343 MB ndict):
 |------|----------|
 | `test_ranker.cpp` | Frequency ordering, complete word preference, stable sort, decoder integration |
 | `ranker_v2_test.cpp` | RankerConfig defaults, custom weights, cached final score, ngram ranking, length penalty, config compatibility |
-| `test_unified_ranker.cpp` | Feature/config sanitization, six-feature weighted sum, invalid-value handling, CandidateRanker default ordering, injected learning, and no-provider LM behavior |
+| `test_unified_ranker.cpp` | Feature/config sanitization, six-feature weighted sum, invalid-value handling, CandidateRanker behavior, ExpressionRanker history promotion, equal-score Provider-order stability, and expression-to-candidate score isolation |
 
 ## Future Directions
 

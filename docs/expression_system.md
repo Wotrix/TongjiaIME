@@ -16,11 +16,12 @@ and expanded expression data.
 - **Intensity range**: 1.0 - 3.0
 
 ### 2. ExpressionRanker
-```
-score = base_score * intensity + user_preference
-```
-- Intensity multiplier from EmotionDetector
-- User preference from ExpressionHistory (+0.15 per prior use, cap 2.0)
+`ExpressionRanker` preserves its public API but is now a compatibility Facade over the shared ranking core. For each candidate it calls `FeatureExtractor::extract_expression()` and obtains `RankedExpression::score` only from `UnifiedRanker::score()`; it does not keep a local total-score formula.
+
+- `candidate.score × intensity` is raw positive expression evidence, not a final score. `FeatureExtractor` normalizes/saturates that evidence into `expression_score` in `[0, 1]` before calling the shared ranker.
+- `ExpressionHistory` preference remains +0.15 per prior use, capped at 2.0. The extractor normalizes it by that cap into `user_score` in `[0, 1]`.
+- With unified configuration `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}`, the final score is `expression_score × 1 + user_score × 2`; its default range is `[0, 3]`. This intentionally does not recreate the former unbounded multiplier.
+- `std::stable_sort` preserves Provider order when final scores are equal.
 - Top 5 candidates returned
 
 ### 3. Expression Types
@@ -46,18 +47,19 @@ Input: "我今天真的很开心！！"
   Detector: keyword="开心" -> positive, compound=none, intensity=2.1
            (degree "很" +0.3, "真的" +0.3, "!" +0.2, "!" +0.2)
   Provider: match by trigger "开心" + emotion "positive"
-  Ranker: score = base * 2.1 intensity
-  Candidates:
-    我今天真的很开心(｡◕‿◕｡)  score=210
-    我今天真的很开心 😊        score=210
-    我今天真的很开心(^_^)      score=198
+  Example candidate: candidate.score=0.80
+  Extractor: raw expression evidence = 0.80 × 2.1 = 1.68
+             expression_score = saturate(1.68) = 1.00
+             user_score = 0.00 (no recorded selection)
+  UnifiedRanker: final_score = 1.00 × 1 + 0.00 × 2 = 1.00
 
 Input: "终于完成项目了"
   Detector: compound "终于完成" -> success, intensity=1.0
   Provider: match emotion "success"
-  Candidates:
-    终于完成项目了 🎉          score=120
-    终于完成项目了(≧▽≦)       score=120
+  A candidate with saturated expression_score=1.00 and maximum history preference
+  has user_score=1.00 and final_score = 1.00 × 1 + 1.00 × 2 = 3.00.
+  Therefore default expression final scores are always in [0, 3], rather than the
+  former 120/198/210-style scale.
 
 Input: "人工智能发展"
   Detector: no match, confidence < 0.5
