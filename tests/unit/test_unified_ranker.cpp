@@ -2,6 +2,8 @@
 // Unified ranking feature and final score tests
 
 #include "input/ranker/feature_extractor.h"
+#include "input/ranker/ranker.h"
+#include "input/userdict/user_dictionary.h"
 #include "input/ranker/ranking_feature.h"
 #include "input/ranker/unified_ranker.h"
 
@@ -130,4 +132,61 @@ void test_feature_extractor_language_model_provider_is_positive_and_bounded() {
     assert(feature.language_model_score == 0.75);
     assert(feature.context_score == 0.0);
     std::printf("[  OK  ] feature_extractor_language_model_provider_is_positive_and_bounded\n");
+}
+
+void test_unified_candidate_ranker_preserves_default_ordering() {
+    using namespace nian::input::ranker;
+
+    const CandidateRanker ranker;
+    const auto ranked = ranker.rank({
+        Candidate{"rare", "rare", 1},
+        Candidate{"multi", "multi", 100, std::log(101.0) * 2.0, 2},
+        Candidate{"complete", "complete", 100, std::log(101.0), 1},
+        Candidate{"common", "common", 100000},
+    });
+    assert(ranked[0].word == "common");
+    assert(ranked[1].word == "complete");
+    assert(ranked[2].word == "multi");
+    assert(ranked[3].word == "rare");
+    std::printf("[  OK  ] unified_candidate_ranker_preserves_default_ordering\n");
+}
+
+void test_unified_candidate_ranker_user_learning_boosts_only_injected_dictionary() {
+    using namespace nian::input::ranker;
+    using nian::input::userdict::UserDictionary;
+
+    const std::vector<Candidate> candidates = {
+        Candidate{"static-high", "static", 100},
+        Candidate{"learned", "learned", 10},
+    };
+    UserDictionary dictionary;
+    CandidateRanker ranker(&dictionary);
+    assert(ranker.rank(candidates).front().word == "static-high");
+    for (uint32_t i = 0; i < 10; ++i) {
+        dictionary.learn("learned", "learned");
+    }
+    assert(ranker.rank(candidates).front().word == "learned");
+
+    Candidate forged{"forged", "forged", 100};
+    forged.user_frequency = 100;
+    assert(CandidateRanker().rank({forged}).front().user_frequency == 0);
+    std::printf("[  OK  ] unified_candidate_ranker_user_learning_boosts_only_injected_dictionary\n");
+}
+
+void test_unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing() {
+    using namespace nian::input::ranker;
+
+    RankingWeights weights;
+    weights.language = 100.0;
+    const std::vector<Candidate> candidates = {
+        Candidate{"first", "first", 100},
+        Candidate{"second", "second", 10},
+    };
+    const auto baseline = CandidateRanker().rank(candidates);
+    const auto without_model = CandidateRanker(weights).rank(candidates);
+    assert(baseline[0].word == without_model[0].word);
+    assert(baseline[1].word == without_model[1].word);
+    assert(without_model[0].language_score == 0.0);
+    assert(without_model[1].language_score == 0.0);
+    std::printf("[  OK  ] unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing\n");
 }

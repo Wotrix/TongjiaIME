@@ -2,7 +2,7 @@
 
 > [English](README.zh-CN.md) · **简体中文**
 
-跨平台 AI 输入法核心引擎 + N-gram 语言模型，基于 C++17 构建，零平台依赖。当前版本 **v0.2.3**。
+跨平台 AI 输入法核心引擎 + N-gram 语言模型，基于 C++17 构建，零平台依赖。当前版本 **v0.2.4**。
 
 ## 文档索引
 
@@ -22,7 +22,7 @@
 |------|------|
 | 词库运行时 | .ndict + DAT Trie，200 万级词库，mmap 加载 |
 | 解码器 | DAG + Viterbi Top-K |
-| 候选排序 | 当前运行时仍为 CandidateRanker + 语言模型（weight=0.4）；UnifiedRanker 评分核心已具备，尚未迁移 Facade |
+| 候选排序 | `CandidateRanker` 兼容 Facade：FeatureExtractor 提取 Feature，UnifiedRanker 计算最终分数，保留既有 API 与稳定排序 |
 | 语言模型 | .nrgm v1，mmap 零拷贝，nian.nrgm（通用） + nian-domain.nrgm（领域） 76 MB |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 
@@ -51,4 +51,4 @@ python -m pytest tools/ngram_builder/tests pyngram/tests -q
 - `RankingFeature` 提供 Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature；`RankingConfig` 的六项权重会清洗为有限非负值。
 - `UnifiedRanker` 在 `src/input/ranker/unified_ranker.cpp` 持有唯一的最终加权求和公式，并在构造与评分时分别清洗配置和 Feature。
 - `FeatureExtractor` 集中提取候选与表达式的初始正向 `[0, 1]` Feature；`ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 的指针均为非拥有引用，调用方必须保持 Provider 生命周期。未注入 Language Model Provider 时，Language Model 和 Context Feature 默认均为 `0`；本增量不加载 `nian.nrgm`，也不执行真实模型 I/O。
-- 当前普通候选仍通过未修改的 `CandidateRanker` 排序，`ExpressionRanker` 也保持原 API；Facade 迁移尚未完成，未改变 Decoder、DAG/Viterbi、词库或 ExpressionProvider。
+- `CandidateRanker` 已迁移为兼容 Facade：四个构造函数、两个 `rank` overload 和两个 `score` overload 保持不变；每次评分仅提取一次 `RankingFeature` 并调用一次 `UnifiedRanker`。`CandidateScore::total()` 读取缓存的 `final_score`，旧诊断字段继续保留。它只通过注入的 `IUserDictionary::get_frequency` 读取学习事实，保留 `std::stable_sort`。旧 `ILanguageModel` 在 Facade 内部适配为 `[0, 1]` Feature Provider（`exp(log_probability)`）；未注入模型时 LM Feature 为 `0`。未改变 Decoder、DAG/Viterbi、词库、UserDictionary Storage 或 ExpressionProvider。

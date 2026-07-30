@@ -5,7 +5,10 @@
 #define NIAN_INPUT_RANKER_RANKER_H_
 
 #include "input/ranker/candidate_score.h"
+#include "input/ranker/feature_extractor.h"
+#include "input/ranker/unified_ranker.h"
 
+#include <memory>
 #include <vector>
 
 namespace nian::input::userdict {
@@ -49,9 +52,12 @@ private:
         const language::LanguageContext& context) const;
 
     RankingWeights weights_;
-    // Non-owning. The injected dictionary must outlive this ranker.
+    // Non-owning. Injected dictionary and legacy model instances must outlive this ranker.
     const userdict::IUserDictionary* user_dictionary_ = nullptr;
     const language::ILanguageModel* language_model_ = nullptr;
+    std::shared_ptr<const ILanguageModelFeatureProvider> language_model_feature_provider_;
+    FeatureExtractor feature_extractor_;
+    UnifiedRanker unified_ranker_;
 };
 
 } // namespace nian::input::ranker

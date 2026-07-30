@@ -24,7 +24,7 @@ C ABI 对外接口（extern "C" + 不透明句柄）
   -> Analyzer（音节切分、模糊匹配、归一化）
   -> CandidateGenerator（查 .ndict 词典，生成候选）
   -> Decoder（DAG 构建 + Viterbi Top-K 搜索）
-  -> CandidateRanker（合并: freq + path + 0.4 * lm_score）
+  -> CandidateRanker 兼容 Facade（FeatureExtractor → UnifiedRanker）
   -> 最终排序候选
 ```
 
@@ -46,6 +46,6 @@ C ABI 对外接口（extern "C" + 不透明句柄）
 
 `src/input/ranker/ranking_feature.*` 已提供 `RankingFeature`（Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature）和 `RankingConfig`（有限非负权重）的清洗模型。`src/input/ranker/unified_ranker.cpp` 已提供唯一的最终加权求和实现，构造时清洗配置，评分时清洗 Feature。
 
-当前输入处理流程仍由 `CandidateRanker` 完成普通候选排序；`CandidateRanker` 与 `ExpressionRanker` 的既有 API 未改，Facade 迁移尚未完成。此增量没有修改 Decoder、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider。
+普通候选仍由 `CandidateRanker` 对外承接，但它现在是兼容 Facade：保留既有构造、评分和排序 API，每个候选只经过一次 `FeatureExtractor::extract_candidate()` 和一次 `UnifiedRanker::score()`。Facade 将旧 `RankingWeights` 映射到统一配置，使用 `CandidateScore::final_score` 缓存最终值，写回原始 Feature 诊断，并通过 `std::stable_sort` 保留同分候选的 Decoder 顺序。
 
-`src/input/ranker/feature_extractor.*` 位于 Feature 与最终加权之间：它从 Candidate 或 Expression 上下文提取初始正向 `[0, 1]` Feature，并允许通过 `ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 追加 Feature。所有 Provider 指针均为非拥有引用，调用方负责生命周期。未注入 Language Model Provider 时，Language Model 与 Context Feature 默认都为 `0`；该边界不加载 `nian.nrgm`，不执行真实模型 I/O。
+`src/input/ranker/feature_extractor.*` 位于 Feature 与最终加权之间：它从 Candidate 或 Expression 上下文提取初始正向 `[0, 1]` Feature，并允许通过 `ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 追加 Feature。`CandidateRanker` 对旧 `ILanguageModel` 持有私有适配器，将有限且非正的对数概率映射为 `exp(log_probability)` 的 `[0, 1]` Feature；没有模型时 LM Feature 为 `0`。Provider 指针均为非拥有引用，调用方负责其生命周期。此迁移没有修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider；`ExpressionRanker` 仍走既有路径。

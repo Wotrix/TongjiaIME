@@ -8,19 +8,11 @@ The ranking pipeline sits at the end of the input processing chain:
 User Input → Analyzer → CandidateGenerator → Decoder (DAG + Viterbi) → Ranker → Output
 ```
 
-### Score Feature Model
+### CandidateRanker Compatibility Facade
 
-Each candidate is scored via a `CandidateScore` that aggregates five independent features:
+`CandidateRanker` keeps its four constructors, two `rank` overloads, and two `score` overloads. It translates the legacy `RankingWeights` / `RankerConfig` fields into `FeatureExtractionConfig` and `RankingConfig`, extracts one normalized `RankingFeature`, and delegates final scoring to `UnifiedRanker` exactly once per candidate.
 
-| Feature | Weight | Default | Description |
-|---------|--------|---------|-------------|
-| `frequency_score` | 1.0 | `log1p(frequency)` | Dictionary frequency bonus |
-| `path_score` | 1.0 | Viterbi path score / segment_count | Decoder confidence |
-| `length_bonus` | 0.25 | 1 / segment_count | Favor fewer segments |
-| `user_frequency_bonus` | 2.0 | `log1p(user_freq)` | Learned user preference (capped at 6.0) |
-| `language_model_score` | 0.4 | LM probability × context | N-gram context-aware scoring |
-
-**Total**: `sum of all five weighted features`
+`CandidateScore` retains the legacy diagnostic field names for callers, but `total()` now returns its cached `final_score`; it does not add diagnostics locally. The Facade writes raw language-model Feature diagnostics to `Candidate::language_score`, writes `final_score` to `Candidate::score`, and keeps `std::stable_sort` so equal scores preserve Decoder order. Learning facts are obtained only through an injected `IUserDictionary::get_frequency`.
 
 ### RankerConfig
 
@@ -61,15 +53,15 @@ score = dictionary_score * dictionary_weight
 
 The constructor sanitizes the configuration and `score()` sanitizes the Feature. `src/input/ranker/feature_extractor.*` centralizes initial Candidate and Expression Feature extraction before the final weighted sum. It exposes `ICandidateFeatureProvider`, `IExpressionFeatureProvider`, and `ILanguageModelFeatureProvider` as non-owning Provider contracts; callers keep every Provider alive longer than its `FeatureExtractor`. Initial output is positive and normalized to `[0, 1]`. Without an injected LM Provider, both `language_model_score` and `context_score` default to `0`; this layer does not load `nian.nrgm` or perform real model I/O.
 
-This is an additive scoring core only: the current runtime still uses `CandidateRanker`, and `CandidateRanker` / `ExpressionRanker` Facade migration has not yet been completed. Decoder, DAG/Viterbi, dictionary loading, UserDictionary Storage, and ExpressionProvider remain unchanged.
+`CandidateRanker` now consumes this core as a compatibility Facade; it has no local final weighted formula. A private adapter preserves legacy `ILanguageModel` preference direction by converting finite non-positive log probabilities with `exp(log_probability)` into a `[0, 1]` Language Model Feature. With no legacy model, no Provider is supplied and the Feature is `0`. Decoder, Pipeline, DAG/Viterbi, dictionary loading, UserDictionary Storage, and ExpressionProvider remain unchanged; `ExpressionRanker` is not part of this migration.
 
 ## Design Decisions
 
 1. **Stable sort via `std::stable_sort`** — candidates with equal scores preserve decoder output order, ensuring deterministic results across runs
 2. **Log-scaled frequency** — `log1p(frequency)` flattens the heavy tail of high-frequency words, preventing common words from dominating
-3. **Segment penalty** — path_score and length_bonus are divided by `segment_count`, favoring complete words over pinyin-split alternatives
-4. **LM integration** — `LanguageModelManager::score()` evaluates preceding context via bi/trigram lookups
-5. **User dict cap** — user_frequency_bonus is capped at 6.0 to prevent learned patterns from overriding core dictionary quality
+3. **Position feature** — normalized decoder-path and segment signals share the legacy path/length weight, favoring complete words without a second final-score formula
+4. **LM integration** — the private legacy adapter converts log probability to a positive bounded Feature while preserving preferred-versus-fallback order
+5. **User dict cap** — normalized user preference is capped by the configured legacy maximum before UnifiedRanker applies its weight
 
 ## Benchmark Methodology
 
@@ -93,8 +85,8 @@ Benchmark data from v0.3.2 (343 MB ndict):
 | Test | Coverage |
 |------|----------|
 | `test_ranker.cpp` | Frequency ordering, complete word preference, stable sort, decoder integration |
-| `ranker_v2_test.cpp` | RankerConfig defaults, custom weights, score component sum, ngram ranking, length penalty, config compatibility |
-| `test_unified_ranker.cpp` | Feature/config sanitization, six-feature weighted sum, ordering reversal by weights, invalid-value handling |
+| `ranker_v2_test.cpp` | RankerConfig defaults, custom weights, cached final score, ngram ranking, length penalty, config compatibility |
+| `test_unified_ranker.cpp` | Feature/config sanitization, six-feature weighted sum, invalid-value handling, CandidateRanker default ordering, injected learning, and no-provider LM behavior |
 
 ## Future Directions
 

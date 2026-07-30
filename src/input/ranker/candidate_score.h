@@ -57,11 +57,9 @@ struct CandidateScore {
     double language_model_score = 0.0;
     double category_score = 0.0;
     double context_score = 0.0;
+    double final_score = 0.0;
 
-    double total() const {
-        return frequency_score + path_score + length_bonus + user_frequency_bonus +
-            language_model_score + category_score + context_score;
-    }
+    double total() const { return final_score; }
 };
 
 struct RankingWeights {

@@ -10,7 +10,7 @@ Wikipedia dump
   -> build_ngram.py（计数、MLE 概率、编译 .ngram）
   -> .ngram 二进制文件
   -> C++ NgramLoader：mmap -> 查询 unigram/bigram/trigram
-  -> CandidateRanker：freq + path + 0.4 * lm_score
+  -> CandidateRanker compatibility Facade：legacy ILanguageModel -> [0, 1] Feature -> UnifiedRanker
 ```
 
 ## 格式
@@ -45,7 +45,7 @@ trigram -> bigram -> unigram -> floor(-20.0)，OOV 词也返回地板值。
 
 ## Unified Ranking Feature Provider 边界
 
-`FeatureExtractor` 可选择性接收非拥有的 `ILanguageModelFeatureProvider`，由调用方保证 Provider 生命周期。未注入 Provider 时，Unified Ranking 的 Language Model Feature 和 Context Feature 默认都是 `0`。本层只定义正向 `[0, 1]` 的 Feature 提取边界；不在此加载 `nian.nrgm`，也不执行真实模型 I/O。
+`FeatureExtractor` 可选择性接收非拥有的 `ILanguageModelFeatureProvider`，由调用方保证 Provider 生命周期。`CandidateRanker` 对旧 `ILanguageModel` 使用私有适配器：将有限且非正的对数概率转换为 `exp(log_probability)`，得到正向 `[0, 1]` Feature，因此保留偏好候选高于回退候选的方向。未注入旧模型时不创建 Provider，Language Model Feature（以及默认 Context Feature）均为 `0`；即使语言模型权重非零，也不会改变没有模型时的排序。本层不加载 `nian.nrgm`，也不执行真实模型 I/O。
 
 ## 训练流程
 

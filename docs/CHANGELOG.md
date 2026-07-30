@@ -9,7 +9,10 @@
 - **FeatureExtractor / Provider Contracts** — 集中提取候选和表达式的初始 `[0, 1]` 正向 Feature，并新增非拥有的 Candidate、Expression、Language Model Provider 边界；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`。
 - **模型加载范围** — 此增量不加载 `nian.nrgm`，不执行真实模型 I/O。
 - **直接单元测试** — 新增公式、权重切换排序和 NaN/Inf/负值清洗覆盖。
-- **迁移状态** — `CandidateRanker` 与 `ExpressionRanker` API 未改；Facade 迁移尚未完成，现有运行时排序路径未切换。
+- **CandidateRanker 兼容 Facade** — 保持四个构造函数、两个 `rank` overload 与两个 `score` overload；每次候选评分只提取一次 `RankingFeature` 并调用一次 `UnifiedRanker`，不再保有最终加权公式。
+- **配置映射与诊断** — 旧 `RankingWeights` / `RankerConfig` 布局保持不变，确定性映射到 Feature 提取和 Unified Ranking 配置；`CandidateScore::total()` 改读缓存 `final_score`，旧诊断字段仍可用。
+- **学习与语言模型兼容** — 学习频率仅经注入的 `IUserDictionary::get_frequency` 读取；旧 `ILanguageModel` 在 Facade 内部适配成正向 `[0, 1]` Provider，保留偏好顺序；无模型时 LM Feature 为 `0`。
+- **行为边界** — 保留 `std::stable_sort`；未修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider。`ExpressionRanker` 保持既有路径。
 
 ## v0.2.3 — 2026-07-29
 
