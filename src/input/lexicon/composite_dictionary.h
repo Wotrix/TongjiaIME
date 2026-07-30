@@ -25,6 +25,10 @@ public:
         const std::string& jianpin,
         uint32_t limit = 10) const override;
 
+    engine::DictResult search_ninekey(
+        const std::string& digits,
+        uint32_t limit = 10) const override;
+
 private:
     engine::DictResult Merge(
         const std::vector<engine::DictResult>& results,

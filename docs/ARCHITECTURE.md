@@ -41,3 +41,7 @@ C ABI 对外接口（extern "C" + 不透明句柄）
 - 零 UI、零系统 IO（接口注入）
 - C ABI 对外接口
 - 单向分层依赖
+
+## Unified Ranking Layer（设计审阅中）
+
+当前运行时仍通过 `CandidateRanker` 完成普通候选排序。已确认的增量设计将在 `src/input/ranker/` 中增加 `RankingFeature`、`FeatureExtractor` 与 `UnifiedRanker`：两个既有 Ranker 将保留对外 API，并作为统一评分器的兼容 Facade。该设计不会改变 Decoder、DAG/Viterbi、`.ndict` 或词库加载流程；详见 `superpowers/specs/2026-07-30-unified-ranking-layer-design.md`。

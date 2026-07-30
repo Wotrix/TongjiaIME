@@ -74,6 +74,35 @@ CandidateScore CandidateRanker::score_with_user_frequency(
             result.language_model_score = weights_.language * language_score;
         }
     }
+    // Context scoring: boost candidates that fit preceding words
+    if (language_model_ != nullptr && std::isfinite(weights_.context_weight) &&
+        weights_.context_weight > 0.0 && !context.preceding_words.empty()) {
+        std::vector<std::string> ctx_words = context.preceding_words;
+        // Append only the last context word + candidate for tighter context score
+        if (ctx_words.size() > 1) {
+            ctx_words = {ctx_words[ctx_words.size() - 1]};
+        }
+        if (candidate.words.empty()) {
+            ctx_words.push_back(candidate.word);
+        } else {
+            ctx_words.push_back(candidate.words[0]);
+        }
+        const double ctx_score = language_model_->score(ctx_words);
+        if (std::isfinite(ctx_score)) {
+            // Context score is positive bonus - higher for better fits
+            result.context_score = weights_.context_weight * (ctx_score + 10.0);
+        }
+    }
+    // Category score based on tag
+    double cat_boost = 0.0;
+    if (candidate.tag == "brand") cat_boost = weights_.brand_weight;
+    else if (candidate.tag == "place") cat_boost = weights_.place_weight;
+    else if (candidate.tag == "tech") cat_boost = weights_.tech_weight;
+    else if (candidate.tag == "internet") cat_boost = weights_.internet_weight;
+    else if (candidate.tag == "common") cat_boost = weights_.common_weight;
+    if (cat_boost > 0.0) {
+        result.category_score = cat_boost * std::log1p(static_cast<double>(candidate.frequency));
+    }
     return result;
 }
 

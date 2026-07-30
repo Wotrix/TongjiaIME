@@ -16,10 +16,13 @@ struct DictEntry {
     std::string word;       // Chinese word/phrase
     std::string pinyin;     // Full pinyin (e.g., "nihao")
     uint32_t frequency;     // Word frequency (higher = more common)
+    uint32_t flags = 0;     // Category: 0=common 1=tech 2=brand 3=place 4=internet
 
     DictEntry() = default;
     DictEntry(std::string w, std::string p, uint32_t freq)
         : word(std::move(w)), pinyin(std::move(p)), frequency(freq) {}
+    DictEntry(std::string w, std::string p, uint32_t freq, uint32_t flg)
+        : word(std::move(w)), pinyin(std::move(p)), frequency(freq), flags(flg) {}
 };
 
 // Search result
@@ -59,6 +62,12 @@ public:
     // Search by jianpin (first letter of each syllable)
     // e.g., "nh" -> [{"你好", 1000}, ...]
     virtual DictResult search_jianpin(const std::string& jianpin, uint32_t limit = 10) const = 0;
+
+    virtual DictResult search_ninekey(const std::string& digits, uint32_t limit = 10) const {
+        (void)digits;
+        (void)limit;
+        return {};
+    }
 };
 
 // Create a memory-based dictionary (for testing)

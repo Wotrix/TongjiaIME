@@ -396,6 +396,7 @@ candidate::CandidateList DecoderAdapter::Decode(
         rank_candidate.segment_count = segment_counts[index];
         rank_candidate.words = token_sequences[index];
         rank_candidate.source = candidate.source_tag.value_or(std::string{});
+        rank_candidate.tag = candidate.source_tag.value_or(std::string{"common"});
         rank_candidate.original_index = index;
         rank_candidates.push_back(std::move(rank_candidate));
     }

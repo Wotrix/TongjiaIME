@@ -13,7 +13,8 @@ struct NdictView {
     const NdictHeader* header = nullptr;
     const uint32_t* base = nullptr;
     const uint32_t* check = nullptr;
-    const NdictTerminalRecord* terminal = nullptr;
+    const NdictSparseTerminalRecord* sparse_terminal = nullptr;
+    size_t sparse_terminal_count = 0;
     const NdictEntryRecord* entries = nullptr;
     const uint8_t* word_blob = nullptr;
     size_t state_count = 0;

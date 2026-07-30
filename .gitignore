@@ -49,6 +49,7 @@ edit_*.py
 !tools/ngram_benchmark/**/*.py
 !pyngram/**/*.py
 !tools/ngram_builder/**/*.py
+!benchmarks/**/*.py
 # Private docs (not for public repository)
 docs/NEXT_SESSION_HANDOFF.md
 docs/development-record.md

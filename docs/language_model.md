@@ -29,7 +29,7 @@ Wikipedia dump
 
 trigram -> bigram -> unigram -> floor(-20.0)，OOV 词也返回地板值。
 
-## 当前模型：core.ngram
+## 当前模型：nian.nrgm
 
 - 训练数据：50K Wikipedia 页（75M token）
 - 大小：76 MB，词汇：194K，PPL：363，OOV：0.93%

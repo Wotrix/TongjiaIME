@@ -3,8 +3,8 @@
 Build Runtime dictionaries from normalized text dictionaries:
 
 ```powershell
-python tools/ndict_builder/build_ndict.py data/dictionary/generated/core.dict data/dictionary/generated/core.ndict --type core
-python tools/ndict_builder/build_ndict.py data/dictionary/generated/tech.dict data/dictionary/generated/tech.ndict --type tech
+python tools/ndict_builder/build_ndict.py data/dictionary/generated/core.dict data/dictionary/runtime/core.ndict --type core
+python tools/ndict_builder/build_ndict.py data/dictionary/generated/tech.dict data/dictionary/runtime/tech.ndict --type tech
 ```
 
 The builder is an Offline dependency. It deduplicates `(pinyin, word)` pairs,

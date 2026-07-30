@@ -28,7 +28,7 @@ def write_corpus(root: Path, creation_order: tuple[str, ...]) -> None:
 def test_build_model_writes_loadable_model_and_report(tmp_path: Path):
     corpus = tmp_path / "corpus"
     write_corpus(corpus, ("b.txt", "a.txt"))
-    model = tmp_path / "core.ngram"
+    model = tmp_path / "nian.nrgm"
 
     result = build_model(BuildConfig(input_path=corpus, output_path=model, order=3))
     report = json.loads(result.report_path.read_text(encoding="utf-8"))

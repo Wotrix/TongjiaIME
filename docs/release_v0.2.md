@@ -20,7 +20,7 @@
 |------|------|
 | Python 测试 | 75 passed (24 skipped) |
 | C++ ctest | 1/1 passed |
-| 语言模型 | core.ngram（76 MB, 194K 词汇, PPL 363, OOV 0.93%） |
+| 语言模型 | nian.nrgm（76 MB, 194K 词汇, PPL 363, OOV 0.93%） |
 | 排序验证 | 5/6 预期行为，0 错误翻转 |
 
 ## 资源策略

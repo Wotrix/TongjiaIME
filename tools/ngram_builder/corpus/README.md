@@ -23,4 +23,4 @@ redistribution. Record every source and preprocessing decision in
 
 The built-in `simple` tokenizer is a conservative experiment fallback and is not
 an approved replacement for a documented Chinese word segmenter in a formal
-`core.ngram` build.
+`nian.nrgm` build.

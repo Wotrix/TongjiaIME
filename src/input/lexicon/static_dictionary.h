@@ -27,6 +27,9 @@ public:
     engine::DictResult search_jianpin(
         const std::string& jianpin,
         uint32_t limit = 10) const override;
+    engine::DictResult search_ninekey(
+        const std::string& digits,
+        uint32_t limit = 10) const override;
 
 private:
     static constexpr uint32_t kInvalidState = 0;
@@ -40,6 +43,7 @@ private:
         uint32_t state,
         uint32_t limit,
         std::vector<engine::DictEntry>& output) const;
+    const NdictSparseTerminalRecord* FindTerminal(uint32_t state) const;
     void AppendEntries(
         uint32_t state,
         const std::string& pinyin,

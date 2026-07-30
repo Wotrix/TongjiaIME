@@ -28,7 +28,7 @@ python -m pytest tools/ngram_builder/tests pyngram/tests -q
 ctest --test-dir build -R ngram-runtime-eval
 ```
 
-测试状态：75 passed, 24 skipped（需 core.ngram 模型文件）
+测试状态：75 passed, 24 skipped（需 nian.nrgm 模型文件）
 C++ ctest：1/1 passed
 
 # Demo
@@ -84,3 +84,7 @@ docs/             ← 项目文档
 4. 单向分层依赖，异步回调，统一错误码
 5. 语言模型使用 .ngram v1 格式，离线训练（pyngram），在线 mmap 加载
 6. 大型模型资源不提交 Git 历史，使用 GitHub Releases / Git LFS 发布
+
+## Ranking Layer 设计工作
+
+Unified Ranking Layer 的书面设计位于 `docs/superpowers/specs/2026-07-30-unified-ranking-layer-design.md`。实施必须先为统一评分和兼容性写回归测试；不得通过修改 Decoder、DAG/Viterbi、`.ndict`、词库加载或 `ExpressionProvider` 来完成该重构。真实 `nian.nrgm` Provider 未接入时，语言模型 Feature 必须保持为 `0`。

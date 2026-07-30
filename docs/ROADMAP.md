@@ -48,3 +48,9 @@
 - 个性化学习模型
 - 跨设备输入体验
 最新版本 v0.2 已发布，代码已合并到 main。
+
+## Unified Ranking Layer — 设计已确认，待实施
+
+- `RankingFeature`：统一 Dictionary、User、Position、Language Model、Expression、Context 六项正向 Feature。
+- `UnifiedRanker`：唯一最终评分实现；CandidateRanker 与 ExpressionRanker 保持兼容 Facade。
+- `.nrgm`：通过可注入 Language Model Feature Provider 接入，不修改 Decoder 或词典系统。

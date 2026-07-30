@@ -55,10 +55,12 @@ struct CandidateScore {
     double length_bonus = 0.0;
     double user_frequency_bonus = 0.0;
     double language_model_score = 0.0;
+    double category_score = 0.0;
+    double context_score = 0.0;
 
     double total() const {
         return frequency_score + path_score + length_bonus + user_frequency_bonus +
-            language_model_score;
+            language_model_score + category_score + context_score;
     }
 };
 
@@ -70,7 +72,15 @@ struct RankingWeights {
     double max_user_frequency_bonus = 6.0;
     uint32_t min_user_frequency_for_bonus = 2;
     double language = 0.4;
+    double brand_weight = 0.6;
+    double place_weight = 0.5;
+    double tech_weight = 0.4;
+    double internet_weight = 0.7;
+    double common_weight = 0.0;
+    double context_weight = 0.6;
 };
+
+using RankerConfig = RankingWeights;
 
 } // namespace nian::input::ranker
 

@@ -2,7 +2,7 @@
 
 > [English](README.zh-CN.md) · **简体中文**
 
-跨平台 AI 输入法核心引擎 + N-gram 语言模型，基于 C++17 构建，零平台依赖。当前版本 **v0.2**。
+跨平台 AI 输入法核心引擎 + N-gram 语言模型，基于 C++17 构建，零平台依赖。当前版本 **v0.2.3**。
 
 ## 文档索引
 
@@ -22,7 +22,7 @@
 | 词库运行时 | .ndict + DAT Trie，200 万级词库，mmap 加载 |
 | 解码器 | DAG + Viterbi Top-K |
 | 候选排序 | CandidateRanker + 语言模型（weight=0.4）|
-| 语言模型 | .ngram v1，mmap 零拷贝，core.ngram 76 MB |
+| 语言模型 | .nrgm v1，mmap 零拷贝，nian.nrgm（通用） + nian-domain.nrgm（领域） 76 MB |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 
 ## 验证
@@ -44,3 +44,8 @@ Python 测试：
 ```powershell
 python -m pytest tools/ngram_builder/tests pyngram/tests -q
 ```
+
+## Unified Ranking Layer（设计审阅中）
+
+- 已新增 [Unified Ranking Layer 设计说明](docs/superpowers/specs/2026-07-30-unified-ranking-layer-design.md)。
+- 本文档记录的设计尚未改变当前运行时代码；当前普通候选仍通过 `CandidateRanker` 排序。

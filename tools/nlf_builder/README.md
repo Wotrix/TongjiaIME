@@ -69,13 +69,13 @@ Windows executable path.
 
 | Input | Output set | NLF tag |
 | --- | --- | --- |
-| `data/core.dict` | core | `common` |
+| `data/seed.dict` | core | `common` |
 | `THUOCL_diming.txt` | core | `place` |
 | `THUOCL_lishimingren.txt` | core | `history` |
 | `THUOCL_chengyu.txt` | core | `idiom` |
 | `THUOCL_IT.txt` | tech | `tech` |
 
-THUOCL input uses `word<TAB>frequency`. The current `data/core.dict` seed is
+THUOCL input uses `word<TAB>frequency`. The current `data/seed.dict` seed is
 read using the existing runtime token layout and retains its supplied pinyin.
 
 Rime and Jieba remain optional, path-based inputs. Reproducible upstream

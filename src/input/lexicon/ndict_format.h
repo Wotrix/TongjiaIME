@@ -28,6 +28,7 @@ enum class NdictSectionType : uint32_t {
     EntryTerminalState = 9,
     JianpinIndex = 10,
     JianpinBlob = 11,
+    SparseTerminal = 12,
 };
 
 #pragma pack(push, 1)
@@ -58,6 +59,12 @@ struct NdictSection {
     uint32_t reserved;
 };
 
+struct NdictSparseTerminalRecord {
+    uint32_t state;
+    uint32_t entry_begin;
+    uint32_t entry_count;
+};
+
 struct NdictTerminalRecord {
     uint64_t entry_begin;
     uint32_t entry_count;
@@ -75,17 +82,14 @@ struct NdictEntryRecord {
 struct NdictPrefixTopKRangeRecord {
     uint32_t entry_begin;
     uint16_t entry_count;
-    uint16_t reserved;
 };
 
 struct NdictJianpinRecord {
     uint64_t jianpin_offset;
     uint32_t jianpin_length;
-    uint32_t reserved0;
-    uint64_t entry_index;
+    uint32_t entry_index;
     uint64_t pinyin_offset;
     uint32_t pinyin_length;
-    uint32_t reserved1;
 };
 #pragma pack(pop)
 
@@ -93,9 +97,9 @@ static_assert(sizeof(NdictHeader) == 104, "Unexpected ndict header layout");
 static_assert(sizeof(NdictSection) == 40, "Unexpected ndict section layout");
 static_assert(sizeof(NdictTerminalRecord) == 16, "Unexpected terminal layout");
 static_assert(sizeof(NdictEntryRecord) == 24, "Unexpected entry layout");
-static_assert(sizeof(NdictPrefixTopKRangeRecord) == 8,
+static_assert(sizeof(NdictPrefixTopKRangeRecord) == 6,
               "Unexpected prefix top-k range layout");
-static_assert(sizeof(NdictJianpinRecord) == 40,
+static_assert(sizeof(NdictJianpinRecord) == 28,
               "Unexpected jianpin record layout");
 
 NdictHeader MakeNdictHeader(

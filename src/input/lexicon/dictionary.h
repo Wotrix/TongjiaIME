@@ -25,6 +25,7 @@ public:
     engine::DictResult search_exact(const std::string& pinyin) const override;
     engine::DictResult search_prefix(const std::string& pinyin, uint32_t limit = 10) const override;
     engine::DictResult search_jianpin(const std::string& jianpin, uint32_t limit = 10) const override;
+    engine::DictResult search_ninekey(const std::string& digits, uint32_t limit = 10) const override;
 
     // Direct trie access for building
     LexTrie& trie() { return trie_; }

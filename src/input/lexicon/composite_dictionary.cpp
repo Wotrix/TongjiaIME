@@ -62,7 +62,7 @@ engine::DictResult CompositeDictionary::Merge(
         for (const engine::DictEntry& entry : result.entries) {
             const auto key = std::make_pair(entry.word, entry.pinyin);
             const auto existing = unique.find(key);
-            if (existing == unique.end() || entry.frequency > existing->second.frequency) {
+            if (existing == unique.end() || entry.frequency > existing->second.frequency || entry.flags > existing->second.flags) {
                 unique[key] = entry;
             }
         }
@@ -108,6 +108,18 @@ bool CompositeDictionary::has_prefix(const std::string& pinyin) const {
             return dictionary != nullptr && dictionary->is_open() &&
                    dictionary->has_prefix(pinyin);
         });
+}
+
+
+engine::DictResult CompositeDictionary::search_ninekey(
+    const std::string& digits, uint32_t limit) const {
+    engine::DictResult result;
+    for (const auto& dict : dictionaries_) {
+        if (dict == nullptr || !dict->is_open()) continue;
+        engine::DictResult sub = dict->search_ninekey(digits, limit);
+        result.entries.insert(result.entries.end(), sub.entries.begin(), sub.entries.end());
+    }
+    return result;
 }
 
 engine::DictResult CompositeDictionary::search_jianpin(

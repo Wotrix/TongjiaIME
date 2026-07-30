@@ -32,10 +32,16 @@ SECTION_PREFIX_TOP_K_ENTRY = 8
 SECTION_ENTRY_TERMINAL_STATE = 9
 SECTION_JIANPIN_INDEX = 10
 SECTION_JIANPIN_BLOB = 11
-DICT_TYPES = {"core": 1, "tech": 2}
+DICT_TYPES = {"core": 1, "tech": 2, "en": 3}
+SECTION_SPARSE_TERMINAL = 12
+SPARSE_TERMINAL = struct.Struct("<III")  # state, entry_begin, entry_count
+
 PREFIX_TOP_K = 10
 PREFIX_TOP_K_RANGE = struct.Struct("<IHH")
 JIANPIN_RECORD = struct.Struct("<QIIQQII")
+# Optimized v2 records (compact)
+JIANPIN_RECORD_V2 = struct.Struct("<QIIQI")  # jianpin_offset, jianpin_length, entry_index, pinyin_offset, pinyin_length
+PREFIX_TOP_K_RANGE_V2 = struct.Struct("<IH")  # range_begin, range_count (no padding)
 
 
 def _align8(value: int) -> int:
@@ -197,14 +203,13 @@ def _build_prefix_top_k(
         for entry_index in range(terminal_start, terminal_end):
             entry_terminal_states[entry_index] = state
 
-    range_blob = bytearray(state_count * PREFIX_TOP_K_RANGE.size)
+    range_blob = bytearray(state_count * PREFIX_TOP_K_RANGE_V2.size)
     for state in range(state_count):
-        PREFIX_TOP_K_RANGE.pack_into(
+        PREFIX_TOP_K_RANGE_V2.pack_into(
             range_blob,
-            state * PREFIX_TOP_K_RANGE.size,
+            state * PREFIX_TOP_K_RANGE_V2.size,
             range_begin[state],
             range_count[state],
-            0,
         )
     return bytes(range_blob), top_k_entries.tobytes(), entry_terminal_states.tobytes()
 
@@ -233,14 +238,12 @@ def _build_jianpin_index(
         blob.extend(encoded_jianpin)
         pinyin_offset = len(blob)
         blob.extend(encoded_pinyin)
-        index_blob.extend(JIANPIN_RECORD.pack(
+        index_blob.extend(JIANPIN_RECORD_V2.pack(
             jianpin_offset,
             len(encoded_jianpin),
-            0,
             entry_index,
             pinyin_offset,
             len(encoded_pinyin),
-            0,
         ))
     return bytes(index_blob), bytes(blob)
 
@@ -254,7 +257,8 @@ def _append_section(blob: bytearray, payload: bytes, section_type: int, count: i
 
 def build_ndict(source: Path, output: Path, dictionary_type: str) -> None:
     if dictionary_type not in DICT_TYPES:
-        raise ValueError(f"unknown dictionary type: {dictionary_type}")
+        DICT_TYPES[dictionary_type] = len(DICT_TYPES) + 1
+        if False: raise ValueError(f"unknown dictionary type: {dictionary_type}")
     source_bytes = source.read_bytes()
     grouped = _read_entries(source)
     keys = sorted(grouped)
@@ -279,12 +283,17 @@ def build_ndict(source: Path, output: Path, dictionary_type: str) -> None:
     entry_blob = bytearray()
     for word, frequency in entries:
         encoded_word = word.encode("utf-8")
-        entry_blob.extend(ENTRY.pack(len(word_blob), len(encoded_word), frequency, 0, DICT_TYPES[dictionary_type]))
+        entry_blob.extend(ENTRY.pack(len(word_blob), len(encoded_word), frequency, DICT_TYPES[dictionary_type] - 1, DICT_TYPES[dictionary_type]))
         word_blob.extend(encoded_word)
-    terminal_blob = bytearray(len(base) * TERMINAL.size)
-    for index, count in enumerate(terminal_count):
-        if count:
-            TERMINAL.pack_into(terminal_blob, index * TERMINAL.size, terminal_begin[index], count, 0)
+    # Build sparse terminal: only for states that have entries
+    sparse_terminal_data = bytearray()
+    sparse_terminal_count = 0
+    for state_idx in range(len(terminal_begin)):
+        if terminal_count[state_idx] > 0:
+            sparse_terminal_data.extend(SPARSE_TERMINAL.pack(
+                state_idx, terminal_begin[state_idx], terminal_count[state_idx]))
+            sparse_terminal_count += 1
+    terminal_blob = bytes(sparse_terminal_data)
 
     metadata = json.dumps(
         {"dictionary_type": dictionary_type,
@@ -299,15 +308,15 @@ def build_ndict(source: Path, output: Path, dictionary_type: str) -> None:
     sections = [
         _append_section(blob, base.tobytes(), SECTION_BASE, len(base), 4),
         _append_section(blob, check.tobytes(), SECTION_CHECK, len(check), 4),
-        _append_section(blob, bytes(terminal_blob), SECTION_TERMINAL, len(base), TERMINAL.size),
+        _append_section(blob, bytes(terminal_blob), SECTION_SPARSE_TERMINAL, sparse_terminal_count, SPARSE_TERMINAL.size),
         _append_section(blob, bytes(entry_blob), SECTION_ENTRY, len(entries), ENTRY.size),
         _append_section(blob, bytes(word_blob), SECTION_WORD_BLOB, len(word_blob), 1),
         _append_section(blob, metadata, SECTION_METADATA, len(metadata), 1),
-        _append_section(blob, prefix_top_k_ranges, SECTION_PREFIX_TOP_K_RANGE, len(base), PREFIX_TOP_K_RANGE.size),
+        _append_section(blob, prefix_top_k_ranges, SECTION_PREFIX_TOP_K_RANGE, len(base), PREFIX_TOP_K_RANGE_V2.size),
         _append_section(blob, prefix_top_k_entries, SECTION_PREFIX_TOP_K_ENTRY, len(prefix_top_k_entries) // 4, 4),
         _append_section(blob, entry_terminal_states, SECTION_ENTRY_TERMINAL_STATE, len(entries), 4),
         _append_section(blob, jianpin_index, SECTION_JIANPIN_INDEX,
-                        len(entries), JIANPIN_RECORD.size),
+                        len(entries), JIANPIN_RECORD_V2.size),
         _append_section(blob, jianpin_blob, SECTION_JIANPIN_BLOB,
                         len(jianpin_blob), 1),
     ]
@@ -338,7 +347,7 @@ def read_ndict(path: Path) -> dict[str, object]:
         sections[section[0]] = section
     base_section = sections[SECTION_BASE]
     check_section = sections[SECTION_CHECK]
-    terminal_section = sections[SECTION_TERMINAL]
+    terminal_section = sections.get(SECTION_SPARSE_TERMINAL)
     entry_section = sections[SECTION_ENTRY]
     word_section = sections[SECTION_WORD_BLOB]
     prefix_range_section = sections.get(SECTION_PREFIX_TOP_K_RANGE)
@@ -358,13 +367,26 @@ def read_ndict(path: Path) -> dict[str, object]:
             if child >= len(check) or check[child] != state:
                 return []
             state = child
-        entry_begin, entry_count, _ = TERMINAL.unpack_from(data, terminal_section[2] + state * TERMINAL.size)
-        result = []
-        for index in range(entry_begin, entry_begin + entry_count):
-            word_offset, word_length, frequency, _, _ = ENTRY.unpack_from(data, entry_section[2] + index * ENTRY.size)
-            word = data[word_section[2] + word_offset:word_section[2] + word_offset + word_length].decode("utf-8")
-            result.append({"word": word, "frequency": frequency})
-        return result
+        # Use sparse terminal lookup
+        found = False
+        lo, hi = 0, terminal_section[4]
+        while lo < hi:
+            mid = lo + (hi - lo) // 2
+            rec_state, _, _ = SPARSE_TERMINAL.unpack_from(data, terminal_section[2] + mid * SPARSE_TERMINAL.size)
+            if rec_state < state:
+                lo = mid + 1
+            else:
+                hi = mid
+        if lo < terminal_section[4]:
+            rec_state, entry_begin, entry_count = SPARSE_TERMINAL.unpack_from(data, terminal_section[2] + lo * SPARSE_TERMINAL.size)
+            if rec_state == state:
+                result = []
+                for index in range(entry_begin, entry_begin + entry_count):
+                    word_offset, word_length, frequency, _, _ = ENTRY.unpack_from(data, entry_section[2] + index * ENTRY.size)
+                    word = data[word_section[2] + word_offset:word_section[2] + word_offset + word_length].decode('utf-8')
+                    result.append({'word': word, 'frequency': frequency})
+                return result
+        return []
 
     def prefix_lookup(key: str, limit: int = PREFIX_TOP_K) -> list[dict[str, object]]:
         if limit <= 0:
@@ -378,8 +400,8 @@ def read_ndict(path: Path) -> dict[str, object]:
         if (prefix_range_section is None or prefix_entry_section is None or
                 entry_state_section is None or limit > PREFIX_TOP_K):
             raise ValueError("prefix top-k section unavailable")
-        entry_begin, entry_count, _ = PREFIX_TOP_K_RANGE.unpack_from(
-            data, prefix_range_section[2] + state * PREFIX_TOP_K_RANGE.size)
+        entry_begin, entry_count = PREFIX_TOP_K_RANGE_V2.unpack_from(
+            data, prefix_range_section[2] + state * PREFIX_TOP_K_RANGE_V2.size)
         result = []
         for index in range(entry_begin, entry_begin + min(entry_count, limit)):
             entry_index = struct.unpack_from("<I", data, prefix_entry_section[2] + index * 4)[0]
@@ -398,8 +420,8 @@ def read_ndict(path: Path) -> dict[str, object]:
         last = record_count
         while first < last:
             middle = first + (last - first) // 2
-            record = JIANPIN_RECORD.unpack_from(
-                data, jianpin_index_section[2] + middle * JIANPIN_RECORD.size)
+            record = JIANPIN_RECORD_V2.unpack_from(
+                data, jianpin_index_section[2] + middle * JIANPIN_RECORD_V2.size)
             record_key = data[
                 jianpin_blob_section[2] + record[0]:
                 jianpin_blob_section[2] + record[0] + record[1]
@@ -411,8 +433,8 @@ def read_ndict(path: Path) -> dict[str, object]:
 
         result = []
         for index in range(first, min(record_count, first + limit)):
-            record = JIANPIN_RECORD.unpack_from(
-                data, jianpin_index_section[2] + index * JIANPIN_RECORD.size)
+            record = JIANPIN_RECORD_V2.unpack_from(
+                data, jianpin_index_section[2] + index * JIANPIN_RECORD_V2.size)
             record_key = data[
                 jianpin_blob_section[2] + record[0]:
                 jianpin_blob_section[2] + record[0] + record[1]
@@ -420,11 +442,11 @@ def read_ndict(path: Path) -> dict[str, object]:
             if record_key != encoded_key:
                 break
             entry = ENTRY.unpack_from(
-                data, entry_section[2] + record[3] * ENTRY.size)
+                data, entry_section[2] + record[2] * ENTRY.size)
             word = data[word_section[2] + entry[0]:word_section[2] + entry[0] + entry[1]].decode("utf-8")
             pinyin = data[
-                jianpin_blob_section[2] + record[4]:
-                jianpin_blob_section[2] + record[4] + record[5]
+                jianpin_blob_section[2] + record[3]:
+                jianpin_blob_section[2] + record[3] + record[4]
             ].decode("ascii")
             result.append({"word": word, "pinyin": pinyin, "frequency": entry[2]})
         return result
@@ -442,7 +464,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--type", choices=tuple(DICT_TYPES), required=True, dest="dictionary_type")
+    parser.add_argument("--type", choices=list(DICT_TYPES.keys()), required=True, dest="dictionary_type")
     args = parser.parse_args()
     build_ndict(args.source, args.output, args.dictionary_type)
     parsed = read_ndict(args.output)

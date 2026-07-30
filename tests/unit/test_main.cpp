@@ -109,6 +109,13 @@ void test_pinyin_engine_basic_input();
 void test_pinyin_engine_backspace();
 void test_pinyin_engine_clear();
 
+// Nine-key tests
+void test_ninekey_nihao();
+void test_ninekey_invalid_digits();
+void test_ninekey_empty_input();
+void test_ninekey_no_match();
+void test_ninekey_limit();
+void test_ninekey_zhongguo();
 // Voice state machine tests
 void test_voice_state_idle_to_recording();
 void test_voice_state_full_flow();
@@ -218,6 +225,15 @@ void test_ndict_candidate_pipeline_uses_static_dictionary();
 void test_ndict_composite_dictionary_deduplicates();
 void test_ndict_engine_uses_static_dictionary();
 
+// Ranker v2 tests (ranker_v2_test.cpp)
+void test_ranker_config_defaults();
+void test_ranker_config_custom_weights();
+void test_score_feature_total_matches_components();
+void test_high_frequency_ranked_first();
+void test_ngram_changes_ranking();
+void test_length_penalty_multi_segment();
+void test_ranker_config_is_ranking_weights();
+
 // Language intelligence tests
 void test_ngram_loader_and_queries();
 void test_ngram_loader_rejects_invalid_version_and_crc();
@@ -258,7 +274,14 @@ int main(int argc, char* argv[]) {
     register_test(test_pinyin_engine_backspace, "pinyin_engine_backspace");
     register_test(test_pinyin_engine_clear, "pinyin_engine_clear");
 
-    // Voice state machine tests
+    // Nine-key tests
+void test_ninekey_nihao();
+void test_ninekey_invalid_digits();
+void test_ninekey_empty_input();
+void test_ninekey_no_match();
+void test_ninekey_limit();
+void test_ninekey_zhongguo();
+// Voice state machine tests
     register_test(test_voice_state_idle_to_recording, "voice_state_idle_to_recording");
     register_test(test_voice_state_full_flow, "voice_state_full_flow");
     register_test(test_voice_state_cancel, "voice_state_cancel");
@@ -463,7 +486,16 @@ int main(int argc, char* argv[]) {
     register_test(test_ndict_engine_uses_static_dictionary,
                   "ndict_engine_uses_static_dictionary");
 
-    // Language intelligence tests
+    // Ranker v2 tests (ranker_v2_test.cpp)
+void test_ranker_config_defaults();
+void test_ranker_config_custom_weights();
+void test_score_feature_total_matches_components();
+void test_high_frequency_ranked_first();
+void test_ngram_changes_ranking();
+void test_length_penalty_multi_segment();
+void test_ranker_config_is_ranking_weights();
+
+// Language intelligence tests
     register_test(test_ngram_loader_and_queries, "ngram_loader_and_queries");
     register_test(test_ngram_loader_rejects_invalid_version_and_crc,
                   "ngram_loader_rejects_invalid_version_and_crc");

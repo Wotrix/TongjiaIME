@@ -1,0 +1,514 @@
+{
+  "report_type": "training_report",
+  "version": "3.0",
+  "timestamp": "2026-07-30T15:19:49",
+  "model": {
+    "format": "NianIME .ngram v1",
+    "order": 3,
+    "vocabulary_count": 250000,
+    "unigram_count": 250000,
+    "bigram_count": 1105627,
+    "trigram_count": 1748064,
+    "file_size_bytes": 49320840,
+    "file_size_mb": 47.04,
+    "content_crc32": 3917239180
+  },
+  "vocabulary": {
+    "dictionary_source": "data/dictionary/runtime/ + data/dictionary/generated/",
+    "total_dictionary_words": 2138956,
+    "selected_vocabulary_size": 250000,
+    "skip_dicts": [
+      "kaomoji.ndict",
+      "kaomoji.dict"
+    ]
+  },
+  "tokenizer": {
+    "type": "NianTokenizer",
+    "method": "forward_maximum_matching",
+    "dictionary_based": true,
+    "jieba_used": false,
+    "hmm_used": false
+  },
+  "corpus": {
+    "report_type": "corpus_report",
+    "version": "3.0",
+    "timestamp": "2026-07-30T15:19:48",
+    "corpus": {
+      "total_lines": 476708,
+      "kept_lines": 389283,
+      "dropped_short": 54,
+      "dropped_garbage": 37170,
+      "duplicate_lines": 49579,
+      "source_files": [
+        "data\\corpus\\zh_wiki\\wiki_real.txt",
+        "data\\corpus\\zh_wiki\\wiki_real_2.txt",
+        "data\\corpus\\zh_wiki\\wiki_real_3.txt",
+        "data\\corpus\\zh_wiki\\wiki_real_4.txt",
+        "data\\corpus\\zh_wiki\\wiki.txt",
+        "data\\corpus\\en\\daily.txt",
+        "data\\corpus\\en\\tech.txt",
+        "data\\corpus\\en_common\\daily.txt",
+        "data\\corpus\\en_tech\\tech.txt",
+        "data\\corpus\\general\\daily.txt",
+        "data\\corpus\\general\\long.txt",
+        "data\\corpus\\general\\news.txt",
+        "data\\corpus\\ime\\daily_conv.txt",
+        "data\\corpus\\ime\\short_conv.txt",
+        "data\\corpus\\mixed\\mixed.txt",
+        "data\\corpus\\mixed_tech\\real_mixed.txt",
+        "data\\corpus\\tech\\cn.txt",
+        "data\\corpus\\tech\\long.txt",
+        "data\\corpus\\zh_common\\daily.txt",
+        "data\\corpus\\zh_internet\\internet.txt",
+        "data\\corpus\\zh_news\\news.txt",
+        "data\\corpus\\zh_tech\\tech.txt"
+      ]
+    },
+    "tokens": {
+      "total_tokens": 5127903,
+      "matched_tokens": 4547919,
+      "oov_tokens": 579984,
+      "char_count": 7213682
+    },
+    "vocabulary": {
+      "dictionary_size": 2138956,
+      "unique_tokens_in_corpus": 74093,
+      "dictionary_hit_rate": 88.69,
+      "oov_rate": 11.31
+    },
+    "ngrams": {
+      "unigram_types": 74093,
+      "bigram_types": 1105627,
+      "trigram_types": 1748064,
+      "unigram_instances": 4547919,
+      "bigram_instances": 3786837,
+      "trigram_instances": 3164400
+    },
+    "target": {
+      "dict_hit_rate_target": 95.0,
+      "dict_hit_rate_achieved": 88.69,
+      "dict_hit_rate_pass": false
+    }
+  },
+  "benchmark": {
+    "old_avg": -10.2932,
+    "new_avg": -8.3185,
+    "delta_avg": 1.9747,
+    "total_cases": 29,
+    "wins": 14,
+    "losses": 15,
+    "ties": 0
+  },
+  "benchmark_details": {
+    "daily": [
+      {
+        "sentence": "晚上吃什么",
+        "tokens": [
+          "晚上",
+          "吃",
+          "什么"
+        ],
+        "old_avg_log": -5.1078,
+        "new_avg_log": -5.1101,
+        "delta": -0.0022,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "今天下午",
+        "tokens": [
+          "今天下午"
+        ],
+        "old_avg_log": -15.3235,
+        "new_avg_log": -15.3302,
+        "delta": -0.0067,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "我想学习编程",
+        "tokens": [
+          "我",
+          "想",
+          "学习",
+          "编程"
+        ],
+        "old_avg_log": -6.5784,
+        "new_avg_log": -6.576,
+        "delta": 0.0023,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "你好世界",
+        "tokens": [
+          "你好",
+          "世界"
+        ],
+        "old_avg_log": -7.6618,
+        "new_avg_log": -7.6651,
+        "delta": -0.0033,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "今天天气怎么样",
+        "tokens": [
+          "今天",
+          "天气",
+          "怎么样"
+        ],
+        "old_avg_log": -5.1078,
+        "new_avg_log": -5.1101,
+        "delta": -0.0022,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "我想去吃饭",
+        "tokens": [
+          "我",
+          "想",
+          "去",
+          "吃饭"
+        ],
+        "old_avg_log": -4.2399,
+        "new_avg_log": -4.2433,
+        "delta": -0.0033,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "你在做什么",
+        "tokens": [
+          "你",
+          "在",
+          "做",
+          "什么"
+        ],
+        "old_avg_log": -6.0238,
+        "new_avg_log": -6.0272,
+        "delta": -0.0034,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "明天见",
+        "tokens": [
+          "明天",
+          "见"
+        ],
+        "old_avg_log": -8.716,
+        "new_avg_log": -8.7261,
+        "delta": -0.0101,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      }
+    ],
+    "long": [
+      {
+        "sentence": "人工智能的发展趋势",
+        "tokens": [
+          "人工智能",
+          "的",
+          "发展趋势"
+        ],
+        "old_avg_log": -7.7382,
+        "new_avg_log": -7.7418,
+        "delta": -0.0037,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "自然语言处理技术的发展",
+        "tokens": [
+          "自然语言处理",
+          "技术",
+          "的",
+          "发展"
+        ],
+        "old_avg_log": -4.4496,
+        "new_avg_log": -4.4513,
+        "delta": -0.0017,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "机器学习在各个领域的应用",
+        "tokens": [
+          "机器学习",
+          "在",
+          "各个",
+          "领域",
+          "的",
+          "应用"
+        ],
+        "old_avg_log": -5.1853,
+        "new_avg_log": -5.1878,
+        "delta": -0.0025,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "深度学习模型的训练方法",
+        "tokens": [
+          "深度学习",
+          "模型",
+          "的",
+          "训练",
+          "方法"
+        ],
+        "old_avg_log": -4.8733,
+        "new_avg_log": -4.8732,
+        "delta": 0.0001,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "数据科学的应用前景",
+        "tokens": [
+          "数据科学",
+          "的",
+          "应用",
+          "前景"
+        ],
+        "old_avg_log": -8.649,
+        "new_avg_log": -8.4808,
+        "delta": 0.1683,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      }
+    ],
+    "tech": [
+      {
+        "sentence": "python开发",
+        "tokens": [
+          "python",
+          "开发"
+        ],
+        "old_avg_log": -11.798,
+        "new_avg_log": -11.7765,
+        "delta": 0.0215,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "docker部署",
+        "tokens": [
+          "docker",
+          "部署"
+        ],
+        "old_avg_log": -11.8937,
+        "new_avg_log": -7.6651,
+        "delta": 4.2286,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "transformer模型",
+        "tokens": [
+          "transformer",
+          "模型"
+        ],
+        "old_avg_log": -11.933,
+        "new_avg_log": -7.6651,
+        "delta": 4.2679,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "kubernetes集群",
+        "tokens": [
+          "kubernetes",
+          "集群"
+        ],
+        "old_avg_log": -13.8783,
+        "new_avg_log": -13.7847,
+        "delta": 0.0937,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "git版本控制",
+        "tokens": [
+          "git",
+          "版本控制"
+        ],
+        "old_avg_log": -15.3235,
+        "new_avg_log": -7.6651,
+        "delta": 7.6584,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "API接口设计",
+        "tokens": [
+          "API",
+          "接口设计"
+        ],
+        "old_avg_log": -17.6618,
+        "new_avg_log": -7.6651,
+        "delta": 9.9967,
+        "old_oov": 1,
+        "new_oov": 0,
+        "status": "WIN"
+      }
+    ],
+    "english": [
+      {
+        "sentence": "openai",
+        "tokens": [
+          "openai"
+        ],
+        "old_avg_log": -15.3235,
+        "new_avg_log": -15.3302,
+        "delta": -0.0067,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "chatgpt",
+        "tokens": [
+          "chatgpt"
+        ],
+        "old_avg_log": -15.3235,
+        "new_avg_log": -15.3302,
+        "delta": -0.0067,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "github",
+        "tokens": [
+          "github"
+        ],
+        "old_avg_log": -15.3235,
+        "new_avg_log": -15.3302,
+        "delta": -0.0067,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "python",
+        "tokens": [
+          "python"
+        ],
+        "old_avg_log": -15.3235,
+        "new_avg_log": -15.3302,
+        "delta": -0.0067,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      },
+      {
+        "sentence": "docker",
+        "tokens": [
+          "docker"
+        ],
+        "old_avg_log": -15.3235,
+        "new_avg_log": -15.3302,
+        "delta": -0.0067,
+        "old_oov": 0,
+        "new_oov": 0,
+        "status": "LOSS"
+      }
+    ],
+    "mixed": [
+      {
+        "sentence": "使用Python开发项目",
+        "tokens": [
+          "使用",
+          "Python",
+          "开发",
+          "项目"
+        ],
+        "old_avg_log": -10.4688,
+        "new_avg_log": -3.9724,
+        "delta": 6.4964,
+        "old_oov": 1,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "Docker部署服务",
+        "tokens": [
+          "Docker",
+          "部署",
+          "服务"
+        ],
+        "old_avg_log": -10.7293,
+        "new_avg_log": -4.7439,
+        "delta": 5.9855,
+        "old_oov": 1,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "用GitHub管理代码",
+        "tokens": [
+          "用",
+          "GitHub",
+          "管理",
+          "代码"
+        ],
+        "old_avg_log": -9.736,
+        "new_avg_log": -3.486,
+        "delta": 6.25,
+        "old_oov": 1,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "在Kubernetes上运行",
+        "tokens": [
+          "在",
+          "Kubernetes",
+          "上",
+          "运行"
+        ],
+        "old_avg_log": -8.2891,
+        "new_avg_log": -2.9792,
+        "delta": 5.3099,
+        "old_oov": 1,
+        "new_oov": 0,
+        "status": "WIN"
+      },
+      {
+        "sentence": "用Transformer训练模型",
+        "tokens": [
+          "用",
+          "Transformer",
+          "训练",
+          "模型"
+        ],
+        "old_avg_log": -10.5198,
+        "new_avg_log": -3.6593,
+        "delta": 6.8606,
+        "old_oov": 1,
+        "new_oov": 0,
+        "status": "WIN"
+      }
+    ]
+  }
+}

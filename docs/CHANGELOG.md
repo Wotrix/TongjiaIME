@@ -1,5 +1,31 @@
 # 变更日志
 
+## v0.2.3 — 2026-07-29
+
+### ndict 格式优化、Ranker 可调权重、九键输入支持
+
+#### ndict 格式优化
+- **SparseTerminal** — Terminal 段落从每状态分配改为仅词条终点分配，130 MB -> 17 MB
+- **PrefixTopKRange 紧凑化** — 去掉 2 字节无填充，65 MB -> 49 MB
+- **JianpinIndex 紧凑化** — entry_index uint64 -> uint32，去掉无填充，80 MB -> 56 MB
+- **core.ndict**: 521 MB -> 343 MB（-34%），tech.ndict: 4.3 MB -> 2.7 MB
+
+#### Ranker 稳定化
+- **RankerConfig** — RankingWeights 公开别名，7 个权重全可调
+- **Benchmark 系统** — enchmarks/ 目录，字典基准 122ms 加载 / 5-14us 查询，流水线 57K qps
+- **ranker_v2_test** — 7 项新测试覆盖权重、ngram 排序、长度惩罚、配置兼容性
+- **排序文档** — docs/ranking.md
+
+#### 九键输入支持
+- **IDict::search_ninekey** — 新增接口，默认空实现
+- **StaticDictionary** — DAT Trie NFA 多路径搜索实现
+- **LexiconDict** — 基础实现
+- **CompositeDictionary** — 委托实现
+- **ninekey_test** — 6 项测试覆盖
+
+#### 其他
+- data/core.dict -> data/seed.dict 改名，消除误导
+
 ## v0.2 — 2026-07-29
 
 ### 语言模型基础设施与生产词典运行时
@@ -11,7 +37,7 @@
 - **C++ NgramLoader 验证** — cmake + ninja + ctest 通过
 - **CandidateRanker 语言模型集成** — language_weight=0.4 通过验证
 - **中文 Wikipedia 语料流水线** — 流式抽取、确定性分词、去重、分区
-- **core.ngram** — 50K 页 Wikipedia 训练模型（76 MB, 194K 词汇, PPL 363）
+- **nian.nrgm** — 50K 页 Wikipedia 训练模型（76 MB, 194K 词汇, PPL 363）
 - **75 项 Python 测试 + C++ ctest** — 全部通过
 
 ## v0.1.0 — 2026-07-24
@@ -39,3 +65,6 @@
 - 当前嵌入词典仅包含 217 条测试数据
 - 平台适配层（TSF / macOS / Android）尚未实现
 - AI 和语音模块就绪但未激活
+## 设计记录 — 2026-07-30
+
+- 新增 Unified Ranking Layer 书面设计：计划以 `RankingFeature`、`FeatureExtractor`、`UnifiedRanker` 统一 Candidate 与 Expression 的最终评分；该记录不代表运行时代码已经重构。

@@ -246,7 +246,10 @@ CandidateList GenerateCandidates(
                     candidate.frequency = entry.frequency;
                     candidate.start_position = next.start;
                     candidate.end_position = next.end;
-                    candidate.source_tag = std::string("lexicon");
+                    // Set source tag based on ndict flags
+                    static const char* kCategoryTags[] = {"common", "tech", "brand", "place", "internet"};
+                    uint32_t cat_flags = entry.flags;
+                    candidate.source_tag = (cat_flags < 5) ? kCategoryTags[cat_flags] : std::string("common");
                     candidate.cost = next.cost;
                     InsertBounded(
                         span_candidates,

@@ -352,21 +352,45 @@ void StaticDictionary::AppendPrefixTopK(
         const NdictEntryRecord& entry = view_.entries[entry_index];
         const char* word = reinterpret_cast<const char*>(view_.word_blob + entry.word_offset);
         output.emplace_back(std::string(word, entry.word_length),
-                            std::move(full_pinyin), entry.frequency);
+                            std::move(full_pinyin), entry.frequency, entry.flags);
     }
+}
+
+const NdictSparseTerminalRecord* StaticDictionary::FindTerminal(uint32_t state) const {
+    if (view_.sparse_terminal == nullptr || view_.sparse_terminal_count == 0) {
+        return nullptr;
+    }
+    size_t lo = 0;
+    size_t hi = view_.sparse_terminal_count;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (view_.sparse_terminal[mid].state < state) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo < view_.sparse_terminal_count &&
+        view_.sparse_terminal[lo].state == state) {
+        return &view_.sparse_terminal[lo];
+    }
+    return nullptr;
 }
 
 void StaticDictionary::AppendEntries(
     uint32_t state,
     const std::string& pinyin,
     std::vector<engine::DictEntry>& output) const {
-    const NdictTerminalRecord& terminal = view_.terminal[state];
-    for (uint32_t index = 0; index < terminal.entry_count; ++index) {
-        const NdictEntryRecord& entry = view_.entries[terminal.entry_begin + index];
+    const NdictSparseTerminalRecord* terminal = FindTerminal(state);
+    if (terminal == nullptr) {
+        return;
+    }
+    for (uint32_t index = 0; index < terminal->entry_count; ++index) {
+        const NdictEntryRecord& entry = view_.entries[terminal->entry_begin + index];
         const char* word = reinterpret_cast<const char*>(
             view_.word_blob + entry.word_offset);
         output.emplace_back(
-            std::string(word, entry.word_length), pinyin, entry.frequency);
+            std::string(word, entry.word_length), pinyin, entry.frequency, entry.flags);
     }
 }
 
@@ -466,5 +490,81 @@ engine::DictResult StaticDictionary::search_jianpin(
     }
     return result;
 }
+
+engine::DictResult StaticDictionary::search_ninekey(
+    const std::string& digits,
+    uint32_t limit) const {
+    engine::DictResult result;
+    if (limit == 0 || digits.empty() || !is_open()) {
+        return result;
+    }
+
+    static const char* kT9Map[10] = {
+        "", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"
+    };
+
+    for (char ch : digits) {
+        if (ch < '0' || ch > '9') {
+            return result;
+        }
+    }
+
+    std::vector<uint32_t> active = {1};
+    std::vector<uint32_t> next;
+
+    for (char digit : digits) {
+        int idx = static_cast<int>(digit - '0');
+        if (idx < 2 || idx > 9) {
+            return result;
+        }
+        const char* letters = kT9Map[idx];
+        next.clear();
+        for (uint32_t state : active) {
+            for (const char* ch_ptr = letters; *ch_ptr != '\0'; ++ch_ptr) {
+                const uint64_t child = static_cast<uint64_t>(view_.base[state]) +
+                    static_cast<uint32_t>(*ch_ptr - 'a' + 1);
+                if (child < view_.state_count && view_.check[child] == state) {
+                    next.push_back(static_cast<uint32_t>(child));
+                }
+            }
+        }
+        if (next.empty()) {
+            return result;
+        }
+        std::sort(next.begin(), next.end());
+        next.erase(std::unique(next.begin(), next.end()), next.end());
+        active.swap(next);
+    }
+
+    std::vector<engine::DictEntry> all;
+    for (uint32_t state : active) {
+        const auto* terminal = FindTerminal(state);
+        if (terminal == nullptr) {
+            continue;
+        }
+        for (uint32_t idx = 0; idx < terminal->entry_count; ++idx) {
+            const NdictEntryRecord& entry = view_.entries[terminal->entry_begin + idx];
+            const char* word = reinterpret_cast<const char*>(
+                view_.word_blob + entry.word_offset);
+            std::string full_pinyin;
+            ReconstructPinyin(state, full_pinyin);
+            all.emplace_back(std::string(word, entry.word_length),
+                             std::move(full_pinyin), entry.frequency);
+            if (all.size() >= limit * 10) break;
+        }
+        if (all.size() >= limit * 10) break;
+    }
+
+    std::stable_sort(all.begin(), all.end(),
+        [](const engine::DictEntry& a, const engine::DictEntry& b) {
+            return a.frequency > b.frequency;
+        });
+    if (all.size() > limit) {
+        all.resize(limit);
+    }
+    result.entries = std::move(all);
+    return result;
+}
+
 
 } // namespace nian::input::lexicon

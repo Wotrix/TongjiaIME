@@ -1,0 +1,33 @@
+# NianIME Place Names Dictionary
+# Format: word pinyin1 pinyin2 ... frequency
+上海 shang hai 300000
+北京 bei jing 280000
+深圳 shen zhen 250000
+广州 guang zhou 220000
+杭州 hang zhou 200000
+成都 cheng du 190000
+武汉 wu han 180000
+南京 nan jing 170000
+天津 tian jin 160000
+西安 xi an 150000
+重庆 chong qing 140000
+苏州 su zhou 130000
+长沙 chang sha 120000
+青岛 qing dao 110000
+大连 da lian 100000
+厦门 xia men 95000
+宁波 ning bo 90000
+合肥 he fei 85000
+郑州 zheng zhou 80000
+东莞 dong guan 75000
+佛山 fo shan 70000
+珠海 zhu hai 65000
+三亚 san ya 60000
+昆明 kun ming 55000
+哈尔滨 ha er bin 50000
+太平洋 tai ping yang 40000
+长城 chang cheng 35000
+故宫 gu gong 30000
+黄河 huang he 28000
+西藏 xi zang 25000
+新疆 xin jiang 22000

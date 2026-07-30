@@ -1,4 +1,4 @@
-﻿// nian-ime-core/tests/unit/test_lexicon.cpp
+// nian-ime-core/tests/unit/test_lexicon.cpp
 // Unit tests for the lexicon module
 
 #include "input/lexicon/word_entry.h"
@@ -17,10 +17,10 @@ using namespace nian::engine;
 
 namespace {
 
-constexpr const char* kExpectedCoreDictPath = "data/core.dict";
+constexpr const char* kExpectedCoreDictPath = "data/seed.dict";
 
 LoadResult load_core_dict() {
-    const std::string actual_path = std::string(NIAN_TEST_DATA_DIR) + "/core.dict";
+    const std::string actual_path = std::string(NIAN_TEST_DATA_DIR) + "/seed.dict";
     auto result = load_text_dict(actual_path);
 
     if (result.entries.empty()) {
@@ -191,7 +191,7 @@ void test_lexicon_dict_from_loader() {
 
 void test_lexicon_dict_open_loads_text_file() {
     nian::input::lexicon::LexiconDict dict;
-    assert(dict.open(std::string(NIAN_TEST_DATA_DIR) + "/core.dict"));
+    assert(dict.open(std::string(NIAN_TEST_DATA_DIR) + "/seed.dict"));
     const auto result = dict.search_exact("nihao");
     assert(!result.entries.empty());
     assert(result.entries.front().word == "你好");

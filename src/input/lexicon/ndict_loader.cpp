@@ -104,7 +104,7 @@ bool NdictLoader::Load(MemoryView memory, NdictView& output) {
             check = section;
             has_check = true;
             break;
-        case NdictSectionType::Terminal:
+        case NdictSectionType::SparseTerminal:
             if (has_terminal) return false;
             terminal = section;
             has_terminal = true;
@@ -126,33 +126,41 @@ bool NdictLoader::Load(MemoryView memory, NdictView& output) {
 
     if (!has_base || !has_check || !has_terminal || !has_entries ||
         !has_word_blob || base.count < 2 ||
-        base.count != check.count || base.count != terminal.count ||
+        base.count != check.count ||
         entries.count != header.entry_count ||
         !HasExpectedLayout(base, static_cast<size_t>(base.count), sizeof(uint32_t)) ||
         !HasExpectedLayout(check, static_cast<size_t>(check.count), sizeof(uint32_t)) ||
         !HasExpectedLayout(terminal, static_cast<size_t>(terminal.count),
-                           sizeof(NdictTerminalRecord)) ||
+                           sizeof(NdictSparseTerminalRecord)) ||
         !HasExpectedLayout(entries, static_cast<size_t>(entries.count),
                            sizeof(NdictEntryRecord)) ||
         word_blob.stride != 1 || word_blob.count != word_blob.size ||
         !IsMemoryAligned(memory.data, base.offset, alignof(uint32_t)) ||
         !IsMemoryAligned(memory.data, check.offset, alignof(uint32_t)) ||
-        !IsMemoryAligned(memory.data, terminal.offset, alignof(NdictTerminalRecord)) ||
+        !IsMemoryAligned(memory.data, terminal.offset, alignof(NdictSparseTerminalRecord)) ||
         !IsMemoryAligned(memory.data, entries.offset, alignof(NdictEntryRecord))) {
         return false;
     }
 
-    const auto* terminal_records = reinterpret_cast<const NdictTerminalRecord*>(
+    const auto* sparse_terminal_records = reinterpret_cast<const NdictSparseTerminalRecord*>(
         memory.data + terminal.offset);
     const auto* entry_records = reinterpret_cast<const NdictEntryRecord*>(
         memory.data + entries.offset);
     for (size_t index = 0; index < terminal.count; ++index) {
-        NdictTerminalRecord record{};
+        NdictSparseTerminalRecord record{};
         if (!ReadObject(memory, terminal.offset +
                         static_cast<uint64_t>(index) * sizeof(record), record) ||
             record.entry_begin > entries.count ||
             record.entry_count > entries.count - record.entry_begin) {
             return false;
+        }
+        if (index > 0) {
+            NdictSparseTerminalRecord prev{};
+            if (!ReadObject(memory, terminal.offset +
+                            static_cast<uint64_t>(index - 1) * sizeof(record), prev) ||
+                prev.state >= record.state) {
+                return false;
+            }
         }
     }
     for (size_t index = 0; index < entries.count; ++index) {
@@ -168,7 +176,8 @@ bool NdictLoader::Load(MemoryView memory, NdictView& output) {
     output.header = reinterpret_cast<const NdictHeader*>(memory.data);
     output.base = reinterpret_cast<const uint32_t*>(memory.data + base.offset);
     output.check = reinterpret_cast<const uint32_t*>(memory.data + check.offset);
-    output.terminal = terminal_records;
+    output.sparse_terminal = sparse_terminal_records;
+    output.sparse_terminal_count = static_cast<size_t>(terminal.count);
     output.entries = entry_records;
     output.word_blob = memory.data + word_blob.offset;
     output.state_count = static_cast<size_t>(base.count);

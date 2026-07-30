@@ -80,6 +80,10 @@ target_sources(nian_core
         # input/language
         src/input/language/ngram_model.cpp
         src/input/language/ngram_loader.cpp
+        src/input/language/composite_language_model.cpp
+        src/input/expression/emotion_detector.cpp
+        src/input/expression/expression_provider.cpp
+        src/input/expression/expression_ranker.cpp
 
         # input
         src/input/pinyin/engine.cpp

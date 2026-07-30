@@ -402,7 +402,7 @@ def _repo_root() -> Path:
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     root = _repo_root()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seed", type=Path, default=root / "data" / "core.dict")
+    parser.add_argument("--seed", type=Path, default=root / "data" / "seed.dict")
     parser.add_argument(
         "--sources",
         nargs="+",

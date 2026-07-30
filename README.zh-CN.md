@@ -28,7 +28,7 @@ Built on C++17 with zero platform dependencies. Version: **v0.2**.
 
 - Python: 75 passed, 24 skipped
 - C++: 1/1 ctest passed
-- LM: core.ngram (76 MB, 194K vocab, PPL 363, OOV 0.93%)
+- LM: nian.nrgm (76 MB, 194K vocab, PPL 363, OOV 0.93%)
 - Ranking: 5/6 expected, 0 wrong flips
 
 ## Build

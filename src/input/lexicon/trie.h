@@ -46,6 +46,8 @@ public:
     // Number of nodes in the trie
     size_t node_count() const { return node_count_; }
 
+    const LexTrieNode& root() const { return root_; }
+
 private:
     LexTrieNode root_;
     size_t entry_count_ = 0;
