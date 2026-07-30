@@ -72,3 +72,7 @@ Candidate or ExpressionCandidate
 `src/input/ranker/feature_extractor.*` 位于 Feature 与最终加权之间：它从 Candidate 或 Expression 上下文提取初始正向 `[0, 1]` Feature，并允许通过 `ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 追加 Feature。`CandidateRanker` 对旧 `ILanguageModel` 持有私有适配器，将有限且非正的对数概率映射为 `exp(log_probability)` 的 `[0, 1]` Feature；没有模型时 LM Feature 为 `0`。未来 `NrgmLanguageModelFeatureProvider` 由 runtime 拥有并持有已加载的 `nian.nrgm`；它以非拥有引用注入 `FeatureExtractor`，将原始证据校准为有限 `[0,1]`，缺模型、仅 OOV 或无效数值返回 `0.0`。`UnifiedRanker` 不执行模型 I/O，且仅 `RankingConfig::language_model_weight` 控制 LM 影响；未来 Context Provider 对 `context_score` / `context_weight` 使用同一模式。Provider 指针均为非拥有引用，调用方负责其生命周期。
 
 `ExpressionRanker` 也是同一评分核心的兼容 Facade，公开 `SetHistory()` / `Rank()` API 保持不变。它为每个表达式调用 `FeatureExtractor::extract_expression()`，并只用 `UnifiedRanker::score()` 写入 `RankedExpression::score`；其私有配置 `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` 保留历史偏好和基础分 × 强度的正向影响。ExpressionHistory 仅作为本实例的输入，表达式排序不会改变普通候选的评分；同分表达式由 `std::stable_sort` 保留 Provider 顺序。此迁移没有修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider。
+
+## 合并后验证与已知限制
+
+截至 2026-07-30，合并后的定向验证覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为；Python 验证结果为 `74 passed, 25 skipped`，ngram runtime CTest 为 `1/1 passed`。完整 `nian_tests` CMake 目标当前仍受既有缺失的 `tests/unit/test_expression.cpp`、`tests/unit/test_composite_language_model.cpp` 及 `input/language/composite_language_model.h` 阻塞；这些问题未通过删除、隐藏或 stub 文件绕过。当前 `core.ngram` 可 mmap 查询；`nian.nrgm` 仍只通过 Provider 合约预留给未来排序运行时接入。

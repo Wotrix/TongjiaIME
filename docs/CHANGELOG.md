@@ -1,5 +1,13 @@
 # 变更日志
 
+## Unreleased — 合并后文档与验证状态
+
+### 文档与验证
+
+- **合并后验证基线** — 2026-07-30 已验证 Python `74 passed, 25 skipped`、ngram runtime CTest `1/1 passed`，以及 13 项 Unified Ranking 与 4 项 UserDictionary Storage 定向 C++ 检查。
+- **已知全量 C++ 测试阻塞** — `tests/CMakeLists.txt` 仍引用不存在的 `tests/unit/test_expression.cpp` 和 `tests/unit/test_composite_language_model.cpp`；构建核心库还会遇到缺失的 `input/language/composite_language_model.h`。这些均为既有问题，本次仅记录，未删除、隐藏或以 stub 替代。
+- **语言模型状态澄清** — `core.ngram` 是当前 mmap 运行时模型；`nian.nrgm` 的 Feature Provider 边界已预留，但统一排序层尚不加载该模型。
+
 ## Unreleased — 用户词典跨平台存储抽象
 
 - **IUserDictionaryStorage** — 核心层的用户词典加载/保存抽象，保持 C++17 + STL 接口
@@ -17,7 +25,7 @@
 - **UnifiedRanker** — 新增唯一最终加权求和实现；构造时清洗配置、评分时清洗 Feature。
 - **FeatureExtractor / Provider Contracts** — 集中提取候选和表达式的初始 `[0, 1]` 正向 Feature，并新增非拥有的 Candidate、Expression、Language Model Provider 边界；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`。
 - **未来模型加载边界** — 当前统一层不加载 `nian.nrgm`；后续由 runtime-owned `NrgmLanguageModelFeatureProvider` 持有运行时、非拥有注入 `FeatureExtractor`，缺模型／仅 OOV／无效数值返回 `0.0`，且只由 `RankingConfig::language_model_weight` 控制影响。
-- **最终测试注册** — `test_unified_ranker.cpp`、ranker-v2、category 与 ninekey 的现有测试符号均在 `nian_tests` runner 中真实 `register_test`；`tests/CMakeLists.txt` 保留既有 `test_expression.cpp` 与 `test_composite_language_model.cpp` 缺失项，不在本任务隐藏。
+- **测试注册与已知阻塞** — `test_unified_ranker.cpp`、ranker-v2、category 与 ninekey 的现有测试符号均在 `nian_tests` runner 中真实 `register_test`；完整 `nian_tests` CMake 配置目前仍受既有 `test_expression.cpp`、`test_composite_language_model.cpp` 和 `composite_language_model.h` 缺失阻塞，未在本任务隐藏或替代。
 - **CandidateRanker 兼容 Facade** — 保持四个构造函数、两个 `rank` overload 与两个 `score` overload；每次候选评分只提取一次 `RankingFeature` 并调用一次 `UnifiedRanker`，不再保有最终加权公式。
 - **配置映射与诊断** — 旧 `RankingWeights` / `RankerConfig` 布局保持不变，确定性映射到 Feature 提取和 Unified Ranking 配置；`CandidateScore::total()` 改读缓存 `final_score`，旧诊断字段仍可用。
 - **学习与语言模型兼容** — 学习频率仅经注入的 `IUserDictionary::get_frequency` 读取；旧 `ILanguageModel` 在 Facade 内部适配成正向 `[0, 1]` Provider，保留偏好顺序；无模型时 LM Feature 为 `0`。
@@ -62,7 +70,7 @@
 - **CandidateRanker 语言模型集成** — language_weight=0.4 通过验证
 - **中文 Wikipedia 语料流水线** — 流式抽取、确定性分词、去重、分区
 - **nian.nrgm** — 50K 页 Wikipedia 训练模型（76 MB, 194K 词汇, PPL 363）
-- **75 项 Python 测试 + C++ ctest** — 全部通过
+- **历史验证记录** — 当时记录为 75 项 Python 测试与 C++ ctest 通过；当前可复现的合并后验证基线见 Unreleased（Python `74 passed, 25 skipped`、ngram runtime CTest `1/1 passed`）。
 
 ## v0.1.0 — 2026-07-24
 
@@ -76,7 +84,7 @@
 - **UserDictionary** — 用户词库，支持词频学习和文本持久化
 - **Voice 模块迁移** — 移除旧 `ICandidateRanker` 依赖，适配新架构
 - **CLI Demo** — `tools/demo/nian_demo`：全链路交互式演示
-- **152 tests passed** — 完整单元测试覆盖，零失败
+- **历史测试记录** — 曾记录为 152 项测试通过；当前完整 `nian_tests` 目标无法因既有缺失源文件进行全量复核，现行可复现验证基线见 Unreleased。
 
 ### 技术栈
 

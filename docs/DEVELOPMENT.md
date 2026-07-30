@@ -9,7 +9,7 @@ feature branch → commit → test → merge main
 ## 工作流程
 1. 从 main 创建 feature 分支
 2. 编写代码和测试
-3. 确保 75/99 项 Python 测试 + C++ ctest 通过
+3. 运行与变更范围匹配的测试，并如实记录已知全量测试阻塞
 4. 合并到 main
 
 ## 构建（C++）
@@ -28,10 +28,11 @@ python -m pytest tools/ngram_builder/tests pyngram/tests -q
 ctest --test-dir build -R ngram-runtime-eval
 ```
 
-测试状态：75 passed, 24 skipped（需 nian.nrgm 模型文件）
-C++ ctest：1/1 passed
+截至 2026-07-30 的验证状态：Python `74 passed, 25 skipped`；ngram runtime CTest `1/1 passed`。
 
-用户词典 Storage 定向测试：
+完整 `nian_tests` CMake 目标当前无法配置或构建：`tests/CMakeLists.txt` 仍引用不存在的 `tests/unit/test_expression.cpp` 与 `tests/unit/test_composite_language_model.cpp`，核心库还会遇到缺失的 `input/language/composite_language_model.h`。这是既有问题；不要删除、隐藏、添加无关 stub 或修改这些条目来制造“全绿”结果。
+
+合并后定向 C++ 验证已覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为。现有完整测试目标恢复前，可按下列 Storage 用例检查持久化与排序读取：
 ```powershell
 .\build\tests\nian_tests.exe memory_storage_save_load_snapshot
 .\build\tests\nian_tests.exe file_storage_persistence_restore

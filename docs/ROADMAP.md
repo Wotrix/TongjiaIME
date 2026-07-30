@@ -11,7 +11,7 @@
 | UserDictionary（词频、时间戳、Storage 抽象） | ✅ 完成 |
 | C ABI | ✅ 完成 |
 | CLI Demo | ✅ 完成 |
-| 152 tests passed | ✅ 完成 |
+| 当前验证基线：Python 74/25、ngram CTest 1/1、17 项合并后定向 C++ 检查 | ✅ 已记录 |
 
 ## v0.2 — 词典引擎 ✅
 
@@ -49,7 +49,9 @@
 - 云同步词库
 - 个性化学习模型
 - 跨设备输入体验
-最新版本 v0.2 已发布，代码已合并到 main。
+最新版本 v0.2.4 已发布，代码已合并到 main。
+
+> 验证说明（2026-07-30）：完整 `nian_tests` CMake 目标仍受既有缺失的 `test_expression.cpp`、`test_composite_language_model.cpp` 与 `composite_language_model.h` 阻塞。本项目保留这些条目并如实记录，未通过删除、隐藏或 stub 绕过；详见 `DEVELOPMENT.md`。
 
 ## Unified Ranking Layer — CandidateRanker 与 ExpressionRanker Facade 已迁移
 
