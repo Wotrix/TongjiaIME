@@ -1,6 +1,13 @@
 # 变更日志
 
-## Unreleased — 表达场景与上下文识别
+## Unreleased — 表达推荐基础（Phase 1–3）
+
+### Task 3
+
+- **表达知识库与受审映射** — 新增 `ExpressionKnowledgeBase`，严格校验 version 1 的 `mappings`、唯一 `(scenario, emotion)`、emoji/kaomoji 类型、`[0,1]` 有限分数及 `[1,3]` 强度边界；唯一 pair 使用结构化键，含 `\u001f` 的不同 pair 不会碰撞；失败重载保留既有有效状态，查询仅精确场景+情绪并保留 JSON 顺序。
+- **候选生成** — 新增 `ExpressionCandidateGenerator`；emoji 使用既有 append 格式 `text + " " + value`，kaomoji 使用 suffix 格式 `text + "(" + value + ")"`，按表达值首见顺序去重并只设置基础 `[0,1]` 分数，不重复乘强度或历史。
+- **受控生产数据** — 新增仅含 success / complaint / thanks 的 `data/expression/scenario.json` 与 `data/expression/expression_map.json`；未修改 `emoji.dict`、`kaomoji.dict` 或实时输入路径。
+- **定向验证** — `expression-recommendation-unit` 以表驱动 fixture 经真实加载覆盖知识图的严格 schema 拒绝、JSON 顺序、默认/包含性强度边界、失败重载字段保持和控制字符 pair；候选覆盖格式、去重、情绪写回与基础分 Clamp。最终排序仍留给既有 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，Task 4 宿主引擎尚未实现。
 
 ### Task 2
 

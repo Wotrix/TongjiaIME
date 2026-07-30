@@ -27,7 +27,7 @@
 | 语言模型 | 本地部署资源为 `data/language/nian.nrgm`；生产 `.nrgm` 二进制不提交 Git，由 Release / 制品渠道提供；未来通过 Provider 接入统一排序层 |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 | 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
-| Expression Recommendation | Task 1 严格 JSON 基础与 Task 2 保守 `ScenarioDetector` / `ExpressionContextAnalyzer` 已完成；Analyzer 可保留独立情绪强度但不生成候选，宿主整句推荐引擎仍待实施且不进入实时拼音 CandidatePipeline |
+| Expression Recommendation | Task 1–3 已完成：严格 JSON、保守场景/Context、严格 `ExpressionKnowledgeBase` 与受审 `scenario.json` / `expression_map.json`，以及候选生成；尚未实现宿主引擎，也不进入实时拼音 CandidatePipeline |
 
 ## 验证
 
@@ -35,7 +35,7 @@
 - C++ ngram runtime ctest：1/1 passed
 - 合并后定向 C++ 验证：Unified Ranking 13 项 + UserDictionary Storage 4 项通过
 - `CompositeLanguageModel` 的完整公开头文件已恢复，`nian_core` 可在关闭测试的配置下构建；完整 `nian_tests` CMake 目标仍受既有缺失测试源文件阻塞，详见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，本次未删除、隐藏或替代这些条目
-- 表达推荐定向 CTest（2026-07-30）：`expression-recommendation-unit` 为 1/1 通过，覆盖严格 JSON、场景复合证据与上下文情绪/强度；目标关闭默认测试、单独链接 `nian_core`，不更改 `tests/CMakeLists.txt`，既有 `unit/test_expression.cpp` 缺失仍保持可见
+- 表达推荐定向 CTest（2026-07-30）：`expression-recommendation-unit` 为 1/1 通过；知识库部分以表驱动 fixture 经真实文件加载覆盖根/version/mappings、映射与表达对象、空值、重复 pair、分数及强度边界等严格拒绝路径，并覆盖 JSON 表达顺序、默认/包含性强度边界、失败重载字段保持和含 `\u001f` 的结构化 pair；候选部分覆盖格式化、去重、情绪写回及基础分 Clamp。目标关闭默认测试、单独链接 `nian_core`，不更改 `tests/CMakeLists.txt`，既有 `unit/test_expression.cpp` 缺失仍保持可见
 - 语言模型：`data/language/nian.nrgm` 是本地部署资源；生产 `.nrgm` 二进制不进入 Git。Unified Ranking 尚未注入该模型，LM Feature 默认仍为 `0`
 
 ## 构建
@@ -58,7 +58,7 @@ cmake --build build-expression-recommendation --target nian_expression_recommend
 ctest --test-dir build-expression-recommendation -R expression-recommendation-unit --output-on-failure
 ```
 
-该独立目标默认关闭，验证 `src/input/expression/expression_json.*` 的严格 JSON 基础；它不替代完整 `nian_tests`，后者现有测试列表仍因缺少 `tests/unit/test_expression.cpp` 配置失败。
+该独立目标默认关闭，验证 `src/input/expression/expression_json.*`、`ExpressionKnowledgeBase` 与 `ExpressionCandidateGenerator`；知识图只接受版本 1、非空精确 `(scenario, emotion)` 映射及受限 emoji/kaomoji 类型，唯一 pair 使用结构化键而非控制字符拼接，加载失败不会污染现有有效状态。生成器仅将 emoji 映射为 append、kaomoji 映射为 suffix 并 Clamp 基础分，仍由未来宿主经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker` 完成最终排序。它不替代完整 `nian_tests`，后者现有测试列表仍因缺少 `tests/unit/test_expression.cpp` 配置失败。
 
 ## Unified Ranking Layer（Feature 提取与唯一公式已实现）
 

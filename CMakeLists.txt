@@ -87,6 +87,8 @@ target_sources(nian_core
         src/input/expression/expression_json.cpp
         src/input/expression/scenario_detector.cpp
         src/input/expression/expression_context_analyzer.cpp
+        src/input/expression/expression_knowledge_base.cpp
+        src/input/expression/expression_candidate_generator.cpp
 
         # input
         src/input/pinyin/engine.cpp

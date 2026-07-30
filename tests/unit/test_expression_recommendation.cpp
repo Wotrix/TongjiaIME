@@ -1,3 +1,5 @@
+#include "input/expression/expression_candidate_generator.h"
+#include "input/expression/expression_knowledge_base.h"
 #include "input/expression/expression_context_analyzer.h"
 #include "input/expression/expression_json.h"
 #include "input/expression/scenario_detector.h"
@@ -6,7 +8,9 @@
 #include <clocale>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -300,6 +304,219 @@ void test_context_analyzer_normalizes_all_task_two_emotions() {
     std::printf("[  OK  ] context_analyzer_normalizes_all_task_two_emotions\n");
 }
 
+
+void test_knowledge_base_returns_success_celebration_candidates() {
+    nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+    assert(knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/expression_map.json"));
+    const nian::input::expression::ExpressionContext context{
+        "joy", "success", 2.0, {"终于", "完成"}};
+    const auto entries = knowledge_base.Find(context);
+    assert(!entries.empty());
+    assert(entries.front().value == "🎉");
+    nian::input::expression::ExpressionCandidateGenerator generator;
+    const auto candidates = generator.Generate("终于完成项目了", context, entries);
+    assert(!candidates.empty());
+    assert(candidates.front().expression == "🎉");
+    assert(candidates.front().score > 0.0 && candidates.front().score <= 1.0);
+    std::printf("[  OK  ] knowledge_base_returns_success_celebration_candidates\n");
+}
+
+void test_knowledge_base_rejects_invalid_expression_type() {
+    nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+    std::string error;
+    assert(!knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/invalid_expression_map.json", &error));
+    assert(!error.empty());
+    std::printf("[  OK  ] knowledge_base_rejects_invalid_expression_type\n");
+}
+
+void test_knowledge_base_rejects_strict_schema_cases() {
+    struct SchemaCase {
+        const char* name;
+        const char* path;
+    };
+    const SchemaCase cases[] = {
+        {"non_object_root", "tests/unit/data/expression_recommendation/schema/non_object_root.json"},
+        {"version_missing", "tests/unit/data/expression_recommendation/schema/version_missing.json"},
+        {"version_wrong_type", "tests/unit/data/expression_recommendation/schema/version_wrong_type.json"},
+        {"version_not_one", "tests/unit/data/expression_recommendation/schema/version_not_one.json"},
+        {"mappings_missing", "tests/unit/data/expression_recommendation/schema/mappings_missing.json"},
+        {"mappings_wrong_type", "tests/unit/data/expression_recommendation/schema/mappings_wrong_type.json"},
+        {"mapping_non_object", "tests/unit/data/expression_recommendation/schema/mapping_non_object.json"},
+        {"expression_non_object", "tests/unit/data/expression_recommendation/schema/expression_non_object.json"},
+        {"empty_scenario", "tests/unit/data/expression_recommendation/schema/empty_scenario.json"},
+        {"empty_emotion", "tests/unit/data/expression_recommendation/schema/empty_emotion.json"},
+        {"empty_expressions", "tests/unit/data/expression_recommendation/schema/empty_expressions.json"},
+        {"empty_value", "tests/unit/data/expression_recommendation/schema/empty_value.json"},
+        {"duplicate_pair", "tests/unit/data/expression_recommendation/schema/duplicate_pair.json"},
+        {"score_missing", "tests/unit/data/expression_recommendation/schema/score_missing.json"},
+        {"score_wrong_type", "tests/unit/data/expression_recommendation/schema/score_wrong_type.json"},
+        {"score_non_finite", "tests/unit/data/expression_recommendation/schema/score_non_finite.json"},
+        {"score_below_zero", "tests/unit/data/expression_recommendation/schema/score_below_zero.json"},
+        {"score_above_one", "tests/unit/data/expression_recommendation/schema/score_above_one.json"},
+        {"min_intensity_wrong_type", "tests/unit/data/expression_recommendation/schema/min_intensity_wrong_type.json"},
+        {"max_intensity_non_finite", "tests/unit/data/expression_recommendation/schema/max_intensity_non_finite.json"},
+        {"min_intensity_below_one", "tests/unit/data/expression_recommendation/schema/min_intensity_below_one.json"},
+        {"max_intensity_above_three", "tests/unit/data/expression_recommendation/schema/max_intensity_above_three.json"},
+        {"min_intensity_above_max", "tests/unit/data/expression_recommendation/schema/min_intensity_above_max.json"},
+    };
+
+    for (const SchemaCase& schema_case : cases) {
+        nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+        std::string error;
+        assert(!knowledge_base.LoadFromJsonFile(schema_case.path, &error));
+        assert(!error.empty());
+    }
+    std::printf("[  OK  ] knowledge_base_rejects_strict_schema_cases\n");
+}
+
+void test_knowledge_base_preserves_json_expression_order() {
+    nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+    assert(knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/schema/valid_reverse_score_order.json"));
+
+    const auto entries = knowledge_base.Find({"joy", "success", 2.0, {}});
+    assert(entries.size() == 3);
+    assert(entries[0].value == "low-first");
+    assert(entries[0].base_score == 0.1);
+    assert(entries[1].value == "high-second");
+    assert(entries[1].base_score == 0.9);
+    assert(entries[2].value == "middle-third");
+    assert(entries[2].base_score == 0.5);
+    std::printf("[  OK  ] knowledge_base_preserves_json_expression_order\n");
+}
+
+void test_knowledge_base_applies_default_and_inclusive_intensity_bounds() {
+    nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+    assert(knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/schema/valid_defaults_and_boundaries.json"));
+
+    const auto minimum_entries = knowledge_base.Find({"joy", "bounds", 1.0, {}});
+    assert(minimum_entries.size() == 2);
+    assert(minimum_entries[0].value == "default");
+    assert(minimum_entries[0].min_intensity == 1.0);
+    assert(minimum_entries[0].max_intensity == 3.0);
+    assert(minimum_entries[1].value == "minimum");
+
+    const auto maximum_entries = knowledge_base.Find({"joy", "bounds", 3.0, {}});
+    assert(maximum_entries.size() == 2);
+    assert(maximum_entries[0].value == "default");
+    assert(maximum_entries[1].value == "maximum");
+    std::printf("[  OK  ] knowledge_base_applies_default_and_inclusive_intensity_bounds\n");
+}
+
+void test_knowledge_base_allows_distinct_escaped_control_pairs() {
+    nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+    std::string error;
+    assert(knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/schema/valid_escaped_control_pairs.json",
+        &error));
+    assert(error.empty());
+    const auto first_entries =
+        knowledge_base.Find({"c", std::string("a") + '\x1f' + "b", 2.0, {}});
+    assert(first_entries.size() == 1);
+    assert(first_entries.front().value == "first");
+
+    const auto second_entries =
+        knowledge_base.Find({std::string("b") + '\x1f' + "c", "a", 2.0, {}});
+    assert(second_entries.size() == 1);
+    assert(second_entries.front().value == "second");
+
+    assert(!knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/schema/duplicate_escaped_control_pair.json",
+        &error));
+    assert(!error.empty());
+    std::printf("[  OK  ] knowledge_base_allows_distinct_escaped_control_pairs\n");
+}
+
+void test_knowledge_base_uses_exact_context_and_intensity_range() {
+    nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+    assert(knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/expression_map.json"));
+
+    const nian::input::expression::ExpressionContext exact{ "joy", "success", 3.0, {} };
+    const auto exact_entries = knowledge_base.Find(exact);
+    assert(exact_entries.size() == 1);
+    assert(exact_entries.front().value == "🎉");
+
+    const nian::input::expression::ExpressionContext no_scenario{ "joy", "thanks", 2.0, {} };
+    assert(knowledge_base.Find(no_scenario).empty());
+
+    const nian::input::expression::ExpressionContext no_emotion{ "gratitude", "success", 2.0, {} };
+    assert(knowledge_base.Find(no_emotion).empty());
+    std::printf("[  OK  ] knowledge_base_uses_exact_context_and_intensity_range\n");
+}
+
+void test_knowledge_base_keeps_valid_entries_after_invalid_reload() {
+    nian::input::expression::ExpressionKnowledgeBase knowledge_base;
+    std::string error;
+    const nian::input::expression::ExpressionContext context{"joy", "success", 2.0, {}};
+    assert(knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/expression_map.json", &error));
+    const auto entries_before_reload = knowledge_base.Find(context);
+    assert(entries_before_reload.size() == 2);
+
+    assert(!knowledge_base.LoadFromJsonFile(
+        "tests/unit/data/expression_recommendation/invalid_expression_map.json", &error));
+    assert(!error.empty());
+    const auto entries_after_reload = knowledge_base.Find(context);
+    assert(entries_after_reload.size() == entries_before_reload.size());
+    for (std::size_t index = 0; index < entries_before_reload.size(); ++index) {
+        assert(entries_after_reload[index].value == entries_before_reload[index].value);
+        assert(entries_after_reload[index].type == entries_before_reload[index].type);
+        assert(entries_after_reload[index].base_score == entries_before_reload[index].base_score);
+        assert(entries_after_reload[index].min_intensity == entries_before_reload[index].min_intensity);
+        assert(entries_after_reload[index].max_intensity == entries_before_reload[index].max_intensity);
+    }
+    std::printf("[  OK  ] knowledge_base_keeps_valid_entries_after_invalid_reload\n");
+}
+
+void test_candidate_generator_clamps_base_scores_without_context_weighting() {
+    const nian::input::expression::ExpressionContext context{
+        "joy", "success", 3.0, {"history-does-not-apply"}};
+    const std::vector<nian::input::expression::KnowledgeExpression> entries = {
+        {"negative", "emoji", -0.5, 1.0, 3.0},
+        {"above-one", "emoji", 1.5, 1.0, 3.0},
+        {"nan", "emoji", std::numeric_limits<double>::quiet_NaN(), 1.0, 3.0},
+        {"infinity", "emoji", std::numeric_limits<double>::infinity(), 1.0, 3.0},
+        {"base-only", "kaomoji", 0.4, 1.0, 3.0},
+    };
+
+    nian::input::expression::ExpressionCandidateGenerator generator;
+    const auto candidates = generator.Generate("完成了", context, entries);
+    assert(candidates.size() == entries.size());
+    const double expected_scores[] = {0.0, 1.0, 0.0, 0.0, 0.4};
+    for (std::size_t index = 0; index < candidates.size(); ++index) {
+        assert(candidates[index].emotion == context.emotion);
+        assert(candidates[index].score == expected_scores[index]);
+    }
+    std::printf("[  OK  ] candidate_generator_clamps_base_scores_without_context_weighting\n");
+}
+
+void test_candidate_generator_formats_types_and_deduplicates_values() {
+    const nian::input::expression::ExpressionContext context{
+        "joy", "success", 2.0, {}};
+    const std::vector<nian::input::expression::KnowledgeExpression> entries = {
+        {"🎉", "emoji", 1.0, 1.0, 3.0},
+        {"🎉", "kaomoji", 0.2, 1.0, 3.0},
+        {"(≧▽≦)", "kaomoji", 0.8, 1.0, 3.0},
+    };
+
+    nian::input::expression::ExpressionCandidateGenerator generator;
+    const auto candidates = generator.Generate("完成了", context, entries);
+    assert(candidates.size() == 2);
+    assert(candidates[0].text == "完成了 🎉");
+    assert(candidates[0].type == nian::input::expression::ExpressionType::kAppend);
+    assert(candidates[0].emotion == context.emotion);
+    assert(candidates[0].score == 1.0);
+    assert(candidates[1].text == "完成了((≧▽≦))");
+    assert(candidates[1].type == nian::input::expression::ExpressionType::kSuffix);
+    assert(candidates[1].emotion == context.emotion);
+    assert(candidates[1].score == 0.8);
+    std::printf("[  OK  ] candidate_generator_formats_types_and_deduplicates_values\n");
+}
+
 } // namespace
 
 int main() {
@@ -321,5 +538,15 @@ int main() {
     test_scenario_detector_keeps_rules_after_invalid_reload();
     test_context_analyzer_keeps_emotion_rules_after_invalid_reload();
     test_context_analyzer_normalizes_all_task_two_emotions();
+    test_knowledge_base_returns_success_celebration_candidates();
+    test_knowledge_base_rejects_invalid_expression_type();
+    test_knowledge_base_rejects_strict_schema_cases();
+    test_knowledge_base_preserves_json_expression_order();
+    test_knowledge_base_applies_default_and_inclusive_intensity_bounds();
+    test_knowledge_base_allows_distinct_escaped_control_pairs();
+    test_knowledge_base_uses_exact_context_and_intensity_range();
+    test_knowledge_base_keeps_valid_entries_after_invalid_reload();
+    test_candidate_generator_clamps_base_scores_without_context_weighting();
+    test_candidate_generator_formats_types_and_deduplicates_values();
     return 0;
 }

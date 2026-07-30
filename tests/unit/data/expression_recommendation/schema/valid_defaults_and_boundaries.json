@@ -1,0 +1,1 @@
+{"version":1,"mappings":[{"scenario":"bounds","emotion":"joy","expressions":[{"value":"default","type":"emoji","score":0.5},{"value":"minimum","type":"emoji","score":0.6,"min_intensity":1.0,"max_intensity":1.0},{"value":"maximum","type":"kaomoji","score":0.7,"min_intensity":3.0,"max_intensity":3.0}]}]}

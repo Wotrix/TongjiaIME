@@ -108,9 +108,9 @@ Unified Ranking Layer 的 Feature 模型和唯一最终公式位于 `src/input/r
 
 `ExpressionRanker` 也不得保留本地总分公式：保持 `SetHistory()` / `Rank()` 签名不变，为每项表达式以 `ExpressionHistory` 偏好调用一次 `FeatureExtractor::extract_expression()` 和一次 `UnifiedRanker::score()`，将结果写入 `RankedExpression::score`。它使用 `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` 配置并以 `std::stable_sort` 保留同分 Provider 顺序。表达式排序不得改变普通 `CandidateRanker` 的评分状态，也不得引入 `original_text` 特殊规则。不得通过修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 `ExpressionProvider` 来完成迁移。
 
-## 表达知识与上下文定向验证（Task 1–2）
+## 表达知识、上下文与候选生成定向验证（Task 1–3）
 
-严格 JSON 读取器位于 `src/input/expression/expression_json.*`；Task 2 的 `ScenarioDetector` 与 `ExpressionContextAnalyzer` 只作为后续表达推荐的私有 Context 基础层。按照测试优先流程，先记录目标因 Context / Scenario 头文件尚不存在而无法编译的初始失败；实现后使用以下独立 CMake 开关验证：
+严格 JSON 读取器位于 `src/input/expression/expression_json.*`；Task 2 的 `ScenarioDetector` 与 `ExpressionContextAnalyzer` 提供私有 Context 基础层，Task 3 的 `ExpressionKnowledgeBase` 与 `ExpressionCandidateGenerator` 读取受审映射并产生待排序的旧式 `ExpressionCandidate`。按照测试优先流程，Task 3 先记录目标因这两个头文件不存在而无法编译的 RED 失败；实现后使用以下独立 CMake 开关验证：
 
 ```powershell
 cmake -S . -B build-expression-recommendation -G Ninja -DNIAN_BUILD_TESTS=OFF -DNIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS=ON
@@ -119,6 +119,8 @@ ctest --test-dir build-expression-recommendation -R expression-recommendation-un
 ```
 
 `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认 `OFF`。它保留 `target_link_libraries(... nian_core)`，强制启用断言，并为 MSVC 显式使用 UTF-8；CTest 工作目录固定为源码根目录，以读取 `tests/unit/data/expression_recommendation/scenario.json` 与 `data/expression/emotion.json`。不要将该定向测试迁入或用来规避 `tests/CMakeLists.txt`。完整遗留测试配置仍须单独执行 `cmake --fresh -S . -B build-existing-unit-baseline -G Ninja -DNIAN_BUILD_TESTS=ON`，并如实保留 `unit/test_expression.cpp` 缺失的 CMake 失败。
+
+Task 3 的映射契约：根对象必须为 `version: 1` 和 `mappings` 数组；每个 `(scenario, emotion)` 必须唯一且非空，表达项必须有非空 value、`emoji` 或 `kaomoji` 类型、有限 `[0,1]` score 以及可选的 `[1,3]` 强度边界。唯一 pair 使用结构化 `(std::string, std::string)` 键，而非控制字符分隔；加载通过临时对象完成，失败不会覆盖已加载的有效图；查询没有 emotion-only fallback。定向测试通过真实文件加载的表驱动 fixture 覆盖严格拒绝路径，以及 JSON 顺序、默认与包含性强度边界、失败重载字段保持、控制字符 pair 和候选的情绪/基础分 Clamp。受审生产数据仅为 `data/expression/scenario.json` 和 `data/expression/expression_map.json`，不得修改 `data/expression/emoji.dict` 或 `data/expression/kaomoji.dict`。
 
 ## Expression Recommendation Engine 开发边界（待实施）
 
