@@ -12,6 +12,7 @@
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 项目架构与输入处理流程 |
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 开发指南与构建说明 |
 | [language_model.md](docs/language_model.md) | N-gram 语言模型架构与训练 |
+| [ranking.md](docs/ranking.md) | 候选排序与 Unified Ranking Layer 说明 |
 | [ROADMAP.md](docs/ROADMAP.md) | 路线图 |
 | [release_v0.2.md](docs/release_v0.2.md) | v0.2 发布说明 |
 
@@ -21,7 +22,7 @@
 |------|------|
 | 词库运行时 | .ndict + DAT Trie，200 万级词库，mmap 加载 |
 | 解码器 | DAG + Viterbi Top-K |
-| 候选排序 | CandidateRanker + 语言模型（weight=0.4）|
+| 候选排序 | 当前运行时仍为 CandidateRanker + 语言模型（weight=0.4）；UnifiedRanker 评分核心已具备，尚未迁移 Facade |
 | 语言模型 | .nrgm v1，mmap 零拷贝，nian.nrgm（通用） + nian-domain.nrgm（领域） 76 MB |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 
@@ -45,7 +46,8 @@ Python 测试：
 python -m pytest tools/ngram_builder/tests pyngram/tests -q
 ```
 
-## Unified Ranking Layer（设计审阅中）
+## Unified Ranking Layer（Feature 模型与唯一公式已实现）
 
-- 已新增 [Unified Ranking Layer 设计说明](docs/superpowers/specs/2026-07-30-unified-ranking-layer-design.md)。
-- 本文档记录的设计尚未改变当前运行时代码；当前普通候选仍通过 `CandidateRanker` 排序。
+- `RankingFeature` 提供 Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature；`RankingConfig` 的六项权重会清洗为有限非负值。
+- `UnifiedRanker` 在 `src/input/ranker/unified_ranker.cpp` 持有唯一的最终加权求和公式，并在构造与评分时分别清洗配置和 Feature。
+- 当前普通候选仍通过未修改的 `CandidateRanker` 排序，`ExpressionRanker` 也保持原 API；Facade 迁移尚未完成，未改变 Decoder、DAG/Viterbi、词库或 ExpressionProvider。

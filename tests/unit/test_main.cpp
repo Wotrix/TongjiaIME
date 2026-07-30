@@ -64,6 +64,13 @@ void test_ranker_stable_sorting();
 void test_ranker_decoder_integration_zhongguo();
 void test_ranker_decoder_integration_complete_word();
 
+// Unified ranker tests
+void test_ranking_feature_clamp_and_sanitize();
+void test_ranking_config_clamp_and_sanitize();
+void test_unified_ranker_positive_weighted_sum();
+void test_unified_ranker_weight_switch_reverses_ordering();
+void test_unified_ranker_sanitizes_invalid_values();
+
 // User dictionary tests
 void test_userdict_new_word_learning();
 void test_userdict_repeated_learning();
@@ -427,6 +434,15 @@ void test_ninekey_zhongguo();
     register_test(test_ranker_stable_sorting, "ranker_stable_sorting");
     register_test(test_ranker_decoder_integration_zhongguo, "ranker_decoder_integration_zhongguo");
     register_test(test_ranker_decoder_integration_complete_word, "ranker_decoder_integration_complete_word");
+
+    // Unified ranker tests
+    register_test(test_ranking_feature_clamp_and_sanitize, "ranking_feature_clamp_and_sanitize");
+    register_test(test_ranking_config_clamp_and_sanitize, "ranking_config_clamp_and_sanitize");
+    register_test(test_unified_ranker_positive_weighted_sum, "unified_ranker_positive_weighted_sum");
+    register_test(test_unified_ranker_weight_switch_reverses_ordering,
+                  "unified_ranker_weight_switch_reverses_ordering");
+    register_test(test_unified_ranker_sanitizes_invalid_values,
+                  "unified_ranker_sanitizes_invalid_values");
 
     // User dictionary tests
     register_test(test_userdict_new_word_learning, "userdict_new_word_learning");

@@ -40,6 +40,27 @@ struct RankerConfig {
 
 All weights are exposed for experimentation without changing the ranker core.
 
+## Unified Ranking Core (Incremental)
+
+`src/input/ranker/ranking_feature.*` defines the normalized input model for the new ranking core:
+
+- `RankingFeature` contains `dictionary_score`, `user_score`, `position_score`, `language_model_score`, `expression_score`, and `context_score`.
+- Every Feature is positive and normalized to `[0, 1]`: non-finite and non-positive values become `0`, and values above `1` become `1`.
+- `RankingConfig` supplies the matching six weights, all defaulting to `1.0`; non-finite and non-positive weights become `0`.
+
+`UnifiedRanker` owns the sole final-score implementation:
+
+```text
+score = dictionary_score * dictionary_weight
+      + user_score * user_weight
+      + position_score * position_weight
+      + language_model_score * language_model_weight
+      + expression_score * expression_weight
+      + context_score * context_weight
+```
+
+The constructor sanitizes the configuration and `score()` sanitizes the Feature. This is an additive scoring core only: the current runtime still uses `CandidateRanker`, and `CandidateRanker` / `ExpressionRanker` Facade migration has not yet been completed. Decoder, DAG/Viterbi, dictionary loading, UserDictionary Storage, and ExpressionProvider remain unchanged.
+
 ## Design Decisions
 
 1. **Stable sort via `std::stable_sort`** — candidates with equal scores preserve decoder output order, ensuring deterministic results across runs
@@ -71,6 +92,7 @@ Benchmark data from v0.3.2 (343 MB ndict):
 |------|----------|
 | `test_ranker.cpp` | Frequency ordering, complete word preference, stable sort, decoder integration |
 | `ranker_v2_test.cpp` | RankerConfig defaults, custom weights, score component sum, ngram ranking, length penalty, config compatibility |
+| `test_unified_ranker.cpp` | Feature/config sanitization, six-feature weighted sum, ordering reversal by weights, invalid-value handling |
 
 ## Future Directions
 

@@ -1,5 +1,14 @@
 # 变更日志
 
+## v0.2.4 — 2026-07-30
+
+### Unified Ranking Layer 评分核心
+
+- **RankingFeature / RankingConfig** — 新增六项正向 Feature 与六项权重；非有限或非正 Feature 清零、Feature 上限截为 `1.0`，非有限或非正权重清零。
+- **UnifiedRanker** — 新增唯一最终加权求和实现；构造时清洗配置、评分时清洗 Feature。
+- **直接单元测试** — 新增公式、权重切换排序和 NaN/Inf/负值清洗覆盖。
+- **迁移状态** — `CandidateRanker` 与 `ExpressionRanker` API 未改；Facade 迁移尚未完成，现有运行时排序路径未切换。
+
 ## v0.2.3 — 2026-07-29
 
 ### ndict 格式优化、Ranker 可调权重、九键输入支持

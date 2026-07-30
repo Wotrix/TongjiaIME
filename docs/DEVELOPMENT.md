@@ -85,6 +85,8 @@ docs/             ← 项目文档
 5. 语言模型使用 .ngram v1 格式，离线训练（pyngram），在线 mmap 加载
 6. 大型模型资源不提交 Git 历史，使用 GitHub Releases / Git LFS 发布
 
-## Ranking Layer 设计工作
+## Ranking Layer 增量开发
 
-Unified Ranking Layer 的书面设计位于 `docs/superpowers/specs/2026-07-30-unified-ranking-layer-design.md`。实施必须先为统一评分和兼容性写回归测试；不得通过修改 Decoder、DAG/Viterbi、`.ndict`、词库加载或 `ExpressionProvider` 来完成该重构。真实 `nian.nrgm` Provider 未接入时，语言模型 Feature 必须保持为 `0`。
+Unified Ranking Layer 的 Feature 模型和唯一最终公式位于 `src/input/ranker/ranking_feature.*` 与 `src/input/ranker/unified_ranker.*`。开发时先在 `tests/unit/test_unified_ranker.cpp` 编写直接单元测试，覆盖正向加权求和、权重切换的相对排序、以及 NaN/Inf/负值清洗；随后通过 `tests/CMakeLists.txt` 和 `tests/unit/test_main.cpp` 注册。
+
+本阶段只提供评分核心：`CandidateRanker` 与 `ExpressionRanker` API 未变，Facade 迁移尚未完成。不得通过修改 Decoder、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 `ExpressionProvider` 来完成后续迁移。真实 `nian.nrgm` Provider 未接入时，语言模型 Feature 必须保持为 `0`。
