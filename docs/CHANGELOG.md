@@ -1,5 +1,14 @@
 # 变更日志
 
+## Unreleased — 表达知识 JSON 基础
+
+### Task 1
+
+- **严格 JSON 读取器** — 新增私有 `src/input/expression/expression_json.*`：支持 null、布尔值、有限数字、字符串、数组和对象；严格拒绝尾随数据、重复键、错误分隔符、非有限数字、无效 UTF-8 与不完整的 UTF-16 surrogate pair，并将 Unicode 转义编码为 UTF-8。
+- **最小值接口** — 提供 `json::Value` 的类型查询、受类型约束访问器及透明比较 `Find(std::string_view)`，解析错误或空输出指针均返回非空错误信息。
+- **定向测试开关** — `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认 `OFF`；打开后构建 `nian_expression_recommendation_tests` 并注册 `expression-recommendation-unit`，独立链接 `nian_core`，不修改 `tests/CMakeLists.txt`。
+- **验证与既有阻塞** — 2026-07-30，定向 CTest 1/1 通过。完整遗留测试列表仍因 `tests/unit/test_expression.cpp` 缺失而配置失败；该失败未被删除、隐藏或替代。
+
 ## Unreleased — Expression Recommendation Engine 第一阶段设计
 
 ### 设计规格

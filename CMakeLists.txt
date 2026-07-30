@@ -84,6 +84,7 @@ target_sources(nian_core
         src/input/expression/emotion_detector.cpp
         src/input/expression/expression_provider.cpp
         src/input/expression/expression_ranker.cpp
+        src/input/expression/expression_json.cpp
 
         # input
         src/input/pinyin/engine.cpp
@@ -137,6 +138,22 @@ option(NIAN_BUILD_TESTS "Build unit tests" ON)
 if(NIAN_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+option(NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS
+    "Build focused Expression Recommendation Engine tests" OFF)
+if(NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS)
+    enable_testing()
+    add_executable(nian_expression_recommendation_tests
+        tests/unit/test_expression_recommendation.cpp)
+    target_link_libraries(nian_expression_recommendation_tests PRIVATE nian_core)
+    target_include_directories(nian_expression_recommendation_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_options(nian_expression_recommendation_tests PRIVATE
+        "$<$<CXX_COMPILER_ID:MSVC>:/FI${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/assertions_enabled.h>"
+        $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-UNDEBUG>)
+    add_test(NAME expression-recommendation-unit
+             COMMAND nian_expression_recommendation_tests)
 endif()
 
 # === 基准测试 ===

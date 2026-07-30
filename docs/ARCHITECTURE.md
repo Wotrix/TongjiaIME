@@ -47,6 +47,12 @@ UserDictionary
 
 核心排序读取仍通过既有 `IUserDictionary`，因此 `CandidateRanker`、Decoder 与 Session 主流程不依赖存储实现。Session 的默认用户词典仍为纯内存，未在本次改造中引入平台路径或宿主配置。未来 Android 可实现 SQLite/JNI Storage；iOS 可实现 SQLite、Core Data 或 App Group Storage，且无需修改核心层或 TSV 词典格式。
 
+## 表达知识 JSON 基础（Task 1）
+
+`src/input/expression/expression_json.*` 是表达推荐后续知识文件的私有、无 I/O JSON 基础层：游标解析器只在字符串外跳过 JSON 空白，要求对象键唯一且分隔符完整，数字仅通过 `std::strtod` 接受有限值，并处理 JSON 转义、UTF-16 surrogate pair 与 UTF-8 校验。它目前不调用或改变 `Analyzer`、`CandidatePipeline`、Decoder/DAG/Viterbi、`ExpressionProvider`、`ExpressionRanker`、`CandidateRanker`、`UnifiedRanker` 或用户词典。
+
+顶层 CMake 的 `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认关闭；开启时只注册独立的 `expression-recommendation-unit` CTest，用于验证该基础层并链接既有 `nian_core`。该目标不接管 `tests/CMakeLists.txt`，因此遗留完整测试列表对缺失 `tests/unit/test_expression.cpp` 的配置失败仍保持可见。
+
 ## 约束
 
 - 核心层仅 C++17 + STL，禁止平台 API

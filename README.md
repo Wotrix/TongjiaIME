@@ -27,7 +27,7 @@
 | 语言模型 | 本地部署资源为 `data/language/nian.nrgm`；生产 `.nrgm` 二进制不提交 Git，由 Release / 制品渠道提供；未来通过 Provider 接入统一排序层 |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 | 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
-| Expression Recommendation | 第一阶段设计已确认：宿主显式整句调用，待实施；不进入实时拼音 CandidatePipeline，现有生产表达词库未变更 |
+| Expression Recommendation | Task 1 已完成严格 JSON 解析基础与独立 CTest；宿主整句推荐引擎仍待实施，不进入实时拼音 CandidatePipeline，现有生产表达词库未变更 |
 
 ## 验证
 
@@ -35,6 +35,7 @@
 - C++ ngram runtime ctest：1/1 passed
 - 合并后定向 C++ 验证：Unified Ranking 13 项 + UserDictionary Storage 4 项通过
 - `CompositeLanguageModel` 的完整公开头文件已恢复，`nian_core` 可在关闭测试的配置下构建；完整 `nian_tests` CMake 目标仍受既有缺失测试源文件阻塞，详见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，本次未删除、隐藏或替代这些条目
+- 表达知识 JSON 定向 CTest（2026-07-30）：`expression-recommendation-unit` 为 1/1 通过；目标关闭默认测试、单独链接 `nian_core`，不更改 `tests/CMakeLists.txt`，既有 `unit/test_expression.cpp` 缺失仍保持可见
 - 语言模型：`data/language/nian.nrgm` 是本地部署资源；生产 `.nrgm` 二进制不进入 Git。Unified Ranking 尚未注入该模型，LM Feature 默认仍为 `0`
 
 ## 构建
@@ -49,6 +50,15 @@ Python 测试：
 ```powershell
 python -m pytest tools/ngram_builder/tests pyngram/tests -q
 ```
+
+表达知识 JSON 定向测试：
+```powershell
+cmake -S . -B build-expression-recommendation -G Ninja -DNIAN_BUILD_TESTS=OFF -DNIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS=ON
+cmake --build build-expression-recommendation --target nian_expression_recommendation_tests
+ctest --test-dir build-expression-recommendation -R expression-recommendation-unit --output-on-failure
+```
+
+该独立目标默认关闭，验证 `src/input/expression/expression_json.*` 的严格 JSON 基础；它不替代完整 `nian_tests`，后者现有测试列表仍因缺少 `tests/unit/test_expression.cpp` 配置失败。
 
 ## Unified Ranking Layer（Feature 提取与唯一公式已实现）
 
