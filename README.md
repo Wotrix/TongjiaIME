@@ -25,6 +25,7 @@
 | 候选排序 | `CandidateRanker` 与 `ExpressionRanker` 均为兼容 Facade：FeatureExtractor 提取 Feature，UnifiedRanker 计算最终分数，保留既有 API 与稳定排序 |
 | 语言模型 | 当前 `.ngram v1`（`core.ngram`）mmap 查询；未来 `nian.nrgm` 通过 Provider 接入统一排序层 |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
+| 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
 
 ## 验证
 

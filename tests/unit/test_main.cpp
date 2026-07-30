@@ -98,6 +98,10 @@ void test_userdict_save_and_reload();
 void test_userdict_atomic_save_preserves_existing_file();
 void test_userdict_rejects_unserializable_fields();
 void test_userdict_load_failure_is_observable_and_preserves_memory();
+void test_memory_storage_save_load_snapshot();
+void test_memory_storage_user_dictionary_learn_load_save();
+void test_file_storage_persistence_restore();
+void test_userdict_storage_constructor_api_and_ranker_restore();
 
 // Pinyin splitter tests
 void test_normalize_basic();
@@ -496,6 +500,10 @@ void test_ninekey_zhongguo();
     register_test(test_userdict_atomic_save_preserves_existing_file, "userdict_atomic_save_preserves_existing_file");
     register_test(test_userdict_rejects_unserializable_fields, "userdict_rejects_unserializable_fields");
     register_test(test_userdict_load_failure_is_observable_and_preserves_memory, "userdict_load_failure_is_observable_and_preserves_memory");
+    register_test(test_memory_storage_save_load_snapshot, "memory_storage_save_load_snapshot");
+    register_test(test_memory_storage_user_dictionary_learn_load_save, "memory_storage_user_dictionary_learn_load_save");
+    register_test(test_file_storage_persistence_restore, "file_storage_persistence_restore");
+    register_test(test_userdict_storage_constructor_api_and_ranker_restore, "userdict_storage_constructor_api_and_ranker_restore");
 
 
     // Lexicon tests

@@ -31,6 +31,15 @@ ctest --test-dir build -R ngram-runtime-eval
 测试状态：75 passed, 24 skipped（需 nian.nrgm 模型文件）
 C++ ctest：1/1 passed
 
+用户词典 Storage 定向测试：
+```powershell
+.\build\tests\nian_tests.exe memory_storage_save_load_snapshot
+.\build\tests\nian_tests.exe file_storage_persistence_restore
+.\build\tests\nian_tests.exe userdict_storage_constructor_api_and_ranker_restore
+```
+
+`UserDictionary` 可继续使用 `UserDictionary(path)` 完成 TSV 文件持久化，也可注入 `std::shared_ptr<IUserDictionaryStorage>`。默认 Session 行为不变，仍使用不带 Storage 的内存词典；Android/iOS 的 SQLite、JNI、Core Data 与 App Group 适配应在宿主层实现对应 Storage。
+
 # Demo
 .\build-debug\demo\nian_demo.exe
 ```
@@ -49,7 +58,8 @@ src/
 │   ├── lexicon/  ← 词库（Trie、Loader）
 │   ├── pipeline/ ← 候选管线编排
 │   ├── pinyin/   ← 拼音引擎（Trie、Splitter、Fuzzy）
-│   └── ranker/   ← 候选排序、Feature 提取与统一评分
+│   ├── ranker/   ← 候选排序、Feature 提取与统一评分
+│   └── userdict/ ← 用户词典（Storage 抽象、MemoryStorage、FileStorage）
 ├── ai/           ← AI 扩展层
 ├── voice/        ← 语音扩展层
 └── c_api/        ← C ABI 对外接口

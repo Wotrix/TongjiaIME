@@ -1,13 +1,14 @@
 // nian-ime-core/src/input/userdict/user_dictionary.h
-// User dictionary learning interface and in-memory implementation
+// User dictionary learning interface and storage-backed implementation
 
 #ifndef NIAN_INPUT_USERDICT_USER_DICTIONARY_H_
 #define NIAN_INPUT_USERDICT_USER_DICTIONARY_H_
 
-#include "input/userdict/user_entry.h"
+#include "input/userdict/user_dictionary_storage.h"
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,7 +24,7 @@ public:
     virtual uint32_t get_frequency(std::string_view word) const = 0;
 };
 
-// In-memory user dictionary with optional text persistence. IUserDictionary
+// In-memory user dictionary with optional injected persistence. IUserDictionary
 // remains storage-agnostic so CandidateRanker does not depend on persistence.
 class UserDictionary final : public IUserDictionary {
 public:
@@ -34,6 +35,9 @@ public:
         std::function<bool(const std::string& temporary, const std::string& target)>;
 
     explicit UserDictionary(Clock clock = {});
+    explicit UserDictionary(
+        std::shared_ptr<IUserDictionaryStorage> storage,
+        Clock clock = {});
     explicit UserDictionary(
         std::string path,
         Clock clock = {},
@@ -49,8 +53,7 @@ public:
 
 private:
     Clock clock_;
-    AtomicReplace atomic_replace_;
-    std::string storage_path_;
+    std::shared_ptr<IUserDictionaryStorage> storage_;
     bool last_load_succeeded_ = true;
     std::unordered_map<std::string, UserEntry> entries_;
 };

@@ -23,6 +23,7 @@ Built on C++17 with zero platform dependencies. Version: **v0.2**.
 - CandidateRanker + LM (weight=0.4)
 - Wikipedia corpus pipeline
 - pyngram Python toolkit
+- Storage-injected user dictionary: `IUserDictionaryStorage`, `MemoryStorage`, and TSV `FileStorage`
 
 ## Status
 

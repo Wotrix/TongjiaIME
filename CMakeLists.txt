@@ -95,6 +95,8 @@ target_sources(nian_core
                 src/input/ranker/feature_extractor.cpp
                 src/input/ranker/ranker.cpp
         src/input/userdict/user_dictionary.cpp
+        src/input/userdict/memory_storage.cpp
+        src/input/userdict/file_storage.cpp
         src/input/context.cpp
 
         # ai
