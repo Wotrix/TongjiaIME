@@ -10,8 +10,10 @@ in `models/` and are synced here via `tools/deploy_model.ps1`.
 .\tools\deploy_model.ps1 -CopyReport
 ```
 
-This copies `models/production/nian.nrgm` (and its report) into
-`data/language/`, ready for runtime loading.
+This copies the locally provisioned `models/production/nian.nrgm` (and its
+report) into `data/language/`, ready for runtime loading. Production `.nrgm`
+binaries are intentionally not tracked by Git and must be obtained through the
+project release or controlled artifact channel.
 
 ## Model Evolution
 

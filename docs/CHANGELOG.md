@@ -6,7 +6,7 @@
 
 - **合并后验证基线** — 2026-07-30 已验证 Python `74 passed, 25 skipped`、ngram runtime CTest `1/1 passed`，以及 13 项 Unified Ranking 与 4 项 UserDictionary Storage 定向 C++ 检查。
 - **已知全量 C++ 测试阻塞** — `tests/CMakeLists.txt` 仍引用不存在的 `tests/unit/test_expression.cpp` 和 `tests/unit/test_composite_language_model.cpp`；构建核心库还会遇到缺失的 `input/language/composite_language_model.h`。这些均为既有问题，本次仅记录，未删除、隐藏或以 stub 替代。
-- **语言模型状态澄清** — `core.ngram` 是当前 mmap 运行时模型；`nian.nrgm` 的 Feature Provider 边界已预留，但统一排序层尚不加载该模型。
+- **语言模型资源边界** — 本地部署资源为 `data/language/nian.nrgm`；`models/production/*.nrgm` 不再由 Git 跟踪，必须通过 Release / 制品渠道获取后再部署。`nian.nrgm` 的 Feature Provider 边界已预留，但统一排序层尚不加载该模型。
 
 ## Unreleased — 用户词典跨平台存储抽象
 

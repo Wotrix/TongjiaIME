@@ -79,6 +79,8 @@ tools/
 pyngram/              ← 独立语言模型包（.ngram 编译、校验、查询）
 
 data/dictionary/generated/   ← 正式词库（2M+ 条，不提交到 Git）
+data/language/               ← 本地部署语言模型资源（`nian.nrgm` 不提交到 Git）
+models/production/           ← 生产模型工作目录（`.nrgm` 二进制不提交到 Git）
 third_party/      ← 第三方上游词库源数据
 docs/             ← 项目文档
 ```
@@ -94,7 +96,7 @@ docs/             ← 项目文档
 3. 对外接口遵循 C ABI：`extern "C"` + 不透明句柄
 4. 单向分层依赖，异步回调，统一错误码
 5. 语言模型使用 .ngram v1 格式，离线训练（pyngram），在线 mmap 加载
-6. 大型模型资源不提交 Git 历史，使用 GitHub Releases / Git LFS 发布
+6. 大型模型资源不提交 Git 历史；`models/production/*.nrgm` 与 `data/language/nian.nrgm` 均必须保持忽略。通过 GitHub Releases、Git LFS 或受控制品渠道提供，并用 `tools/deploy_model.ps1` 部署到本地运行时目录
 
 ## Ranking Layer 增量开发
 

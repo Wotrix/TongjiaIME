@@ -19,7 +19,7 @@ Built on C++17 with zero platform dependencies. Version: **v0.2.4**.
 ## Features
 
 - .ndict binary dictionary, DAT Trie, 2M+ entries, mmap
-- .ngram v1 language model, mmap zero-copy
+- .ngram v1 language model, mmap zero-copy, deployed locally as `data/language/nian.nrgm`
 - DAG / Viterbi pinyin decoder
 - Unified Ranking Layer with six positive `[0,1]` features and one final-score implementation
 - CandidateRanker and ExpressionRanker compatibility facades
@@ -33,7 +33,7 @@ Built on C++17 with zero platform dependencies. Version: **v0.2.4**.
 - C++ ngram runtime eval: 1/1 ctest passed
 - Targeted merged C++ verification: 13 Unified Ranking + 4 UserDictionary Storage checks passed
 - Full `nian_tests` CMake target is currently blocked by pre-existing missing test sources; the entries are retained and documented in `docs/DEVELOPMENT.md`
-- LM: `core.ngram` is the current mmap runtime model; the `nian.nrgm` provider boundary is reserved and is not loaded by the ranking layer
+- LM: `data/language/nian.nrgm` is the local deployment resource. Production `.nrgm` binaries are not committed to Git; the provider boundary exists but is not injected into the ranking layer yet
 
 ## Build
 

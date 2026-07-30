@@ -20,6 +20,9 @@ __pycache__/
 
 # Generated dictionaries and reports
 /data/dictionary/generated/
+
+# Production language-model binaries are distributed outside Git.
+/models/production/*.nrgm
 # Downloaded third-party source trees
 /third_party/*/source/
 

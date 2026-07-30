@@ -1,9 +1,11 @@
 # NianIME Language Model
 
 NianIME currently trains and loads the `.ngram v1` sparse trigram format with
-mmap-based runtime queries. The deployed core model is `core.ngram`; the future
-`nian.nrgm` integration described below is an extension boundary, not a current
-runtime dependency.
+mmap-based runtime queries. The local deployment resource is
+`data/language/nian.nrgm`; production `.nrgm` binaries are intentionally excluded
+from Git and are supplied through Release / controlled artifact channels. The
+`nian.nrgm` ranking integration described below is an extension boundary, not a
+current Unified Ranking runtime dependency.
 
 ## Current `.ngram` Pipeline
 
@@ -11,7 +13,9 @@ runtime dependency.
 Wikipedia dump
   -> prepare_wiki_corpus.py (clean, tokenize, deduplicate, split)
   -> build_ngram.py (count, MLE probability, compile .ngram)
-  -> core.ngram
+  -> production `.nrgm` artifact (not tracked by Git)
+  -> tools/deploy_model.ps1
+  -> data/language/nian.nrgm
   -> C++ NgramLoader (mmap; unigram/bigram/trigram queries)
   -> legacy ILanguageModel adapter when CandidateRanker receives one
 ```

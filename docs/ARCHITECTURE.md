@@ -31,7 +31,7 @@ C ABI 对外接口（extern "C" + 不透明句柄）
 ## 语言模型（v0.2 新增）
 
 .ngram v1 二进制格式，在线 mmap 加载，零拷贝查询。
-训练通过离线 Python 流水线完成，不依赖运行时。
+训练通过离线 Python 流水线完成；本地运行时资源路径为 `data/language/nian.nrgm`。生产 `.nrgm` 二进制不进入 Git，须从 Release / 制品渠道取得后通过 `tools/deploy_model.ps1` 部署。
 
 详见 `language_model.md`。
 
@@ -75,4 +75,4 @@ Candidate or ExpressionCandidate
 
 ## 合并后验证与已知限制
 
-截至 2026-07-30，合并后的定向验证覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为；Python 验证结果为 `74 passed, 25 skipped`，ngram runtime CTest 为 `1/1 passed`。完整 `nian_tests` CMake 目标当前仍受既有缺失的 `tests/unit/test_expression.cpp`、`tests/unit/test_composite_language_model.cpp` 及 `input/language/composite_language_model.h` 阻塞；这些问题未通过删除、隐藏或 stub 文件绕过。当前 `core.ngram` 可 mmap 查询；`nian.nrgm` 仍只通过 Provider 合约预留给未来排序运行时接入。
+截至 2026-07-30，合并后的定向验证覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为；Python 验证结果为 `74 passed, 25 skipped`，ngram runtime CTest 为 `1/1 passed`。完整 `nian_tests` CMake 目标当前仍受既有缺失的 `tests/unit/test_expression.cpp`、`tests/unit/test_composite_language_model.cpp` 及 `input/language/composite_language_model.h` 阻塞；这些问题未通过删除、隐藏或 stub 文件绕过。当前本地部署资源为 `data/language/nian.nrgm`，但它仍只通过 Provider 合约预留给未来排序运行时接入；Unified Ranking 尚未加载或注入该模型。生产二进制不由 Git 跟踪。
