@@ -571,6 +571,15 @@ void test_ninekey_zhongguo();
     register_test(test_ngram_backoff, "ngram_backoff");
     register_test(test_ranker_language_model_ordering,
                   "ranker_language_model_ordering");
+
+    // Ninekey tests
+    register_test(test_ninekey_nihao, "ninekey_nihao");
+    register_test(test_ninekey_invalid_digits, "ninekey_invalid_digits");
+    register_test(test_ninekey_empty_input, "ninekey_empty_input");
+    register_test(test_ninekey_no_match, "ninekey_no_match");
+    register_test(test_ninekey_limit, "ninekey_limit");
+    register_test(test_ninekey_zhongguo, "ninekey_zhongguo");
+
     // Pinyin splitter tests
     register_test(test_normalize_basic, "normalize_basic");
     register_test(test_trie_basic, "trie_basic");

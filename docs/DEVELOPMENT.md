@@ -87,8 +87,10 @@ docs/             ← 项目文档
 
 ## Ranking Layer 增量开发
 
+统一数据流固定为：`Candidate or ExpressionCandidate -> FeatureExtractor -> RankingFeature（六项正向 `[0,1]`）-> UnifiedRanker（唯一最终公式）-> CandidateRanker 或 ExpressionRanker 兼容 Facade -> stable ordered result`。开发或重构不得在 Facade、Provider 或调用方增加第二套最终评分公式。
+
 Unified Ranking Layer 的 Feature 模型和唯一最终公式位于 `src/input/ranker/ranking_feature.*` 与 `src/input/ranker/unified_ranker.*`；`src/input/ranker/feature_extractor.*` 负责集中提取候选与表达式的初始正向 `[0, 1]` Feature。开发时先在 `tests/unit/test_unified_ranker.cpp` 编写直接单元测试，覆盖正向加权求和、权重切换的相对排序、NaN/Inf/负值清洗，以及默认或注入 Language Model Provider 的提取行为；随后通过 `tests/CMakeLists.txt` 和 `tests/unit/test_main.cpp` 注册。
 
-`ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 都以非拥有指针注入，调用方必须让 Provider 比 `FeatureExtractor` 存活更久。`CandidateRanker` 是对普通候选的兼容 Facade：保持四个构造函数、两个 `rank` overload 和两个 `score` overload，不得在其中重新实现最终加权公式；必须由一次 Feature 提取和一次 `UnifiedRanker::score()` 生成 `CandidateScore::final_score`。只可通过注入的 `IUserDictionary::get_frequency` 读取学习事实，并保留稳定排序。旧 `ILanguageModel` 必须在 Facade 内部转为正向 `[0, 1]` Provider；无模型时 Feature 为 `0`。
+`ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 都以非拥有指针注入，调用方必须让 Provider 比 `FeatureExtractor` 存活更久。`CandidateRanker` 是对普通候选的兼容 Facade：保持四个构造函数、两个 `rank` overload 和两个 `score` overload，不得在其中重新实现最终加权公式；必须由一次 Feature 提取和一次 `UnifiedRanker::score()` 生成 `CandidateScore::final_score`。只可通过注入的 `IUserDictionary::get_frequency` 读取学习事实，并保留稳定排序。旧 `ILanguageModel` 必须在 Facade 内部转为正向 `[0, 1]` Provider；无模型时 Feature 为 `0`。未来 `NrgmLanguageModelFeatureProvider` 必须由 runtime 拥有并持有已加载的 `nian.nrgm`，非拥有注入 `FeatureExtractor`，把原始证据校准为有限 `[0,1]`；缺模型、仅 OOV 或无效数值返回 `0.0`。只有 `RankingConfig::language_model_weight` 能控制 LM 影响；Context Provider 以相同方式对应 `context_score` / `context_weight`。
 
 `ExpressionRanker` 也不得保留本地总分公式：保持 `SetHistory()` / `Rank()` 签名不变，为每项表达式以 `ExpressionHistory` 偏好调用一次 `FeatureExtractor::extract_expression()` 和一次 `UnifiedRanker::score()`，将结果写入 `RankedExpression::score`。它使用 `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` 配置并以 `std::stable_sort` 保留同分 Provider 顺序。表达式排序不得改变普通 `CandidateRanker` 的评分状态，也不得引入 `original_text` 特殊规则。不得通过修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 `ExpressionProvider` 来完成迁移。

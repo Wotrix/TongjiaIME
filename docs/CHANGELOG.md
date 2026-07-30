@@ -7,8 +7,8 @@
 - **RankingFeature / RankingConfig** — 新增六项正向 Feature 与六项权重；非有限或非正 Feature 清零、Feature 上限截为 `1.0`，非有限或非正权重清零。
 - **UnifiedRanker** — 新增唯一最终加权求和实现；构造时清洗配置、评分时清洗 Feature。
 - **FeatureExtractor / Provider Contracts** — 集中提取候选和表达式的初始 `[0, 1]` 正向 Feature，并新增非拥有的 Candidate、Expression、Language Model Provider 边界；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`。
-- **模型加载范围** — 此增量不加载 `nian.nrgm`，不执行真实模型 I/O。
-- **直接单元测试** — 新增公式、权重切换排序和 NaN/Inf/负值清洗覆盖。
+- **未来模型加载边界** — 当前统一层不加载 `nian.nrgm`；后续由 runtime-owned `NrgmLanguageModelFeatureProvider` 持有运行时、非拥有注入 `FeatureExtractor`，缺模型／仅 OOV／无效数值返回 `0.0`，且只由 `RankingConfig::language_model_weight` 控制影响。
+- **最终测试注册** — `test_unified_ranker.cpp`、ranker-v2、category 与 ninekey 的现有测试符号均在 `nian_tests` runner 中真实 `register_test`；`tests/CMakeLists.txt` 保留既有 `test_expression.cpp` 与 `test_composite_language_model.cpp` 缺失项，不在本任务隐藏。
 - **CandidateRanker 兼容 Facade** — 保持四个构造函数、两个 `rank` overload 与两个 `score` overload；每次候选评分只提取一次 `RankingFeature` 并调用一次 `UnifiedRanker`，不再保有最终加权公式。
 - **配置映射与诊断** — 旧 `RankingWeights` / `RankerConfig` 布局保持不变，确定性映射到 Feature 提取和 Unified Ranking 配置；`CandidateScore::total()` 改读缓存 `final_score`，旧诊断字段仍可用。
 - **学习与语言模型兼容** — 学习频率仅经注入的 `IUserDictionary::get_frequency` 读取；旧 `ILanguageModel` 在 Facade 内部适配成正向 `[0, 1]` Provider，保留偏好顺序；无模型时 LM Feature 为 `0`。

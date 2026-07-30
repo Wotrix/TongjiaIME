@@ -22,6 +22,7 @@ and expanded expression data.
 - `ExpressionHistory` preference remains +0.15 per prior use, capped at 2.0. The extractor normalizes it by that cap into `user_score` in `[0, 1]`.
 - With unified configuration `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}`, the final score is `expression_score × 1 + user_score × 2`; its default range is `[0, 3]`. This intentionally does not recreate the former unbounded multiplier.
 - `std::stable_sort` preserves Provider order when final scores are equal.
+- The shared flow is `ExpressionCandidate -> FeatureExtractor -> RankingFeature (six positive [0,1] values) -> UnifiedRanker (the only final score formula) -> ExpressionRanker compatibility facade -> stable ordered result`; it does not alter Decoder, ExpressionProvider, `.ndict`, or word loading.
 - Top 5 candidates returned
 
 ### 3. Expression Types
