@@ -30,7 +30,7 @@ ctest --test-dir build -R ngram-runtime-eval
 
 截至 2026-07-30 的验证状态：Python `74 passed, 25 skipped`；ngram runtime CTest `1/1 passed`。
 
-完整 `nian_tests` CMake 目标当前无法配置或构建：`tests/CMakeLists.txt` 仍引用不存在的 `tests/unit/test_expression.cpp` 与 `tests/unit/test_composite_language_model.cpp`，核心库还会遇到缺失的 `input/language/composite_language_model.h`。这是既有问题；不要删除、隐藏、添加无关 stub 或修改这些条目来制造“全绿”结果。
+`src/input/language/composite_language_model.h` 已按既有实现恢复，`nian_core` 应使用关闭测试的配置进行构建验证。完整 `nian_tests` CMake 目标仍无法配置或构建：`tests/CMakeLists.txt` 仍引用不存在的 `tests/unit/test_expression.cpp` 与 `tests/unit/test_composite_language_model.cpp`。这是既有问题；不要删除、隐藏、添加无关 stub 或修改这些条目来制造“全绿”结果。
 
 合并后定向 C++ 验证已覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为。现有完整测试目标恢复前，可按下列 Storage 用例检查持久化与排序读取：
 ```powershell

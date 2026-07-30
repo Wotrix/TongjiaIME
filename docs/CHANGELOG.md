@@ -14,7 +14,7 @@
 ### 文档与验证
 
 - **合并后验证基线** — 2026-07-30 已验证 Python `74 passed, 25 skipped`、ngram runtime CTest `1/1 passed`，以及 13 项 Unified Ranking 与 4 项 UserDictionary Storage 定向 C++ 检查。
-- **已知全量 C++ 测试阻塞** — `tests/CMakeLists.txt` 仍引用不存在的 `tests/unit/test_expression.cpp` 和 `tests/unit/test_composite_language_model.cpp`；构建核心库还会遇到缺失的 `input/language/composite_language_model.h`。这些均为既有问题，本次仅记录，未删除、隐藏或以 stub 替代。
+- **CompositeLanguageModel 头文件恢复** — 恢复了被提交 `f95165f` 遗漏的完整 `src/input/language/composite_language_model.h`，其中包含 `CompositeModelEntry`、`CompositeLMConfig` 和 `CompositeLanguageModel final : public ILanguageModel` 的既有契约；未修改 `.cpp` 行为、语言模型格式或数据。
 - **语言模型资源边界** — 本地部署资源为 `data/language/nian.nrgm`；`models/production/*.nrgm` 不再由 Git 跟踪，必须通过 Release / 制品渠道获取后再部署。`nian.nrgm` 的 Feature Provider 边界已预留，但统一排序层尚不加载该模型。
 
 ## Unreleased — 用户词典跨平台存储抽象
@@ -34,7 +34,7 @@
 - **UnifiedRanker** — 新增唯一最终加权求和实现；构造时清洗配置、评分时清洗 Feature。
 - **FeatureExtractor / Provider Contracts** — 集中提取候选和表达式的初始 `[0, 1]` 正向 Feature，并新增非拥有的 Candidate、Expression、Language Model Provider 边界；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`。
 - **未来模型加载边界** — 当前统一层不加载 `nian.nrgm`；后续由 runtime-owned `NrgmLanguageModelFeatureProvider` 持有运行时、非拥有注入 `FeatureExtractor`，缺模型／仅 OOV／无效数值返回 `0.0`，且只由 `RankingConfig::language_model_weight` 控制影响。
-- **测试注册与已知阻塞** — `test_unified_ranker.cpp`、ranker-v2、category 与 ninekey 的现有测试符号均在 `nian_tests` runner 中真实 `register_test`；完整 `nian_tests` CMake 配置目前仍受既有 `test_expression.cpp`、`test_composite_language_model.cpp` 和 `composite_language_model.h` 缺失阻塞，未在本任务隐藏或替代。
+- **测试注册与已知阻塞** — `test_unified_ranker.cpp`、ranker-v2、category 与 ninekey 的现有测试符号均在 `nian_tests` runner 中真实 `register_test`；完整 `nian_tests` CMake 配置目前仍受既有 `test_expression.cpp` 与 `test_composite_language_model.cpp` 缺失阻塞，未在本任务隐藏或替代。
 - **CandidateRanker 兼容 Facade** — 保持四个构造函数、两个 `rank` overload 与两个 `score` overload；每次候选评分只提取一次 `RankingFeature` 并调用一次 `UnifiedRanker`，不再保有最终加权公式。
 - **配置映射与诊断** — 旧 `RankingWeights` / `RankerConfig` 布局保持不变，确定性映射到 Feature 提取和 Unified Ranking 配置；`CandidateScore::total()` 改读缓存 `final_score`，旧诊断字段仍可用。
 - **学习与语言模型兼容** — 学习频率仅经注入的 `IUserDictionary::get_frequency` 读取；旧 `ILanguageModel` 在 Facade 内部适配成正向 `[0, 1]` Provider，保留偏好顺序；无模型时 LM Feature 为 `0`。

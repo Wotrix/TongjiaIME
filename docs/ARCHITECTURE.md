@@ -81,4 +81,4 @@ Context 将以规范化 `emotion`、`scenario`、`intensity` 与可解释 `keywo
 
 ## 合并后验证与已知限制
 
-截至 2026-07-30，合并后的定向验证覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为；Python 验证结果为 `74 passed, 25 skipped`，ngram runtime CTest 为 `1/1 passed`。完整 `nian_tests` CMake 目标当前仍受既有缺失的 `tests/unit/test_expression.cpp`、`tests/unit/test_composite_language_model.cpp` 及 `input/language/composite_language_model.h` 阻塞；这些问题未通过删除、隐藏或 stub 文件绕过。当前本地部署资源为 `data/language/nian.nrgm`，但它仍只通过 Provider 合约预留给未来排序运行时接入；Unified Ranking 尚未加载或注入该模型。生产二进制不由 Git 跟踪。
+截至 2026-07-30，合并后的定向验证覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为；Python 验证结果为 `74 passed, 25 skipped`，ngram runtime CTest 为 `1/1 passed`。`src/input/language/composite_language_model.h` 已恢复其既有 `CompositeModelEntry`、`CompositeLMConfig` 和 `CompositeLanguageModel final : public ILanguageModel` 契约，使 `nian_core` 的复合语言模型实现重新具备可编译的公开接口。完整 `nian_tests` CMake 目标仍受既有缺失的 `tests/unit/test_expression.cpp` 与 `tests/unit/test_composite_language_model.cpp` 阻塞；这些问题未通过删除、隐藏或 stub 文件绕过。当前本地部署资源为 `data/language/nian.nrgm`，但它仍只通过 Provider 合约预留给未来排序运行时接入；Unified Ranking 尚未加载或注入该模型。生产二进制不由 Git 跟踪。

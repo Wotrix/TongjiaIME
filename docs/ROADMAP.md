@@ -51,7 +51,7 @@
 - 跨设备输入体验
 最新版本 v0.2.4 已发布，代码已合并到 main。
 
-> 验证说明（2026-07-30）：完整 `nian_tests` CMake 目标仍受既有缺失的 `test_expression.cpp`、`test_composite_language_model.cpp` 与 `composite_language_model.h` 阻塞。本项目保留这些条目并如实记录，未通过删除、隐藏或 stub 绕过；详见 `DEVELOPMENT.md`。
+> 验证说明（2026-07-30）：`CompositeLanguageModel` 的完整头文件已恢复，`nian_core` 的该缺失头文件构建阻塞已解除；完整 `nian_tests` CMake 目标仍受既有缺失的 `test_expression.cpp` 与 `test_composite_language_model.cpp` 阻塞。本项目保留这些条目并如实记录，未通过删除、隐藏或 stub 绕过；详见 `DEVELOPMENT.md`。
 
 ## Unified Ranking Layer — CandidateRanker 与 ExpressionRanker Facade 已迁移
 

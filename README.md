@@ -34,7 +34,7 @@
 - Python 测试（2026-07-30）：74 passed, 25 skipped
 - C++ ngram runtime ctest：1/1 passed
 - 合并后定向 C++ 验证：Unified Ranking 13 项 + UserDictionary Storage 4 项通过
-- 完整 `nian_tests` CMake 目标当前受既有缺失测试源文件阻塞；详见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，本次未删除、隐藏或替代这些条目
+- `CompositeLanguageModel` 的完整公开头文件已恢复，`nian_core` 可在关闭测试的配置下构建；完整 `nian_tests` CMake 目标仍受既有缺失测试源文件阻塞，详见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，本次未删除、隐藏或替代这些条目
 - 语言模型：`data/language/nian.nrgm` 是本地部署资源；生产 `.nrgm` 二进制不进入 Git。Unified Ranking 尚未注入该模型，LM Feature 默认仍为 `0`
 
 ## 构建
