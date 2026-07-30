@@ -70,6 +70,8 @@ void test_ranking_config_clamp_and_sanitize();
 void test_unified_ranker_positive_weighted_sum();
 void test_unified_ranker_weight_switch_reverses_ordering();
 void test_unified_ranker_sanitizes_invalid_values();
+void test_feature_extractor_default_language_model_is_zero();
+void test_feature_extractor_language_model_provider_is_positive_and_bounded();
 
 // User dictionary tests
 void test_userdict_new_word_learning();
@@ -443,6 +445,10 @@ void test_ninekey_zhongguo();
                   "unified_ranker_weight_switch_reverses_ordering");
     register_test(test_unified_ranker_sanitizes_invalid_values,
                   "unified_ranker_sanitizes_invalid_values");
+    register_test(test_feature_extractor_default_language_model_is_zero,
+                  "feature_extractor_default_language_model_is_zero");
+    register_test(test_feature_extractor_language_model_provider_is_positive_and_bounded,
+                  "feature_extractor_language_model_provider_is_positive_and_bounded");
 
     // User dictionary tests
     register_test(test_userdict_new_word_learning, "userdict_new_word_learning");

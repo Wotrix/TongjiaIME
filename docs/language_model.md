@@ -43,6 +43,10 @@ trigram -> bigram -> unigram -> floor(-20.0)，OOV 词也返回地板值。
 - LM 能在上下文明确时提升正确候选（cs2：算法 f95 -> Top1）
 - LM 保持高频稳定性（neg1：好 f200 不被替换）
 
+## Unified Ranking Feature Provider 边界
+
+`FeatureExtractor` 可选择性接收非拥有的 `ILanguageModelFeatureProvider`，由调用方保证 Provider 生命周期。未注入 Provider 时，Unified Ranking 的 Language Model Feature 和 Context Feature 默认都是 `0`。本层只定义正向 `[0, 1]` 的 Feature 提取边界；不在此加载 `nian.nrgm`，也不执行真实模型 I/O。
+
 ## 训练流程
 
 ```powershell

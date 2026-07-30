@@ -46,8 +46,9 @@ Python 测试：
 python -m pytest tools/ngram_builder/tests pyngram/tests -q
 ```
 
-## Unified Ranking Layer（Feature 模型与唯一公式已实现）
+## Unified Ranking Layer（Feature 提取与唯一公式已实现）
 
 - `RankingFeature` 提供 Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature；`RankingConfig` 的六项权重会清洗为有限非负值。
 - `UnifiedRanker` 在 `src/input/ranker/unified_ranker.cpp` 持有唯一的最终加权求和公式，并在构造与评分时分别清洗配置和 Feature。
+- `FeatureExtractor` 集中提取候选与表达式的初始正向 `[0, 1]` Feature；`ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 的指针均为非拥有引用，调用方必须保持 Provider 生命周期。未注入 Language Model Provider 时，Language Model 和 Context Feature 默认均为 `0`；本增量不加载 `nian.nrgm`，也不执行真实模型 I/O。
 - 当前普通候选仍通过未修改的 `CandidateRanker` 排序，`ExpressionRanker` 也保持原 API；Facade 迁移尚未完成，未改变 Decoder、DAG/Viterbi、词库或 ExpressionProvider。

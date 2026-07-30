@@ -1,6 +1,7 @@
 // nian-ime-core/tests/unit/test_unified_ranker.cpp
 // Unified ranking feature and final score tests
 
+#include "input/ranker/feature_extractor.h"
 #include "input/ranker/ranking_feature.h"
 #include "input/ranker/unified_ranker.h"
 
@@ -94,4 +95,39 @@ void test_unified_ranker_sanitizes_invalid_values() {
     const RankingFeature feature{nan, infinity, -0.5, 1.5, -infinity, 0.6};
     assert(ranker.score(feature) == 2.0);
     std::printf("[  OK  ] unified_ranker_sanitizes_invalid_values\n");
+}
+class FixedLanguageFeatureProvider final
+    : public nian::input::ranker::ILanguageModelFeatureProvider {
+public:
+    double score(const nian::input::language::LanguageContext&,
+                 const std::vector<std::string>& words) const override {
+        return !words.empty() && words.back() == "preferred" ? 0.75 : 0.25;
+    }
+};
+
+void test_feature_extractor_default_language_model_is_zero() {
+    using namespace nian::input::ranker;
+
+    const Candidate candidate{"plain", "plain", 100};
+    const nian::input::language::LanguageContext context{};
+    const FeatureExtractor extractor;
+    const auto feature = extractor.extract_candidate({candidate, context, 0});
+
+    assert(feature.language_model_score == 0.0);
+    assert(feature.context_score == 0.0);
+    std::printf("[  OK  ] feature_extractor_default_language_model_is_zero\n");
+}
+
+void test_feature_extractor_language_model_provider_is_positive_and_bounded() {
+    using namespace nian::input::ranker;
+
+    const FixedLanguageFeatureProvider provider;
+    const FeatureExtractor extractor({}, &provider);
+    const nian::input::language::LanguageContext context{{"previous"}};
+    const Candidate candidate{"preferred", "preferred", 1, 0.0, 1, {"preferred"}};
+    const auto feature = extractor.extract_candidate({candidate, context, 0});
+
+    assert(feature.language_model_score == 0.75);
+    assert(feature.context_score == 0.0);
+    std::printf("[  OK  ] feature_extractor_language_model_provider_is_positive_and_bounded\n");
 }

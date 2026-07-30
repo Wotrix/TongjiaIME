@@ -6,6 +6,8 @@
 
 - **RankingFeature / RankingConfig** — 新增六项正向 Feature 与六项权重；非有限或非正 Feature 清零、Feature 上限截为 `1.0`，非有限或非正权重清零。
 - **UnifiedRanker** — 新增唯一最终加权求和实现；构造时清洗配置、评分时清洗 Feature。
+- **FeatureExtractor / Provider Contracts** — 集中提取候选和表达式的初始 `[0, 1]` 正向 Feature，并新增非拥有的 Candidate、Expression、Language Model Provider 边界；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`。
+- **模型加载范围** — 此增量不加载 `nian.nrgm`，不执行真实模型 I/O。
 - **直接单元测试** — 新增公式、权重切换排序和 NaN/Inf/负值清洗覆盖。
 - **迁移状态** — `CandidateRanker` 与 `ExpressionRanker` API 未改；Facade 迁移尚未完成，现有运行时排序路径未切换。
 

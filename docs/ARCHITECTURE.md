@@ -47,3 +47,5 @@ C ABI 对外接口（extern "C" + 不透明句柄）
 `src/input/ranker/ranking_feature.*` 已提供 `RankingFeature`（Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature）和 `RankingConfig`（有限非负权重）的清洗模型。`src/input/ranker/unified_ranker.cpp` 已提供唯一的最终加权求和实现，构造时清洗配置，评分时清洗 Feature。
 
 当前输入处理流程仍由 `CandidateRanker` 完成普通候选排序；`CandidateRanker` 与 `ExpressionRanker` 的既有 API 未改，Facade 迁移尚未完成。此增量没有修改 Decoder、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider。
+
+`src/input/ranker/feature_extractor.*` 位于 Feature 与最终加权之间：它从 Candidate 或 Expression 上下文提取初始正向 `[0, 1]` Feature，并允许通过 `ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 追加 Feature。所有 Provider 指针均为非拥有引用，调用方负责生命周期。未注入 Language Model Provider 时，Language Model 与 Context Feature 默认都为 `0`；该边界不加载 `nian.nrgm`，不执行真实模型 I/O。

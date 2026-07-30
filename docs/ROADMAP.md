@@ -53,5 +53,6 @@
 
 - ✅ `RankingFeature`：已实现 Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature 及清洗逻辑。
 - ✅ `UnifiedRanker`：已实现唯一最终加权求和公式，并清洗有限非负权重。
+- ✅ `FeatureExtractor`：已集中提取 Candidate / Expression 初始 `[0, 1]` Feature，并提供非拥有的 Candidate、Expression、Language Model Provider 合约；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`，不加载 `nian.nrgm`。
 - ⏳ Facade 迁移：`CandidateRanker` 与 `ExpressionRanker` 仍使用现有 API 和运行时路径，尚未委托给 `UnifiedRanker`。
 - ⏳ `.nrgm`：后续通过可注入 Language Model Feature Provider 接入，不修改 Decoder 或词典系统。

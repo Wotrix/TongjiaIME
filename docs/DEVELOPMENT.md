@@ -49,7 +49,7 @@ src/
 │   ├── lexicon/  ← 词库（Trie、Loader）
 │   ├── pipeline/ ← 候选管线编排
 │   ├── pinyin/   ← 拼音引擎（Trie、Splitter、Fuzzy）
-│   └── ranker/   ← 候选排序
+│   └── ranker/   ← 候选排序、Feature 提取与统一评分
 ├── ai/           ← AI 扩展层
 ├── voice/        ← 语音扩展层
 └── c_api/        ← C ABI 对外接口
@@ -87,6 +87,6 @@ docs/             ← 项目文档
 
 ## Ranking Layer 增量开发
 
-Unified Ranking Layer 的 Feature 模型和唯一最终公式位于 `src/input/ranker/ranking_feature.*` 与 `src/input/ranker/unified_ranker.*`。开发时先在 `tests/unit/test_unified_ranker.cpp` 编写直接单元测试，覆盖正向加权求和、权重切换的相对排序、以及 NaN/Inf/负值清洗；随后通过 `tests/CMakeLists.txt` 和 `tests/unit/test_main.cpp` 注册。
+Unified Ranking Layer 的 Feature 模型和唯一最终公式位于 `src/input/ranker/ranking_feature.*` 与 `src/input/ranker/unified_ranker.*`；`src/input/ranker/feature_extractor.*` 负责集中提取候选与表达式的初始正向 `[0, 1]` Feature。开发时先在 `tests/unit/test_unified_ranker.cpp` 编写直接单元测试，覆盖正向加权求和、权重切换的相对排序、NaN/Inf/负值清洗，以及默认或注入 Language Model Provider 的提取行为；随后通过 `tests/CMakeLists.txt` 和 `tests/unit/test_main.cpp` 注册。
 
-本阶段只提供评分核心：`CandidateRanker` 与 `ExpressionRanker` API 未变，Facade 迁移尚未完成。不得通过修改 Decoder、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 `ExpressionProvider` 来完成后续迁移。真实 `nian.nrgm` Provider 未接入时，语言模型 Feature 必须保持为 `0`。
+`ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 都以非拥有指针注入，调用方必须让 Provider 比 `FeatureExtractor` 存活更久。未注入 LM Provider 时 Language Model 与 Context Feature 必须保持为 `0`；此阶段不加载 `nian.nrgm`，不执行真实模型 I/O。本阶段只提供评分核心：`CandidateRanker` 与 `ExpressionRanker` API 未变，Facade 迁移尚未完成。不得通过修改 Decoder、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 `ExpressionProvider` 来完成后续迁移。

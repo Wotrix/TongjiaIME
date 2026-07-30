@@ -59,7 +59,9 @@ score = dictionary_score * dictionary_weight
       + context_score * context_weight
 ```
 
-The constructor sanitizes the configuration and `score()` sanitizes the Feature. This is an additive scoring core only: the current runtime still uses `CandidateRanker`, and `CandidateRanker` / `ExpressionRanker` Facade migration has not yet been completed. Decoder, DAG/Viterbi, dictionary loading, UserDictionary Storage, and ExpressionProvider remain unchanged.
+The constructor sanitizes the configuration and `score()` sanitizes the Feature. `src/input/ranker/feature_extractor.*` centralizes initial Candidate and Expression Feature extraction before the final weighted sum. It exposes `ICandidateFeatureProvider`, `IExpressionFeatureProvider`, and `ILanguageModelFeatureProvider` as non-owning Provider contracts; callers keep every Provider alive longer than its `FeatureExtractor`. Initial output is positive and normalized to `[0, 1]`. Without an injected LM Provider, both `language_model_score` and `context_score` default to `0`; this layer does not load `nian.nrgm` or perform real model I/O.
+
+This is an additive scoring core only: the current runtime still uses `CandidateRanker`, and `CandidateRanker` / `ExpressionRanker` Facade migration has not yet been completed. Decoder, DAG/Viterbi, dictionary loading, UserDictionary Storage, and ExpressionProvider remain unchanged.
 
 ## Design Decisions
 
