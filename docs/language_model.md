@@ -1,49 +1,62 @@
-# NianIME 语言模型
+# NianIME Language Model
 
-.ngram v1 格式的稀疏三元语言模型，支持 mmap 零拷贝运行时加载。
+NianIME currently trains and loads the `.ngram v1` sparse trigram format with
+mmap-based runtime queries. The deployed core model is `core.ngram`; the future
+`nian.nrgm` integration described below is an extension boundary, not a current
+runtime dependency.
 
-## 架构
+## Current `.ngram` Pipeline
 
-```
+```text
 Wikipedia dump
-  -> prepare_wiki_corpus.py（清洗、分词、去重、分区）
-  -> build_ngram.py（计数、MLE 概率、编译 .ngram）
-  -> .ngram 二进制文件
-  -> C++ NgramLoader：mmap -> 查询 unigram/bigram/trigram
-  -> CandidateRanker：freq + path + 0.4 * lm_score
+  -> prepare_wiki_corpus.py (clean, tokenize, deduplicate, split)
+  -> build_ngram.py (count, MLE probability, compile .ngram)
+  -> core.ngram
+  -> C++ NgramLoader (mmap; unigram/bigram/trigram queries)
+  -> legacy ILanguageModel adapter when CandidateRanker receives one
 ```
 
-## 格式
+The `.ngram` format has a fixed header, vocabulary, unigram, bigram, and trigram
+sections. Sections are eight-byte aligned for direct mmap access. Query fallback
+is trigram -> bigram -> unigram -> floor(`-20.0`); OOV words receive the floor
+value in the legacy model API.
 
-| 区块 | 内容 |
-|------|------|
-| Header | magic, version, order, offset/count, CRC32 |
-| Vocabulary | word_id -> UTF-8 词 |
-| Unigrams | word_id, float32 对数概率 |
-| Bigrams | prev_word_id, word_id, 对数概率 |
-| Trigrams | first_id, second_id, word_id, 对数概率 |
+## Unified Ranking Boundary
 
-所有 section 8 字节对齐，记录定长，直接 mmap。
+```text
+Candidate or ExpressionCandidate
+  -> FeatureExtractor
+  -> RankingFeature (six positive [0,1] values)
+  -> UnifiedRanker (the only final score formula)
+  -> CandidateRanker or ExpressionRanker compatibility facade
+  -> stable ordered result
+```
 
-## 回退顺序（匹配 C++ NgramModel::score）
+The six Features are Dictionary, User, Position, Language Model, Expression,
+and Context. `UnifiedRanker` only sanitizes and combines these Features; it does
+not load models or perform model I/O. The current legacy `ILanguageModel` adapter
+converts finite non-positive log probabilities with `exp(log_probability)` so
+existing preference direction is preserved as a bounded positive Feature.
 
-trigram -> bigram -> unigram -> floor(-20.0)，OOV 词也返回地板值。
+## Future `nian.nrgm` Runtime Procedure
 
-## 当前模型：nian.nrgm
+1. `NrgmLanguageModelFeatureProvider` is runtime-owned and holds a loaded
+   `nian.nrgm` runtime; `UnifiedRanker` performs no model I/O.
+2. `score(LanguageContext, candidate_words)` queries raw model evidence and
+   calibrates it to a finite positive `[0,1]` value.
+3. A missing model, OOV-only evidence, or invalid numeric output returns `0.0`.
+4. Inject the Provider non-owningly into `FeatureExtractor`; Decoder,
+   ExpressionProvider, `.ndict`, word loading, `RankingFeature`, and
+   `UnifiedRanker` do not change.
+5. `RankingConfig::language_model_weight` alone enables, reduces, or disables
+   LM influence. A future Context Provider follows the same pattern for
+   `context_score` and `context_weight`.
 
-- 训练数据：50K Wikipedia 页（75M token）
-- 大小：76 MB，词汇：194K，PPL：363，OOV：0.93%
-- 编译：确定性（同一输入产生同一 SHA256 输出）
-- 阈值：unigram 5 / bigram 4 / trigram 3
+All Provider pointers in `FeatureExtractor` are non-owning: the runtime owner
+must outlive the extractor. With no injected provider, Language Model and
+Context Features are `0.0`, regardless of a nonzero language-model weight.
 
-## 排序验证
-
-- language_weight = 0.4（推荐默认值）
-- 5/6 预期行为确认，0 错误翻转
-- LM 能在上下文明确时提升正确候选（cs2：算法 f95 -> Top1）
-- LM 保持高频稳定性（neg1：好 f200 不被替换）
-
-## 训练流程
+## Training and Verification
 
 ```powershell
 python tools/ngram_builder/prepare_wiki_corpus.py --input <dump.bz2> --output-dir <corpus> --sha256 <SHA>
@@ -51,12 +64,10 @@ python tools/ngram_builder/build_ngram.py --input <corpus> --output <model.ngram
 python tools/ngram_builder/evaluate.py --model <model.ngram> --holdout <corpus/holdout.txt>
 ```
 
-## 工具
-
-| 工具 | 语言 | 用途 |
-|------|------|------|
-| pyngram/format.py | Python | .ngram 编 / 译器 |
-| pyngram/runtime.py | Python | 运行时查询 API |
-| build_ngram.py | Python | 训练流水线 CLI |
-| evaluate.py | Python | 困惑度 / OOV 评估 |
-| nian_ngram_runtime_eval | C++ | 加载 + 排序验证 |
+| Tool | Purpose |
+|---|---|
+| `pyngram/format.py` | `.ngram` format reader/writer |
+| `pyngram/runtime.py` | Python runtime query API |
+| `tools/ngram_builder/build_ngram.py` | Training pipeline CLI |
+| `tools/ngram_builder/evaluate.py` | Perplexity and OOV evaluation |
+| `nian_ngram_runtime_eval` | C++ load and ranking verification |

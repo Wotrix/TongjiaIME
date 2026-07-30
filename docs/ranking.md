@@ -1,80 +1,85 @@
 # NianIME Ranking Architecture
 
-## Current Architecture (v0.3.2)
+## Current Unified Ranking Architecture
 
-The ranking pipeline sits at the end of the input processing chain:
+All ranking paths use one pipeline:
 
-```
-User Input → Analyzer → CandidateGenerator → Decoder (DAG + Viterbi) → Ranker → Output
-```
-
-### Score Feature Model
-
-Each candidate is scored via a `CandidateScore` that aggregates five independent features:
-
-| Feature | Weight | Default | Description |
-|---------|--------|---------|-------------|
-| `frequency_score` | 1.0 | `log1p(frequency)` | Dictionary frequency bonus |
-| `path_score` | 1.0 | Viterbi path score / segment_count | Decoder confidence |
-| `length_bonus` | 0.25 | 1 / segment_count | Favor fewer segments |
-| `user_frequency_bonus` | 2.0 | `log1p(user_freq)` | Learned user preference (capped at 6.0) |
-| `language_model_score` | 0.4 | LM probability × context | N-gram context-aware scoring |
-
-**Total**: `sum of all five weighted features`
-
-### RankerConfig
-
-`RankerConfig` (alias for `RankingWeights`) provides fully tunable weights:
-
-```cpp
-struct RankerConfig {
-    double frequency = 1.0;
-    double path = 1.0;
-    double length = 0.25;
-    double user_frequency = 2.0;
-    double max_user_frequency_bonus = 6.0;
-    uint32_t min_user_frequency_for_bonus = 2;
-    double language = 0.4;
-};
+```text
+Candidate or ExpressionCandidate
+  -> FeatureExtractor
+  -> RankingFeature (six positive [0,1] values)
+  -> UnifiedRanker (the only final score formula)
+  -> CandidateRanker or ExpressionRanker compatibility facade
+  -> stable ordered result
 ```
 
-All weights are exposed for experimentation without changing the ranker core.
+`RankingFeature` contains `dictionary_score`, `user_score`, `position_score`,
+`language_model_score`, `expression_score`, and `context_score`. Each value is
+sanitized to a finite positive `[0, 1]` value (non-finite and non-positive input
+becomes `0.0`). `RankingConfig` supplies the matching six finite non-negative
+weights. `UnifiedRanker` in `src/input/ranker/unified_ranker.cpp` owns the only
+final-score formula:
 
-## Design Decisions
+```text
+score = dictionary_score * dictionary_weight
+      + user_score * user_weight
+      + position_score * position_weight
+      + language_model_score * language_model_weight
+      + expression_score * expression_weight
+      + context_score * context_weight
+```
 
-1. **Stable sort via `std::stable_sort`** — candidates with equal scores preserve decoder output order, ensuring deterministic results across runs
-2. **Log-scaled frequency** — `log1p(frequency)` flattens the heavy tail of high-frequency words, preventing common words from dominating
-3. **Segment penalty** — path_score and length_bonus are divided by `segment_count`, favoring complete words over pinyin-split alternatives
-4. **LM integration** — `LanguageModelManager::score()` evaluates preceding context via bi/trigram lookups
-5. **User dict cap** — user_frequency_bonus is capped at 6.0 to prevent learned patterns from overriding core dictionary quality
+No Facade, Provider, Decoder, or ExpressionProvider may add a second final-score
+formula. Both compatibility Facades use `std::stable_sort`, so candidates with
+equal final scores retain their Decoder or Provider order.
 
-## Benchmark Methodology
+## Compatibility Facades
 
-Two benchmark scripts run from `benchmarks/`:
+`CandidateRanker` preserves its four constructors, two `rank` overloads, and two
+`score` overloads. It maps legacy configuration into feature extraction and
+`RankingConfig`, reads learning facts only through injected
+`IUserDictionary::get_frequency`, extracts one `RankingFeature`, and calls
+`UnifiedRanker::score()` once per candidate. `CandidateScore::total()` returns
+the cached `final_score`; legacy diagnostic fields remain available. A private
+legacy `ILanguageModel` adapter preserves ordering by converting finite
+non-positive log probabilities with `exp(log_probability)` into a bounded
+Language Model Feature.
 
-- **`dict_benchmark.py`** — measures dictionary-level latency: mmap load, lookup, prefix, jianpin
-- **`pipeline_benchmark.py`** — measures end-to-end candidate generation throughput
+`ExpressionRanker` keeps `SetHistory()` and `Rank()` unchanged. For each
+`ExpressionCandidate`, it passes expression evidence and optional history to
+`FeatureExtractor::extract_expression()` and obtains `RankedExpression::score`
+only from `UnifiedRanker::score()`. Its configuration
+`{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` retains positive expression and history effects
+without a local total formula. Expression ranking does not mutate normal
+`CandidateRanker` scoring state.
 
-Benchmark data from v0.3.2 (343 MB ndict):
+## Future `nian.nrgm` Language-Model Boundary
 
-| Metric | Value |
-|--------|-------|
-| Dictionary load (mmap) | 122 ms |
-| Lookup latency | 5-8 us/query |
-| Prefix Top-10 latency | 9.8 us/query |
-| Jianpin latency | 13.8 us/query |
-| Pipeline throughput | 57,000 queries/sec |
+1. `NrgmLanguageModelFeatureProvider` is runtime-owned and holds a loaded
+   `nian.nrgm` runtime; `UnifiedRanker` performs no model I/O.
+2. `score(LanguageContext, candidate_words)` queries raw model evidence and
+   calibrates it to a finite positive `[0,1]` value.
+3. A missing model, OOV-only evidence, or invalid numeric output returns `0.0`.
+4. Inject the Provider non-owningly into `FeatureExtractor`; Decoder,
+   ExpressionProvider, `.ndict`, word loading, `RankingFeature`, and
+   `UnifiedRanker` do not change.
+5. `RankingConfig::language_model_weight` alone enables, reduces, or disables
+   LM influence. A future Context Provider follows the same pattern for
+   `context_score` and `context_weight`.
+
+The existing layer deliberately does not load `nian.nrgm`. Without an injected
+Language Model Provider, `language_model_score` is `0.0`; the default
+`context_score` is also `0.0`.
 
 ## Test Coverage
 
-| Test | Coverage |
-|------|----------|
-| `test_ranker.cpp` | Frequency ordering, complete word preference, stable sort, decoder integration |
-| `ranker_v2_test.cpp` | RankerConfig defaults, custom weights, score component sum, ngram ranking, length penalty, config compatibility |
+| Test source | Coverage |
+|---|---|
+| `test_unified_ranker.cpp` | Six-feature formula, weight-driven ordering, sanitization, LM Provider bounds, CandidateRanker Facade, and ExpressionRanker isolation |
+| `ranker_v2_test.cpp` | Legacy configuration compatibility, cached final score, ngram ordering, and length behavior |
+| `ranker_category_test.cpp` | Category compatibility with cached unified scores |
 
-## Future Directions
+## Protected Boundaries
 
-- Language model score calibration via holdout perplexity
-- Context-length tuning (current window: 3 preceding words)
-- Online weight optimization via user feedback
-- LM/NLP model integration for semantic re-ranking
+This migration does not modify Decoder, Pipeline, DAG/Viterbi, dictionary
+loading, `.ndict`, UserDictionary Storage, or ExpressionProvider.

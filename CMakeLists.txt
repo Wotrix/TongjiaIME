@@ -90,6 +90,9 @@ target_sources(nian_core
                         src/input/dictionary/static_dict.cpp
                         src/input/candidate/candidate_generator.cpp
         src/input/pipeline/candidate_pipeline.cpp
+                src/input/ranker/ranking_feature.cpp
+                src/input/ranker/unified_ranker.cpp
+                src/input/ranker/feature_extractor.cpp
                 src/input/ranker/ranker.cpp
         src/input/userdict/user_dictionary.cpp
         src/input/context.cpp

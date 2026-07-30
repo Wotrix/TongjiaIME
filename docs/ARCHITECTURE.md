@@ -24,8 +24,8 @@ C ABI 对外接口（extern "C" + 不透明句柄）
   -> Analyzer（音节切分、模糊匹配、归一化）
   -> CandidateGenerator（查 .ndict 词典，生成候选）
   -> Decoder（DAG 构建 + Viterbi Top-K 搜索）
-  -> CandidateRanker（合并: freq + path + 0.4 * lm_score）
-  -> 最终排序候选
+  -> CandidateRanker 兼容 Facade（FeatureExtractor → UnifiedRanker）
+  -> stable ordered result
 ```
 
 ## 语言模型（v0.2 新增）
@@ -42,6 +42,21 @@ C ABI 对外接口（extern "C" + 不透明句柄）
 - C ABI 对外接口
 - 单向分层依赖
 
-## Unified Ranking Layer（设计审阅中）
+## Unified Ranking Layer（Feature 模型与评分核心）
 
-当前运行时仍通过 `CandidateRanker` 完成普通候选排序。已确认的增量设计将在 `src/input/ranker/` 中增加 `RankingFeature`、`FeatureExtractor` 与 `UnifiedRanker`：两个既有 Ranker 将保留对外 API，并作为统一评分器的兼容 Facade。该设计不会改变 Decoder、DAG/Viterbi、`.ndict` 或词库加载流程；详见 `superpowers/specs/2026-07-30-unified-ranking-layer-design.md`。
+```text
+Candidate or ExpressionCandidate
+  -> FeatureExtractor
+  -> RankingFeature (six positive [0,1] values)
+  -> UnifiedRanker (the only final score formula)
+  -> CandidateRanker or ExpressionRanker compatibility facade
+  -> stable ordered result
+```
+
+`src/input/ranker/ranking_feature.*` 已提供 `RankingFeature`（Dictionary、User、Position、Language Model、Expression、Context 六项 `[0, 1]` 正向 Feature）和 `RankingConfig`（有限非负权重）的清洗模型。`src/input/ranker/unified_ranker.cpp` 已提供唯一的最终加权求和实现，构造时清洗配置，评分时清洗 Feature。
+
+普通候选仍由 `CandidateRanker` 对外承接，但它现在是兼容 Facade：保留既有构造、评分和排序 API，每个候选只经过一次 `FeatureExtractor::extract_candidate()` 和一次 `UnifiedRanker::score()`。Facade 将旧 `RankingWeights` 映射到统一配置，使用 `CandidateScore::final_score` 缓存最终值，写回原始 Feature 诊断，并通过 `std::stable_sort` 保留同分候选的 Decoder 顺序。
+
+`src/input/ranker/feature_extractor.*` 位于 Feature 与最终加权之间：它从 Candidate 或 Expression 上下文提取初始正向 `[0, 1]` Feature，并允许通过 `ICandidateFeatureProvider`、`IExpressionFeatureProvider` 和 `ILanguageModelFeatureProvider` 追加 Feature。`CandidateRanker` 对旧 `ILanguageModel` 持有私有适配器，将有限且非正的对数概率映射为 `exp(log_probability)` 的 `[0, 1]` Feature；没有模型时 LM Feature 为 `0`。未来 `NrgmLanguageModelFeatureProvider` 由 runtime 拥有并持有已加载的 `nian.nrgm`；它以非拥有引用注入 `FeatureExtractor`，将原始证据校准为有限 `[0,1]`，缺模型、仅 OOV 或无效数值返回 `0.0`。`UnifiedRanker` 不执行模型 I/O，且仅 `RankingConfig::language_model_weight` 控制 LM 影响；未来 Context Provider 对 `context_score` / `context_weight` 使用同一模式。Provider 指针均为非拥有引用，调用方负责其生命周期。
+
+`ExpressionRanker` 也是同一评分核心的兼容 Facade，公开 `SetHistory()` / `Rank()` API 保持不变。它为每个表达式调用 `FeatureExtractor::extract_expression()`，并只用 `UnifiedRanker::score()` 写入 `RankedExpression::score`；其私有配置 `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` 保留历史偏好和基础分 × 强度的正向影响。ExpressionHistory 仅作为本实例的输入，表达式排序不会改变普通候选的评分；同分表达式由 `std::stable_sort` 保留 Provider 顺序。此迁移没有修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 ExpressionProvider。

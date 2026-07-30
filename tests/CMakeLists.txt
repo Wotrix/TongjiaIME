@@ -54,6 +54,7 @@ add_executable(nian_tests
     unit/test_nian_dict.cpp
     unit/test_decoder.cpp
     unit/test_ranker.cpp
+    unit/test_unified_ranker.cpp
     unit/test_userdict.cpp
     unit/test_userdict_persistence.cpp
     unit/test_pinyin_splitter.cpp
@@ -71,6 +72,7 @@ add_executable(nian_tests
     unit/test_composite_language_model.cpp
     unit/test_ngram.cpp
     unit/ranker_v2_test.cpp
+    unit/ranker_category_test.cpp
     unit/ninekey_test.cpp
 )
 

@@ -3,6 +3,8 @@
 
 #include "input/expression/expression.h"
 #include "input/expression/emotion_detector.h"
+#include "input/ranker/feature_extractor.h"
+#include "input/ranker/unified_ranker.h"
 
 #include <string>
 #include <unordered_map>
@@ -31,6 +33,8 @@ public:
 
 private:
     ExpressionHistory* history_ = nullptr;
+    ranker::FeatureExtractor feature_extractor_;
+    ranker::UnifiedRanker unified_ranker_{{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}};
 };
 
 } // namespace nian::input::expression

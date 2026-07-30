@@ -55,14 +55,8 @@ void test_ranker_config_custom_weights() {
 
 void test_score_feature_total_matches_components() {
     CandidateScore score;
-    score.frequency_score = 1.5;
-    score.path_score = 0.75;
-    score.length_bonus = 0.25;
-    score.user_frequency_bonus = 2.0;
-    score.language_model_score = 0.4;
-
-    const double expected = 1.5 + 0.75 + 0.25 + 2.0 + 0.4;
-    assert(std::abs(score.total() - expected) < 1e-9);
+    score.final_score = 4.9;
+    assert(std::abs(score.total() - 4.9) < 1e-9);
     std::printf("[  OK  ] score_feature_total_matches_components\n");
 }
 

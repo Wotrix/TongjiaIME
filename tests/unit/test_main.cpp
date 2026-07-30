@@ -64,6 +64,21 @@ void test_ranker_stable_sorting();
 void test_ranker_decoder_integration_zhongguo();
 void test_ranker_decoder_integration_complete_word();
 
+// Unified ranker tests
+void test_ranking_feature_clamp_and_sanitize();
+void test_ranking_config_clamp_and_sanitize();
+void test_unified_ranker_positive_weighted_sum();
+void test_unified_ranker_weight_switch_reverses_ordering();
+void test_unified_ranker_sanitizes_invalid_values();
+void test_feature_extractor_default_language_model_is_zero();
+void test_feature_extractor_language_model_provider_is_positive_and_bounded();
+void test_unified_candidate_ranker_preserves_default_ordering();
+void test_unified_candidate_ranker_user_learning_boosts_only_injected_dictionary();
+void test_unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing();
+void test_unified_expression_score_and_history_change_expression_order();
+void test_unified_expression_ranking_does_not_change_normal_candidate_scores();
+void test_unified_expression_equal_scores_preserve_provider_order();
+
 // User dictionary tests
 void test_userdict_new_word_learning();
 void test_userdict_repeated_learning();
@@ -233,6 +248,15 @@ void test_high_frequency_ranked_first();
 void test_ngram_changes_ranking();
 void test_length_penalty_multi_segment();
 void test_ranker_config_is_ranking_weights();
+
+// Candidate category compatibility tests (ranker_category_test.cpp)
+void test_category_default_weights_exist();
+void test_category_total_uses_cached_final_score();
+void test_category_default_tag_is_common();
+void test_category_tag_can_be_brand();
+void test_category_score_zero_for_common_uses_cached_final_score();
+void test_category_ranking_weights_configurable();
+void test_category_rank_config_api_compatibility();
 
 // Language intelligence tests
 void test_ngram_loader_and_queries();
@@ -428,6 +452,31 @@ void test_ninekey_zhongguo();
     register_test(test_ranker_decoder_integration_zhongguo, "ranker_decoder_integration_zhongguo");
     register_test(test_ranker_decoder_integration_complete_word, "ranker_decoder_integration_complete_word");
 
+    // Unified ranker tests
+    register_test(test_ranking_feature_clamp_and_sanitize, "ranking_feature_clamp_and_sanitize");
+    register_test(test_ranking_config_clamp_and_sanitize, "ranking_config_clamp_and_sanitize");
+    register_test(test_unified_ranker_positive_weighted_sum, "unified_ranker_positive_weighted_sum");
+    register_test(test_unified_ranker_weight_switch_reverses_ordering,
+                  "unified_ranker_weight_switch_reverses_ordering");
+    register_test(test_unified_ranker_sanitizes_invalid_values,
+                  "unified_ranker_sanitizes_invalid_values");
+    register_test(test_feature_extractor_default_language_model_is_zero,
+                  "feature_extractor_default_language_model_is_zero");
+    register_test(test_feature_extractor_language_model_provider_is_positive_and_bounded,
+                  "feature_extractor_language_model_provider_is_positive_and_bounded");
+    register_test(test_unified_candidate_ranker_preserves_default_ordering,
+                  "unified_candidate_ranker_preserves_default_ordering");
+    register_test(test_unified_candidate_ranker_user_learning_boosts_only_injected_dictionary,
+                  "unified_candidate_ranker_user_learning_boosts_only_injected_dictionary");
+    register_test(test_unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing,
+                  "unified_candidate_ranker_default_lm_weight_without_provider_changes_nothing");
+    register_test(test_unified_expression_score_and_history_change_expression_order,
+                  "unified_expression_score_and_history_change_expression_order");
+    register_test(test_unified_expression_ranking_does_not_change_normal_candidate_scores,
+                  "unified_expression_ranking_does_not_change_normal_candidate_scores");
+    register_test(test_unified_expression_equal_scores_preserve_provider_order,
+                  "unified_expression_equal_scores_preserve_provider_order");
+
     // User dictionary tests
     register_test(test_userdict_new_word_learning, "userdict_new_word_learning");
     register_test(test_userdict_repeated_learning, "userdict_repeated_learning");
@@ -487,15 +536,33 @@ void test_ninekey_zhongguo();
                   "ndict_engine_uses_static_dictionary");
 
     // Ranker v2 tests (ranker_v2_test.cpp)
-void test_ranker_config_defaults();
-void test_ranker_config_custom_weights();
-void test_score_feature_total_matches_components();
-void test_high_frequency_ranked_first();
-void test_ngram_changes_ranking();
-void test_length_penalty_multi_segment();
-void test_ranker_config_is_ranking_weights();
+    register_test(test_ranker_config_defaults, "ranker_config_defaults");
+    register_test(test_ranker_config_custom_weights, "ranker_config_custom_weights");
+    register_test(test_score_feature_total_matches_components,
+                  "score_feature_total_matches_components");
+    register_test(test_high_frequency_ranked_first, "high_frequency_ranked_first");
+    register_test(test_ngram_changes_ranking, "ngram_changes_ranking");
+    register_test(test_length_penalty_multi_segment, "length_penalty_multi_segment");
+    register_test(test_ranker_config_is_ranking_weights,
+                  "ranker_config_is_ranking_weights");
 
-// Language intelligence tests
+    // Candidate category compatibility tests (ranker_category_test.cpp)
+    register_test(test_category_default_weights_exist,
+                  "category_default_weights_exist");
+    register_test(test_category_total_uses_cached_final_score,
+                  "category_total_uses_cached_final_score");
+    register_test(test_category_default_tag_is_common,
+                  "category_default_tag_is_common");
+    register_test(test_category_tag_can_be_brand,
+                  "category_tag_can_be_brand");
+    register_test(test_category_score_zero_for_common_uses_cached_final_score,
+                  "category_score_zero_for_common_uses_cached_final_score");
+    register_test(test_category_ranking_weights_configurable,
+                  "category_ranking_weights_configurable");
+    register_test(test_category_rank_config_api_compatibility,
+                  "category_rank_config_api_compatibility");
+
+    // Language intelligence tests
     register_test(test_ngram_loader_and_queries, "ngram_loader_and_queries");
     register_test(test_ngram_loader_rejects_invalid_version_and_crc,
                   "ngram_loader_rejects_invalid_version_and_crc");
@@ -504,6 +571,15 @@ void test_ranker_config_is_ranking_weights();
     register_test(test_ngram_backoff, "ngram_backoff");
     register_test(test_ranker_language_model_ordering,
                   "ranker_language_model_ordering");
+
+    // Ninekey tests
+    register_test(test_ninekey_nihao, "ninekey_nihao");
+    register_test(test_ninekey_invalid_digits, "ninekey_invalid_digits");
+    register_test(test_ninekey_empty_input, "ninekey_empty_input");
+    register_test(test_ninekey_no_match, "ninekey_no_match");
+    register_test(test_ninekey_limit, "ninekey_limit");
+    register_test(test_ninekey_zhongguo, "ninekey_zhongguo");
+
     // Pinyin splitter tests
     register_test(test_normalize_basic, "normalize_basic");
     register_test(test_trie_basic, "trie_basic");

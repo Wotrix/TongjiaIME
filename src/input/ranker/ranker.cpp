@@ -1,5 +1,5 @@
 // nian-ime-core/src/input/ranker/ranker.cpp
-// Candidate Ranking v0 implementation
+// CandidateRanker compatibility facade over the unified ranking layer.
 
 #include "input/ranker/ranker.h"
 #include "input/language/language_model.h"
@@ -7,33 +7,139 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <memory>
+#include <utility>
 
 namespace nian::input::ranker {
 namespace {
 
-double nonnegative_finite(double value) {
-    return std::isfinite(value) && value > 0.0 ? value : 0.0;
+const double kLegacyFrequencyFeatureScale = std::log1p(
+    static_cast<double>(std::numeric_limits<uint32_t>::max()));
+const double kLegacyPositionPathFeatureScale =
+    std::log1p(kLegacyFrequencyFeatureScale);
+
+// Re-expand legacy weights into the units expected before FeatureExtractor
+// normalizes dictionary and decoder-path signals. The final weighted sum remains
+// exclusively in UnifiedRanker.
+double ScaleLegacyWeight(double weight, double feature_scale) {
+    const double sanitized_legacy_value = ClampNonnegativeWeight(weight);
+    if (sanitized_legacy_value == 0.0 || feature_scale <= 0.0) {
+        return 0.0;
+    }
+    return std::min(sanitized_legacy_value,
+                    std::numeric_limits<double>::max() / feature_scale) *
+        feature_scale;
+}
+
+double LegacyPositionPathWeight(const RankingWeights& weights) {
+    return ScaleLegacyWeight(weights.path, kLegacyPositionPathFeatureScale);
+}
+
+double LegacyPositionSegmentWeight(const RankingWeights& weights) {
+    return ClampNonnegativeWeight(weights.length);
+}
+
+RankingConfig ToRankingConfig(const RankingWeights& weights) {
+    const double path_weight = LegacyPositionPathWeight(weights);
+    const double segment_weight = LegacyPositionSegmentWeight(weights);
+    return {ScaleLegacyWeight(weights.frequency, kLegacyFrequencyFeatureScale),
+            ClampNonnegativeWeight(weights.max_user_frequency_bonus),
+            path_weight + segment_weight,
+            ClampNonnegativeWeight(weights.language),
+            0.0,
+            ClampNonnegativeWeight(weights.context_weight)};
+}
+
+FeatureExtractionConfig ToFeatureExtractionConfig(const RankingWeights& weights) {
+    const double path_weight = LegacyPositionPathWeight(weights);
+    const double segment_weight = LegacyPositionSegmentWeight(weights);
+    const double total = path_weight + segment_weight;
+    return {total > 0.0 ? path_weight / total : 0.0,
+            total > 0.0 ? segment_weight / total : 0.0,
+            ClampNonnegativeWeight(weights.user_frequency),
+            ClampNonnegativeWeight(weights.max_user_frequency_bonus),
+            weights.min_user_frequency_for_bonus,
+            ClampNonnegativeWeight(weights.brand_weight),
+            ClampNonnegativeWeight(weights.place_weight),
+            ClampNonnegativeWeight(weights.tech_weight),
+            ClampNonnegativeWeight(weights.internet_weight),
+            ClampNonnegativeWeight(weights.common_weight)};
+}
+
+class LegacyLanguageModelFeatureProvider final : public ILanguageModelFeatureProvider {
+public:
+    explicit LegacyLanguageModelFeatureProvider(const language::ILanguageModel* model)
+        : model_(model) {}
+
+    double score(const language::LanguageContext& context,
+                 const std::vector<std::string>& candidate_words) const override {
+        if (model_ == nullptr) {
+            return 0.0;
+        }
+
+        std::vector<std::string> words = context.preceding_words;
+        words.insert(words.end(), candidate_words.begin(), candidate_words.end());
+        const double log_probability = model_->score(words);
+        return std::isfinite(log_probability) && log_probability <= 0.0
+            ? ClampUnitScore(std::exp(log_probability))
+            : 0.0;
+    }
+
+private:
+    const language::ILanguageModel* model_ = nullptr;
+};
+
+std::shared_ptr<const ILanguageModelFeatureProvider> MakeLegacyLanguageModelFeatureProvider(
+    const language::ILanguageModel* language_model) {
+    if (language_model == nullptr) {
+        return nullptr;
+    }
+    return std::make_shared<LegacyLanguageModelFeatureProvider>(language_model);
 }
 
 } // namespace
 
-CandidateRanker::CandidateRanker(RankingWeights weights) : weights_(weights) {}
+CandidateRanker::CandidateRanker(RankingWeights weights)
+    : weights_(weights),
+      language_model_feature_provider_(nullptr),
+      feature_extractor_(ToFeatureExtractionConfig(weights_),
+                         language_model_feature_provider_.get()),
+      unified_ranker_(ToRankingConfig(weights_)) {}
 
 CandidateRanker::CandidateRanker(
     const userdict::IUserDictionary* user_dictionary,
     RankingWeights weights)
-    : weights_(weights), user_dictionary_(user_dictionary) {}
+    : weights_(weights),
+      user_dictionary_(user_dictionary),
+      language_model_feature_provider_(nullptr),
+      feature_extractor_(ToFeatureExtractionConfig(weights_),
+                         language_model_feature_provider_.get()),
+      unified_ranker_(ToRankingConfig(weights_)) {}
 
 CandidateRanker::CandidateRanker(
     const language::ILanguageModel* language_model,
     RankingWeights weights)
-    : weights_(weights), language_model_(language_model) {}
+    : weights_(weights),
+      language_model_(language_model),
+      language_model_feature_provider_(
+          MakeLegacyLanguageModelFeatureProvider(language_model_)),
+      feature_extractor_(ToFeatureExtractionConfig(weights_),
+                         language_model_feature_provider_.get()),
+      unified_ranker_(ToRankingConfig(weights_)) {}
 
 CandidateRanker::CandidateRanker(
     const userdict::IUserDictionary* user_dictionary,
     const language::ILanguageModel* language_model,
     RankingWeights weights)
-    : weights_(weights), user_dictionary_(user_dictionary), language_model_(language_model) {}
+    : weights_(weights),
+      user_dictionary_(user_dictionary),
+      language_model_(language_model),
+      language_model_feature_provider_(
+          MakeLegacyLanguageModelFeatureProvider(language_model_)),
+      feature_extractor_(ToFeatureExtractionConfig(weights_),
+                         language_model_feature_provider_.get()),
+      unified_ranker_(ToRankingConfig(weights_)) {}
 
 uint32_t CandidateRanker::user_frequency(const Candidate& candidate) const {
     if (user_dictionary_ == nullptr) {
@@ -46,64 +152,16 @@ CandidateScore CandidateRanker::score_with_user_frequency(
     const Candidate& candidate,
     uint32_t learned_frequency,
     const language::LanguageContext& context) const {
-    const size_t segment_count = std::max<size_t>(1, candidate.segment_count);
-    const double normalized_segments = static_cast<double>(segment_count);
-
-    CandidateScore result;
-    result.frequency_score =
-        weights_.frequency * std::log1p(static_cast<double>(candidate.frequency));
-    result.path_score = weights_.path * candidate.path_score / normalized_segments;
-    result.length_bonus = weights_.length / normalized_segments;
-    if (learned_frequency >= weights_.min_user_frequency_for_bonus) {
-        const double user_weight = nonnegative_finite(weights_.user_frequency);
-        const double max_bonus =
-            nonnegative_finite(weights_.max_user_frequency_bonus);
-        result.user_frequency_bonus = std::min(
-            max_bonus,
-            user_weight * std::log1p(static_cast<double>(learned_frequency)));
-    }
-    if (language_model_ != nullptr && std::isfinite(weights_.language)) {
-        std::vector<std::string> words = context.preceding_words;
-        if (candidate.words.empty()) {
-            words.push_back(candidate.word);
-        } else {
-            words.insert(words.end(), candidate.words.begin(), candidate.words.end());
-        }
-        const double language_score = language_model_->score(words);
-        if (std::isfinite(language_score)) {
-            result.language_model_score = weights_.language * language_score;
-        }
-    }
-    // Context scoring: boost candidates that fit preceding words
-    if (language_model_ != nullptr && std::isfinite(weights_.context_weight) &&
-        weights_.context_weight > 0.0 && !context.preceding_words.empty()) {
-        std::vector<std::string> ctx_words = context.preceding_words;
-        // Append only the last context word + candidate for tighter context score
-        if (ctx_words.size() > 1) {
-            ctx_words = {ctx_words[ctx_words.size() - 1]};
-        }
-        if (candidate.words.empty()) {
-            ctx_words.push_back(candidate.word);
-        } else {
-            ctx_words.push_back(candidate.words[0]);
-        }
-        const double ctx_score = language_model_->score(ctx_words);
-        if (std::isfinite(ctx_score)) {
-            // Context score is positive bonus - higher for better fits
-            result.context_score = weights_.context_weight * (ctx_score + 10.0);
-        }
-    }
-    // Category score based on tag
-    double cat_boost = 0.0;
-    if (candidate.tag == "brand") cat_boost = weights_.brand_weight;
-    else if (candidate.tag == "place") cat_boost = weights_.place_weight;
-    else if (candidate.tag == "tech") cat_boost = weights_.tech_weight;
-    else if (candidate.tag == "internet") cat_boost = weights_.internet_weight;
-    else if (candidate.tag == "common") cat_boost = weights_.common_weight;
-    if (cat_boost > 0.0) {
-        result.category_score = cat_boost * std::log1p(static_cast<double>(candidate.frequency));
-    }
-    return result;
+    const RankingFeature feature = feature_extractor_.extract_candidate(
+        {candidate, context, learned_frequency});
+    return {feature.dictionary_score,
+            feature.position_score,
+            0.0,
+            feature.user_score,
+            feature.language_model_score,
+            0.0,
+            feature.context_score,
+            unified_ranker_.score(feature)};
 }
 
 CandidateScore CandidateRanker::score(const Candidate& candidate) const {
