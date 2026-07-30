@@ -106,3 +106,10 @@
 - **Total failures**: 8 / 137
 
 The dictionary quality is strong - most pinyin queries return the expected word as the top candidate via frequency-based ranking.
+## Focused C++ Regression Verification
+
+- **Date**: 2026-07-30
+- **Target**: `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS=ON` / `expression-recommendation-unit`
+- **Result**: 1/1 CTest passed; direct executable 33/33 OK.
+- **Scope**: `ExpressionRecommendationEngine` has compile-time assertions for deleted copy/move construction and assignment. Three distinct failed-reload directories separately reject `scenario.json`, `emotion.json`, and `expression_map.json`; each error identifies its failing filename and an observable scenario-replacement probe confirms the complete `RankedExpression` list (expression, emotion, type, score, intensity, order) is unchanged.
+- **Boundary**: No changes to the realtime `CandidatePipeline`, decoder, ranking API, dictionary storage, `.ndict`, or `nian.nrgm`.

@@ -1,5 +1,7 @@
 #include "input/expression/expression_candidate_generator.h"
 #include "input/expression/expression_knowledge_base.h"
+#include "input/expression/expression_ranker.h"
+#include "input/expression/expression_recommendation_engine.h"
 #include "input/expression/expression_context_analyzer.h"
 #include "input/expression/expression_json.h"
 #include "input/expression/scenario_detector.h"
@@ -10,6 +12,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -17,6 +20,28 @@ namespace {
 using nian::input::expression::json::Parse;
 using nian::input::expression::json::Value;
 
+using ExpressionRecommendationEngine =
+    nian::input::expression::ExpressionRecommendationEngine;
+
+static_assert(!std::is_copy_constructible<ExpressionRecommendationEngine>::value);
+static_assert(!std::is_copy_assignable<ExpressionRecommendationEngine>::value);
+static_assert(!std::is_move_constructible<ExpressionRecommendationEngine>::value);
+static_assert(!std::is_move_assignable<ExpressionRecommendationEngine>::value);
+
+void ExpectSameRankedExpressions(
+    const std::vector<nian::input::expression::RankedExpression>& expected,
+    const std::vector<nian::input::expression::RankedExpression>& actual) {
+    assert(actual.size() == expected.size());
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        assert(actual[index].text == expected[index].text);
+        assert(actual[index].expression == expected[index].expression);
+        assert(actual[index].emotion == expected[index].emotion);
+        assert(actual[index].type == expected[index].type);
+        assert(actual[index].user_preference == expected[index].user_preference);
+        assert(actual[index].score == expected[index].score);
+        assert(actual[index].intensity == expected[index].intensity);
+    }
+}
 void ExpectRejected(const std::string& input) {
     Value value;
     std::string error;
@@ -517,6 +542,98 @@ void test_candidate_generator_formats_types_and_deduplicates_values() {
     std::printf("[  OK  ] candidate_generator_formats_types_and_deduplicates_values\n");
 }
 
+void test_recommendation_engine_recommends_success_expression() {
+    nian::input::expression::ExpressionHistory history;
+    nian::input::expression::ExpressionRanker ranker;
+    ranker.SetHistory(&history);
+    nian::input::expression::ExpressionRecommendationEngine engine;
+    engine.SetRanker(&ranker);
+    assert(engine.LoadDataDirectory("data/expression"));
+    const auto results = engine.Recommend("终于完成项目了");
+    assert(!results.empty());
+    bool celebration = false;
+    for (const auto& result : results) {
+        celebration = celebration || result.expression == "🎉" || result.expression == "🥳";
+    }
+    assert(celebration);
+    std::printf("[  OK  ] recommendation_engine_recommends_success_expression\n");
+}
+
+void test_recommendation_engine_recommends_complaint_and_thanks() {
+    nian::input::expression::ExpressionRanker ranker;
+    nian::input::expression::ExpressionRecommendationEngine engine;
+    engine.SetRanker(&ranker);
+    assert(engine.LoadDataDirectory("data/expression"));
+    const auto complaint = engine.Recommend("这个bug又来了");
+    const auto thanks = engine.Recommend("谢谢你的帮助");
+    assert(!complaint.empty() && !thanks.empty());
+    assert(complaint.front().emotion == "anger" || complaint.front().emotion == "helpless");
+    assert(thanks.front().emotion == "gratitude");
+    std::printf("[  OK  ] recommendation_engine_recommends_complaint_and_thanks\n");
+}
+
+void test_recommendation_engine_rejects_neutral_technical_text() {
+    nian::input::expression::ExpressionRanker ranker;
+    nian::input::expression::ExpressionRecommendationEngine engine;
+    engine.SetRanker(&ranker);
+    assert(engine.LoadDataDirectory("data/expression"));
+    for (const char* text : {"人工智能发展", "python开发", "机器学习模型"}) {
+        assert(engine.Recommend(text).empty());
+    }
+    std::printf("[  OK  ] recommendation_engine_rejects_neutral_technical_text\n");
+}
+
+void test_recommendation_engine_history_lifts_selected_expression() {
+    nian::input::expression::ExpressionHistory history;
+    nian::input::expression::ExpressionRanker ranker;
+    ranker.SetHistory(&history);
+    nian::input::expression::ExpressionRecommendationEngine engine;
+    engine.SetRanker(&ranker);
+    assert(engine.LoadDataDirectory("data/expression"));
+    const auto before = engine.Recommend("终于完成项目了");
+    assert(before.size() >= 2);
+    const std::string preferred = before.back().expression;
+    for (int i = 0; i < 8; ++i) {
+        history.RecordSelection(preferred);
+    }
+    assert(engine.Recommend("终于完成项目了").front().expression == preferred);
+    std::printf("[  OK  ] recommendation_engine_history_lifts_selected_expression\n");
+}
+
+void test_recommendation_engine_failed_reloads_keep_full_prior_state_and_name_file() {
+    nian::input::expression::ExpressionRanker ranker;
+    ExpressionRecommendationEngine engine;
+    engine.SetRanker(&ranker);
+    assert(engine.LoadDataDirectory("data/expression"));
+
+    // This text is recognized by the production success rule. Every later-failing
+    // fixture has a different valid scenario rule for "失败目录场景探针", so an
+    // implementation that replaces scenario state before a later load fails is observable.
+    const std::string probe = "终于完成项目了 失败目录场景探针";
+    const auto before = engine.Recommend(probe);
+    assert(!before.empty());
+
+    struct FailedReload {
+        const char* directory;
+        const char* filename;
+    };
+    const FailedReload failed_reloads[] = {
+        {"tests/unit/data/expression_recommendation/reload_failure_scenario",
+         "scenario.json"},
+        {"tests/unit/data/expression_recommendation/reload_failure_emotion",
+         "emotion.json"},
+        {"tests/unit/data/expression_recommendation/reload_failure_expression_map",
+         "expression_map.json"},
+    };
+
+    for (const FailedReload& failed_reload : failed_reloads) {
+        std::string error;
+        assert(!engine.LoadDataDirectory(failed_reload.directory, &error));
+        assert(error.find(failed_reload.filename) != std::string::npos);
+        ExpectSameRankedExpressions(before, engine.Recommend(probe));
+    }
+    std::printf("[  OK  ] recommendation_engine_failed_reloads_keep_full_prior_state_and_name_file\n");
+}
 } // namespace
 
 int main() {
@@ -548,5 +665,10 @@ int main() {
     test_knowledge_base_keeps_valid_entries_after_invalid_reload();
     test_candidate_generator_clamps_base_scores_without_context_weighting();
     test_candidate_generator_formats_types_and_deduplicates_values();
+    test_recommendation_engine_recommends_success_expression();
+    test_recommendation_engine_recommends_complaint_and_thanks();
+    test_recommendation_engine_rejects_neutral_technical_text();
+    test_recommendation_engine_history_lifts_selected_expression();
+    test_recommendation_engine_failed_reloads_keep_full_prior_state_and_name_file();
     return 0;
 }

@@ -108,9 +108,9 @@ Unified Ranking Layer 的 Feature 模型和唯一最终公式位于 `src/input/r
 
 `ExpressionRanker` 也不得保留本地总分公式：保持 `SetHistory()` / `Rank()` 签名不变，为每项表达式以 `ExpressionHistory` 偏好调用一次 `FeatureExtractor::extract_expression()` 和一次 `UnifiedRanker::score()`，将结果写入 `RankedExpression::score`。它使用 `{0.0, 2.0, 0.0, 0.0, 1.0, 0.0}` 配置并以 `std::stable_sort` 保留同分 Provider 顺序。表达式排序不得改变普通 `CandidateRanker` 的评分状态，也不得引入 `original_text` 特殊规则。不得通过修改 Decoder、Pipeline、DAG/Viterbi、`.ndict`、词库加载、UserDictionary Storage 或 `ExpressionProvider` 来完成迁移。
 
-## 表达知识、上下文与候选生成定向验证（Task 1–3）
+## 表达推荐定向验证（Task 1–4）
 
-严格 JSON 读取器位于 `src/input/expression/expression_json.*`；Task 2 的 `ScenarioDetector` 与 `ExpressionContextAnalyzer` 提供私有 Context 基础层，Task 3 的 `ExpressionKnowledgeBase` 与 `ExpressionCandidateGenerator` 读取受审映射并产生待排序的旧式 `ExpressionCandidate`。按照测试优先流程，Task 3 先记录目标因这两个头文件不存在而无法编译的 RED 失败；实现后使用以下独立 CMake 开关验证：
+严格 JSON 读取器位于 `src/input/expression/expression_json.*`；Task 2 的 `ScenarioDetector` 与 `ExpressionContextAnalyzer` 提供私有 Context 基础层，Task 3 的 `ExpressionKnowledgeBase` 与 `ExpressionCandidateGenerator` 读取受审映射并产生待排序的旧式 `ExpressionCandidate`；Task 4 的 `ExpressionRecommendationEngine` 供宿主对完整文本显式调用。按照测试优先流程，Task 4 先记录 focused target 因 `expression_recommendation_engine.h` 不存在而无法编译的 RED 失败；实现后使用以下独立 CMake 开关验证：
 
 ```powershell
 cmake -S . -B build-expression-recommendation -G Ninja -DNIAN_BUILD_TESTS=OFF -DNIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS=ON
@@ -122,8 +122,10 @@ ctest --test-dir build-expression-recommendation -R expression-recommendation-un
 
 Task 3 的映射契约：根对象必须为 `version: 1` 和 `mappings` 数组；每个 `(scenario, emotion)` 必须唯一且非空，表达项必须有非空 value、`emoji` 或 `kaomoji` 类型、有限 `[0,1]` score 以及可选的 `[1,3]` 强度边界。唯一 pair 使用结构化 `(std::string, std::string)` 键，而非控制字符分隔；加载通过临时对象完成，失败不会覆盖已加载的有效图；查询没有 emotion-only fallback。定向测试通过真实文件加载的表驱动 fixture 覆盖严格拒绝路径，以及 JSON 顺序、默认与包含性强度边界、失败重载字段保持、控制字符 pair 和候选的情绪/基础分 Clamp。受审生产数据仅为 `data/expression/scenario.json` 和 `data/expression/expression_map.json`，不得修改 `data/expression/emoji.dict` 或 `data/expression/kaomoji.dict`。
 
-## Expression Recommendation Engine 开发边界（待实施）
+## Expression Recommendation Engine 调用边界（Task 4 已实现）
 
 已确认的 Expression Recommendation 第一阶段只允许宿主在取得完整文本后显式调用；不得接入实时拼音 `CandidatePipeline`，也不得修改 Analyzer 主流程、Decoder、DAG/Viterbi、`ExpressionProvider` / `ExpressionRanker` 的公开 API、UserDictionary Storage、`.ndict` 或 `nian.nrgm`。实现必须从 `ExpressionContextAnalyzer`、`ScenarioDetector`、`ExpressionKnowledgeBase` 和候选生成器开始，最后复用 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，不得增加第二套最终评分公式。
 
-新增规则须默认保守：`ScenarioDetector` 仅在分数达到规则阈值时返回场景，任何负关键词直接抑制规则；`ExpressionContextAnalyzer` 可以为直接调用者保留无场景的已识别情绪与强度。只有未来 `ExpressionRecommendationEngine` 负责要求非空场景、非空情绪和正强度后再生成候选；`人工智能发展`、`python开发`、`机器学习模型` 仍必须作为引擎层无误触发回归样例。外部颜文字导入只能用 `tools/expression_builder/import_expression_sources.py` 生成审计报告与人工审核 JSON，绝不直接覆盖 `data/expression/kaomoji.dict` 或 `.ndict`。实现与测试规范见 `docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md`。
+Task 4 的数据加载必须使用 `LoadDataDirectory()`；它以临时 `ScenarioDetector`、`ExpressionContextAnalyzer` 和 `ExpressionKnowledgeBase` 加载 `scenario.json`、`emotion.json`、`expression_map.json`，任何失败必须在错误中包含文件名且保留上一份完整有效状态。`ExpressionRecommendationEngine` 不是值类型：必须删除复制/移动构造和赋值，防止 `ExpressionContextAnalyzer` 的非拥有 `ScenarioDetector` 指针在值操作后悬空。成功调用 `Recommend()` 仅可走 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`；不要在 engine、宿主或 Provider 新增评分公式。focused 测试还必须保留 success、complaint/thanks、`人工智能发展` / `python开发` / `机器学习模型` 无结果、历史提升与失败重载用例。
+
+新增规则须默认保守：`ScenarioDetector` 仅在分数达到规则阈值时返回场景，任何负关键词直接抑制规则；`ExpressionContextAnalyzer` 可以为直接调用者保留无场景的已识别情绪与强度。只有 `ExpressionRecommendationEngine` 负责要求非空场景、非空情绪和正强度后再生成候选；`人工智能发展`、`python开发`、`机器学习模型` 仍必须作为引擎层无误触发回归样例。失败重载必须有三个各含 `scenario.json`、`emotion.json`、`expression_map.json` 的区分性目录，分别令其中一个文件失败；断言每个错误提及该文件，并使用能暴露后来失败前场景替换的探针，逐项比较重载前后的完整结果列表（text、expression、emotion、type、score、intensity、user_preference、顺序）。外部颜文字导入只能用 `tools/expression_builder/import_expression_sources.py` 生成审计报告与人工审核 JSON，绝不直接覆盖 `data/expression/kaomoji.dict` 或 `.ndict`。实现与测试规范见 `docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md`。

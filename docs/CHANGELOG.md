@@ -1,7 +1,13 @@
 # 变更日志
 
-## Unreleased — 表达推荐基础（Phase 1–3）
+## Unreleased — 表达推荐基础（Phase 1–4）
 
+### Task 4
+
+- **宿主显式推荐引擎** — 新增 `ExpressionRecommendationEngine`；只由拥有完整文本的宿主显式调用，未接入实时拼音 `CandidatePipeline`。`Recommend()` 严格门控空文本、缺失 ranker、无场景、无情绪及非正强度 Context，随后依序查知识库、生成候选，并仅委托既有 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker` 排序；未增加第二套最终评分。
+- **原子目录加载与生命周期** — `LoadDataDirectory()` 使用 `std::filesystem::path` 组合并在临时 `ScenarioDetector`、`ExpressionContextAnalyzer`、`ExpressionKnowledgeBase` 中加载 `scenario.json`、`emotion.json`、`expression_map.json`；任一失败的错误消息含失败文件名，旧有效状态不被覆盖。移动完成后重新绑定 Analyzer 的内部 `ScenarioDetector` 指针。`ExpressionRecommendationEngine` 明确删除复制/移动构造与赋值，禁止复制 Analyzer 的非拥有 detector 指针而产生悬空引用。
+- **受控映射校正** — production success 的 `🎉` 允许强度 `1.0` 起推荐；complaint 的受信任场景 hint 收敛为 `anger`，从而与既有保守 Context Analyzer 和 Task 4 明确输入一致，不修改 Analyzer 或排序实现。
+- **TDD 与验证** — 2026-07-30 先新增编译期值语义断言并确认 focused target RED；GREEN 后，独立 CTest `expression-recommendation-unit` 1/1 通过，direct executable 33/33 OK。失败重载用三个区分性目录分别拒绝 scenario、emotion、expression map；每个错误含对应文件名，并用会暴露提前场景替换的探针逐字段比较完整 `RankedExpression` 列表（text、expression、emotion、type、score、intensity、user_preference、顺序）保持不变。
 ### Task 3
 
 - **表达知识库与受审映射** — 新增 `ExpressionKnowledgeBase`，严格校验 version 1 的 `mappings`、唯一 `(scenario, emotion)`、emoji/kaomoji 类型、`[0,1]` 有限分数及 `[1,3]` 强度边界；唯一 pair 使用结构化键，含 `\u001f` 的不同 pair 不会碰撞；失败重载保留既有有效状态，查询仅精确场景+情绪并保留 JSON 顺序。

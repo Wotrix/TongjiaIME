@@ -13,7 +13,7 @@
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 开发指南与构建说明 |
 | [language_model.md](docs/language_model.md) | N-gram 语言模型架构与训练 |
 | [ranking.md](docs/ranking.md) | 候选排序与 Unified Ranking Layer 说明 |
-| [Expression Recommendation 设计](docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md) | 已确认、待实施的整句语义表达推荐设计 |
+| [Expression Recommendation 设计](docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md) | 整句语义表达推荐设计；Task 4 宿主显式引擎已实现 |
 | [ROADMAP.md](docs/ROADMAP.md) | 路线图 |
 | [release_v0.2.md](docs/release_v0.2.md) | v0.2 发布说明 |
 
@@ -24,10 +24,11 @@
 | 词库运行时 | .ndict + DAT Trie，200 万级词库，mmap 加载 |
 | 解码器 | DAG + Viterbi Top-K |
 | 候选排序 | `CandidateRanker` 与 `ExpressionRanker` 均为兼容 Facade：FeatureExtractor 提取 Feature，UnifiedRanker 计算最终分数，保留既有 API 与稳定排序 |
+| 整句表达推荐 | `ExpressionRecommendationEngine` 由宿主对完整文本显式调用；原子加载 `data/expression`，并仅经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker` 排序 |
 | 语言模型 | 本地部署资源为 `data/language/nian.nrgm`；生产 `.nrgm` 二进制不提交 Git，由 Release / 制品渠道提供；未来通过 Provider 接入统一排序层 |
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 | 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
-| Expression Recommendation | Task 1–3 已完成：严格 JSON、保守场景/Context、严格 `ExpressionKnowledgeBase` 与受审 `scenario.json` / `expression_map.json`，以及候选生成；尚未实现宿主引擎，也不进入实时拼音 CandidatePipeline |
+| Expression Recommendation | Task 1–4 已完成：严格 JSON、保守场景/Context、严格 `ExpressionKnowledgeBase`、候选生成与 `ExpressionRecommendationEngine`；宿主仅对完整文本显式调用，不进入实时拼音 `CandidatePipeline` |
 
 ## 验证
 
@@ -35,7 +36,7 @@
 - C++ ngram runtime ctest：1/1 passed
 - 合并后定向 C++ 验证：Unified Ranking 13 项 + UserDictionary Storage 4 项通过
 - `CompositeLanguageModel` 的完整公开头文件已恢复，`nian_core` 可在关闭测试的配置下构建；完整 `nian_tests` CMake 目标仍受既有缺失测试源文件阻塞，详见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，本次未删除、隐藏或替代这些条目
-- 表达推荐定向 CTest（2026-07-30）：`expression-recommendation-unit` 为 1/1 通过；知识库部分以表驱动 fixture 经真实文件加载覆盖根/version/mappings、映射与表达对象、空值、重复 pair、分数及强度边界等严格拒绝路径，并覆盖 JSON 表达顺序、默认/包含性强度边界、失败重载字段保持和含 `\u001f` 的结构化 pair；候选部分覆盖格式化、去重、情绪写回及基础分 Clamp。目标关闭默认测试、单独链接 `nian_core`，不更改 `tests/CMakeLists.txt`，既有 `unit/test_expression.cpp` 缺失仍保持可见
+- 表达推荐定向 CTest（2026-07-30）：`expression-recommendation-unit` 为 1/1 通过（direct executable 33/33 OK）。编译期断言禁止 `ExpressionRecommendationEngine` 的复制/移动，避免 Analyzer 的非拥有 `ScenarioDetector` 指针悬空；三个区分性失败目录分别覆盖 `scenario.json`、`emotion.json`、`expression_map.json`，每个错误含对应文件名，并以可观察提前替换场景的探针逐项确认完整推荐列表的 text、expression、emotion、type、score、intensity、user_preference 与顺序不变。目标关闭默认测试、单独链接 `nian_core`，不更改 `tests/CMakeLists.txt`，既有 `unit/test_expression.cpp` 缺失仍保持可见。
 - 语言模型：`data/language/nian.nrgm` 是本地部署资源；生产 `.nrgm` 二进制不进入 Git。Unified Ranking 尚未注入该模型，LM Feature 默认仍为 `0`
 
 ## 构建
@@ -58,7 +59,7 @@ cmake --build build-expression-recommendation --target nian_expression_recommend
 ctest --test-dir build-expression-recommendation -R expression-recommendation-unit --output-on-failure
 ```
 
-该独立目标默认关闭，验证 `src/input/expression/expression_json.*`、`ExpressionKnowledgeBase` 与 `ExpressionCandidateGenerator`；知识图只接受版本 1、非空精确 `(scenario, emotion)` 映射及受限 emoji/kaomoji 类型，唯一 pair 使用结构化键而非控制字符拼接，加载失败不会污染现有有效状态。生成器仅将 emoji 映射为 append、kaomoji 映射为 suffix 并 Clamp 基础分，仍由未来宿主经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker` 完成最终排序。它不替代完整 `nian_tests`，后者现有测试列表仍因缺少 `tests/unit/test_expression.cpp` 配置失败。
+该独立目标默认关闭，验证 `src/input/expression/expression_json.*`、`ExpressionKnowledgeBase` 与 `ExpressionCandidateGenerator`；知识图只接受版本 1、非空精确 `(scenario, emotion)` 映射及受限 emoji/kaomoji 类型，唯一 pair 使用结构化键而非控制字符拼接，加载失败不会污染现有有效状态。生成器仅将 emoji 映射为 append、kaomoji 映射为 suffix 并 Clamp 基础分；宿主可显式调用 `ExpressionRecommendationEngine`，其按 `emotion.json`、`scenario.json`、`expression_map.json` 的临时对象全量加载且仅在全部成功后替换状态，门控无文本、无 ranker、无场景、无情绪或非正强度，并唯一委托 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker` 完成最终排序。它不替代完整 `nian_tests`，后者现有测试列表仍因缺少 `tests/unit/test_expression.cpp` 配置失败。
 
 ## Unified Ranking Layer（Feature 提取与唯一公式已实现）
 

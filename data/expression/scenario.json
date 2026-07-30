@@ -1,5 +1,5 @@
 {"version":1,"scenarios":[
 {"name":"success","keywords":["完成","成功","搞定","做完","项目"],"compound_patterns":[["终于","完成"],["终于","做完"],["项目","搞定"]],"negative_keywords":["情况","进度","完成度","说明"],"minimum_confidence":1.2,"emotion_hints":["joy"]},
-{"name":"complaint","keywords":["bug","又来了","烦","报错"],"compound_patterns":[["bug","又来了"],["怎么又","报错"]],"negative_keywords":["修复","分析","文档"],"minimum_confidence":1.2,"emotion_hints":["anger","helpless"]},
+{"name":"complaint","keywords":["bug","又来了","烦","报错"],"compound_patterns":[["bug","又来了"],["怎么又","报错"]],"negative_keywords":["修复","分析","文档"],"minimum_confidence":1.2,"emotion_hints":["anger"]},
 {"name":"thanks","keywords":["谢谢","感谢","帮助"],"compound_patterns":[["谢谢","帮助"],["感谢","帮助"]],"negative_keywords":[],"minimum_confidence":1.2,"emotion_hints":["gratitude"]}
 ]}

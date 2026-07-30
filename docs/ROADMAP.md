@@ -62,11 +62,11 @@
 - ✅ `ExpressionRanker` Facade：保持 `SetHistory()` / `Rank()` API；`RankedExpression::score` 仅来自 `FeatureExtractor::extract_expression()` 与 `UnifiedRanker::score()`，使用稳定排序并且不会影响普通候选的评分。
 - ⏳ 未来 `nian.nrgm`：本地部署资源固定为 `data/language/nian.nrgm`，生产 `.nrgm` 二进制通过 Release / 制品渠道分发且不提交 Git；由 runtime-owned `NrgmLanguageModelFeatureProvider` 持有加载运行时，非拥有注入 `FeatureExtractor`。原始证据校准到有限 `[0,1]`，缺模型／仅 OOV／无效数值为 `0.0`。仅 `RankingConfig::language_model_weight` 控制 LM，未来 Context Provider 同样对应 `context_score` / `context_weight`；不修改 Decoder、ExpressionProvider、`.ndict`、词加载、`RankingFeature` 或 `UnifiedRanker`。
 
-## Expression Recommendation Engine — 第一阶段进行中
+## Expression Recommendation Engine — Task 4 已完成
 
 - ✅ Task 1 JSON 基础：私有严格 `expression_json.*` 已完成，并通过默认关闭的独立 `expression-recommendation-unit` CTest；不改动实时拼音流程、词典或既有表达 Provider / Ranker。
 - ✅ Task 2 Context 基础：私有 `ScenarioDetector` 严格加载版本化规则、以复合证据/负关键词/阈值保守判定；`ExpressionContextAnalyzer` 复用且不修改 `EmotionDetector`，保留无场景的已识别情绪和强度。
 - ✅ Task 3 知识与候选基础：`ExpressionKnowledgeBase` 严格加载且仅精确 `(scenario, emotion)` / 强度匹配受审映射，使用结构化 pair 避免控制字符碰撞，失败不污染已加载状态；表驱动真实加载测试覆盖 schema 拒绝、JSON 顺序、强度默认/边界和重载字段保持。`ExpressionCandidateGenerator` 按既有 Provider 格式生成、去重、写回 context emotion，并仅 Clamp 基础分数。新增 production success / complaint / thanks 的 `scenario.json` 与 `expression_map.json`，不改 `emoji.dict`、`kaomoji.dict`，不接入实时输入。
-- ⏳ `ExpressionRecommendationEngine`：宿主显式对完整文本调用，届时才拒绝无场景、无情绪或非正强度 Context；不改变实时拼音 CandidatePipeline。
+- ✅ Task 4 `ExpressionRecommendationEngine`：宿主显式对完整文本调用；临时加载三个受审 JSON 后原子替换状态，失败含文件名并保持旧状态；明确删除复制/移动值语义以保护 Analyzer 的非拥有 detector 指针；三组区分性失败目录验证 scenario/emotion/expression map 失败后的完整 `RankedExpression` 列表（text、expression、emotion、type、score、intensity、user_preference、顺序）不变；拒绝无场景、无情绪或非正强度 Context，不改变实时拼音 `CandidatePipeline`。
 - ⏳ 导入审计：分析 2,120 条外部原始记录（1,405 条去重颜文字），只生成报告和人工审核文件，不自动导入。
-- ⏳ 排序：新候选复用 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，用户历史继续以正向 `user_score` 影响排序。
+- ✅ 排序复用：Task 4 新候选唯一经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，用户历史继续以正向 `user_score` 影响排序。

@@ -89,6 +89,7 @@ target_sources(nian_core
         src/input/expression/expression_context_analyzer.cpp
         src/input/expression/expression_knowledge_base.cpp
         src/input/expression/expression_candidate_generator.cpp
+        src/input/expression/expression_recommendation_engine.cpp
 
         # input
         src/input/pinyin/engine.cpp
