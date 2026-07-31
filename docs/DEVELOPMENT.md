@@ -19,6 +19,10 @@ ninja -C build nian_ngram_runtime_eval
 ctest --test-dir build -R ngram-runtime-eval
 ```
 
+## 本地运行时词库
+
+`data/dictionary/runtime/core.ndict` 是本地/Release 提供的大体积词库制品，已被 Git 忽略。需要真实大词库时，将制品放置在该路径；不要将其加入提交。
+
 ## 测试
 ```powershell
 # Python 全量测试

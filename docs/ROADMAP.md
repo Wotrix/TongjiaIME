@@ -15,7 +15,7 @@
 
 ## v0.2 — 词典引擎 ✅
 
-- 大规模真实词库接入（2M+ entries）
+- 大规模真实词库接入（2M+ entries；`data/dictionary/runtime/core.ndict` 作为本地/Release 制品分发，不提交 Git）
 - NLF v1 离线构建管线
 - mmap 词库加载
 - DAT Trie（双数组 Trie）索引

@@ -21,7 +21,7 @@
 
 | 模块 | 说明 |
 |------|------|
-| 词库运行时 | .ndict + DAT Trie，200 万级词库，mmap 加载 |
+| 词库运行时 | `.ndict` + DAT Trie，200 万级词库，mmap 加载；`data/dictionary/runtime/core.ndict` 为本地/Release 资源，不提交 Git |
 | 解码器 | DAG + Viterbi Top-K |
 | 候选排序 | `CandidateRanker` 与 `ExpressionRanker` 均为兼容 Facade：FeatureExtractor 提取 Feature，UnifiedRanker 计算最终分数，保留既有 API 与稳定排序 |
 | 整句表达推荐 | `ExpressionRecommendationEngine` 由宿主对完整文本显式调用；原子加载 `data/expression`，并仅经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker` 排序 |

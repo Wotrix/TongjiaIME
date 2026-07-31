@@ -37,6 +37,10 @@ C ABI 对外接口（extern "C" + 不透明句柄）
 
 详见 `language_model.md`。
 
+## 运行时词库制品
+
+`data/dictionary/runtime/core.ndict` 是大体积本地运行时词库，由 Release / 制品渠道分发，不进入 Git 历史。核心词典加载接口保持不变；开发或部署时将该文件放回同一路径即可。
+
 ## 用户词典存储
 
 `UserDictionary` 只依赖纯 C++ 的 `IUserDictionaryStorage`，并将词频与最近使用时间作为 `UserEntry` 集合交给 Storage 加载和保存：
