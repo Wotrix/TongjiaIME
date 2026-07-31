@@ -66,7 +66,7 @@ void test_ninekey_limit() {
 
 void test_ninekey_zhongguo() {
     auto dict = build_test_dict();
-    auto result = dict.search_ninekey("94664", 10);
+    auto result = dict.search_ninekey("94664486", 10);
     assert(!result.entries.empty());
     assert(result.entries[0].word == "中国");
     printf("[  OK  ] ninekey_zhongguo: %s\n", result.entries[0].word.c_str());

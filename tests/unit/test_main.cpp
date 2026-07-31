@@ -603,6 +603,7 @@ void test_ninekey_zhongguo();
             continue;
         }
         printf("[ RUN  ] %s\n", g_tests[i].name);
+        fflush(stdout);
         g_tests[i].func();
     }
 

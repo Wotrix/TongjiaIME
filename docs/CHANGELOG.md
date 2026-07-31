@@ -1,5 +1,11 @@
 # 变更日志
 
+## Unreleased — 核心测试基线恢复与 Windows x64 验证
+
+- **测试配置与夹具同步** — 移除 `nian_tests` 中不存在的测试源文件引用；将词典资源、`.ndict` 稀疏终止记录、简拼记录及九键输入断言同步到当前运行时契约，避免过期 fixture 与资源重命名导致的假失败。
+- **Windows x64 复核** — 清理并重建 `nian_core` 后，`nian_tests.exe` 直接运行正常退出（`Total: 200`）；构建 `nian_tests` 与 `nian_ngram_runtime_eval` 后，CTest 为 2/2 通过。Python 基线为 74 passed、25 skipped。
+- **范围边界** — 未修改 Expression、Ranking、Language Model、Dictionary 的业务实现；本仓库没有 Windows TSF COM/Text Service 源码，以上验证不等同于 TSF 平台适配完成。
+
 ## Unreleased — 表达推荐基础（Phase 1–6）
 
 ### Task 6

@@ -28,7 +28,7 @@ using nian::input::lexicon::NdictJianpinRecord;
 using nian::input::lexicon::NdictPrefixTopKRangeRecord;
 using nian::input::lexicon::NdictSection;
 using nian::input::lexicon::NdictSectionType;
-using nian::input::lexicon::NdictTerminalRecord;
+using nian::input::lexicon::NdictSparseTerminalRecord;
 
 class VectorResource final : public nian::input::lexicon::ReadOnlyResource {
 public:
@@ -76,8 +76,6 @@ std::vector<uint8_t> MakeFixtureNdict() {
     constexpr size_t kStateCount = 1216;
     std::vector<uint32_t> base(kStateCount, 0);
     std::vector<uint32_t> check(kStateCount, 0);
-    std::vector<NdictTerminalRecord> terminal(kStateCount);
-
     const auto add_edge = [&](uint32_t parent, uint32_t parent_base, char character) {
         const uint32_t child = parent_base + static_cast<uint32_t>(character - 'a' + 1);
         base[parent] = parent_base;
@@ -100,12 +98,14 @@ std::vector<uint8_t> MakeFixtureNdict() {
     const uint32_t zg_u = add_edge(zg_g2, 1100, 'u');
     const uint32_t zg_o2 = add_edge(zg_u, 1200, 'o');
 
-    terminal[ni_o] = NdictTerminalRecord{0, 2, 0};
-    terminal[zg_o2] = NdictTerminalRecord{2, 1, 0};
+    const std::vector<NdictSparseTerminalRecord> terminal = {
+        NdictSparseTerminalRecord{ni_o, 0, 2},
+        NdictSparseTerminalRecord{zg_o2, 2, 1},
+    };
 
     std::vector<NdictPrefixTopKRangeRecord> prefix_top_k(kStateCount);
     const auto set_top_k = [&prefix_top_k](uint32_t state, uint32_t begin, uint16_t count) {
-        prefix_top_k[state] = NdictPrefixTopKRangeRecord{begin, count, 0};
+        prefix_top_k[state] = NdictPrefixTopKRangeRecord{begin, count};
     };
     set_top_k(1, 0, 3);
     set_top_k(ni_n, 3, 2);
@@ -131,9 +131,9 @@ std::vector<uint8_t> MakeFixtureNdict() {
         NdictEntryRecord{12, 6, 90, 0, 0},
     };
     const std::vector<NdictJianpinRecord> jianpin_index = {
-        NdictJianpinRecord{0, 2, 0, 0, 2, 5, 0},
-        NdictJianpinRecord{7, 2, 0, 1, 9, 5, 0},
-        NdictJianpinRecord{14, 2, 0, 2, 16, 8, 0},
+        NdictJianpinRecord{0, 2, 0, 2, 5},
+        NdictJianpinRecord{7, 2, 1, 9, 5},
+        NdictJianpinRecord{14, 2, 2, 16, 8},
     };
     const std::string jianpin_blob = "nhnihaonhnihaozgzhongguo";
 
@@ -157,9 +157,9 @@ std::vector<uint8_t> MakeFixtureNdict() {
                      base.size() * sizeof(uint32_t), base.size(), sizeof(uint32_t)},
         NdictSection{NdictSectionType::DatCheck, 0, check_offset,
                      check.size() * sizeof(uint32_t), check.size(), sizeof(uint32_t)},
-        NdictSection{NdictSectionType::Terminal, 0, terminal_offset,
-                     terminal.size() * sizeof(NdictTerminalRecord), terminal.size(),
-                     sizeof(NdictTerminalRecord)},
+        NdictSection{NdictSectionType::SparseTerminal, 0, terminal_offset,
+                     terminal.size() * sizeof(NdictSparseTerminalRecord), terminal.size(),
+                     sizeof(NdictSparseTerminalRecord)},
         NdictSection{NdictSectionType::Entry, 0, entry_offset,
                      entries.size() * sizeof(NdictEntryRecord), entries.size(),
                      sizeof(NdictEntryRecord)},

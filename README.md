@@ -29,14 +29,15 @@
 | 训练流水线 | Wikipedia → pyngram → .ngram |
 | 用户词典 | `IUserDictionaryStorage` 注入；内存与 TSV 文件存储 |
 | Expression Recommendation | Phase 1–6 已完成：严格 JSON、保守场景/Context、`ExpressionKnowledgeBase`、候选生成、宿主显式 `ExpressionRecommendationEngine`、只读颜文字导入审计与兼容性验证；不进入实时拼音 `CandidatePipeline`，不自动写生产词库 |
+| 平台适配 | 核心引擎保持零平台依赖；Windows TSF、macOS、Android、iOS 适配属于 v0.4，当前仓库未包含 TSF COM/Text Service 实现 |
 
 ## 验证
 
 - Python 测试（2026-07-30）：74 passed, 25 skipped
 - C++ ngram runtime ctest：1/1 passed
 - 合并后定向 C++ 验证：Unified Ranking 13 项 + UserDictionary Storage 4 项通过
-- `CompositeLanguageModel` 的完整公开头文件已恢复，`nian_core` 可在关闭测试的配置下构建；完整 `nian_tests` CMake 目标仍受既有缺失测试源文件阻塞，详见 [DEVELOPMENT.md](docs/DEVELOPMENT.md)，本次未删除、隐藏或替代这些条目
-- 表达推荐 Phase 6 验证（2026-07-31）：干净配置的 `expression-recommendation-unit` CTest 为 1/1 通过；导入审计 pytest 为 2/2 通过；ngram / pyngram 基线为 74 passed、25 skipped。该定向目标独立链接 `nian_core`，不更改 `tests/CMakeLists.txt`。`NIAN_BUILD_TESTS=ON` 仍如实在配置阶段被既有缺失的 `unit/test_expression.cpp` 阻塞；`unit/test_composite_language_model.cpp` 引用仍保留在该测试列表中，未删除、隐藏或补 stub。
+- Windows x64 完整 C++ 验证（2026-07-31）：在 x64 MSVC 环境清理重建后，`nian_tests.exe` 直接运行正常退出（`Total: 200`）；构建 `nian_tests` 与 `nian_ngram_runtime_eval` 后，`ctest --output-on-failure` 为 2/2 通过。测试配置和 fixture 已同步到当前仓库实际文件及 `.ndict` 格式；该结果只覆盖核心引擎，不代表 TSF 平台适配已经实现。
+- 表达推荐 Phase 6 验证（2026-07-31）：干净配置的 `expression-recommendation-unit` CTest 为 1/1 通过；导入审计 pytest 为 2/2 通过；ngram / pyngram 基线为 74 passed、25 skipped。完整 `nian_tests` 目标现已恢复并纳入上述 Windows x64 验证。
 - 颜文字导入审计（2026-07-31）：`tools/expression_builder/tests/test_import_expression_sources.py` 为 2/2 通过；对五个固定外部文件的实际只读审计得到 2,120 条原始/可解析记录、1,405 条去重表达、21 条与生产词库重叠、1,384 条生产词典之外的新表达、715 次冲突和 5 条缺少 trigger 的记录。仅在 `--output-dir` 生成 `expression_import_report.json`、`expression_review.json`，不自动写入 `data/expression/kaomoji.dict` 或 `emoji.dict`。
 - 语言模型：`data/language/nian.nrgm` 是本地部署资源；生产 `.nrgm` 二进制不进入 Git。Unified Ranking 尚未注入该模型，LM Feature 默认仍为 `0`
 

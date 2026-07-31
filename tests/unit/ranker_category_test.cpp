@@ -3,9 +3,7 @@
 
 #include <cassert>
 
-namespace {
 #include "../../src/input/ranker/candidate_score.h"
-}
 
 using namespace nian::input::ranker;
 

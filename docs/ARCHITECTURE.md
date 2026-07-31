@@ -4,6 +4,8 @@
 
 ```
 各平台适配层（TSF / Cocoa / Android / iOS）
+
+核心引擎不依赖任何平台 API；平台适配层通过 C ABI / Engine 接入。当前仓库只包含核心引擎，尚未包含 Windows TSF COM/Text Service、Cocoa、Android 或 iOS 的具体实现，因此核心测试通过不代表 TSF 宿主集成已完成。
   |
 C ABI 对外接口（extern "C" + 不透明句柄）
   |
@@ -96,4 +98,4 @@ Context 以规范化 `emotion`、`scenario`、`intensity` 与可解释 `keywords
 
 ## 合并后验证与已知限制
 
-截至 2026-07-31，Phase 6 干净配置的表达推荐定向 CTest 为 `1/1 passed`，导入审计 pytest 为 `2/2 passed`；ngram / pyngram Python 基线为 `74 passed, 25 skipped`，ngram runtime CTest 为 `1/1 passed`。`src/input/language/composite_language_model.h` 已恢复其既有 `CompositeModelEntry`、`CompositeLMConfig` 和 `CompositeLanguageModel final : public ILanguageModel` 契约，使 `nian_core` 的复合语言模型实现重新具备可编译的公开接口。完整 `nian_tests` CMake 目标仍受既有缺失的 `tests/unit/test_expression.cpp` 与 `tests/unit/test_composite_language_model.cpp` 阻塞；这些问题未通过删除、隐藏或 stub 文件绕过。当前本地部署资源为 `data/language/nian.nrgm`，但它仍只通过 Provider 合约预留给未来排序运行时接入；Unified Ranking 尚未加载或注入该模型。生产二进制不由 Git 跟踪。
+截至 2026-07-31，Phase 6 干净配置的表达推荐定向 CTest 为 `1/1 passed`，导入审计 pytest 为 `2/2 passed`；ngram / pyngram Python 基线为 `74 passed, 25 skipped`，ngram runtime CTest 为 `1/1 passed`。`src/input/language/composite_language_model.h` 已恢复其既有 `CompositeModelEntry`、`CompositeLMConfig` 和 `CompositeLanguageModel final : public ILanguageModel` 契约，使 `nian_core` 的复合语言模型实现重新具备可编译的公开接口。完整 `nian_tests` CMake 目标已恢复：移除了不存在的源文件注册，并将测试 fixture 同步到当前资源与 `.ndict` 格式。在 Windows x64 MSVC 环境中，`nian_tests.exe` 直接运行正常退出（`Total: 200`），连同 ngram runtime 的 CTest 为 `2/2 passed`。该验证仅覆盖核心引擎；TSF 平台实现仍不在当前仓库。当前本地部署资源为 `data/language/nian.nrgm`，但它仍只通过 Provider 合约预留给未来排序运行时接入；Unified Ranking 尚未加载或注入该模型。生产二进制不由 Git 跟踪。

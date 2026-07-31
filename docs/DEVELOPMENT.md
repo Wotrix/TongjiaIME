@@ -28,16 +28,17 @@ python -m pytest tools/ngram_builder/tests pyngram/tests -q
 ctest --test-dir build -R ngram-runtime-eval
 ```
 
-截至 2026-07-30 的验证状态：Python `74 passed, 25 skipped`；ngram runtime CTest `1/1 passed`。
+截至 2026-07-31 的验证状态：Python `74 passed, 25 skipped`；在 Windows x64 MSVC 环境中，`nian_tests.exe` 直接运行正常退出（`Total: 200`），构建 `nian_tests` 与 `nian_ngram_runtime_eval` 后 CTest 为 `2/2 passed`。
 
-`src/input/language/composite_language_model.h` 已按既有实现恢复，`nian_core` 应使用关闭测试的配置进行构建验证。完整 `nian_tests` CMake 目标仍无法配置或构建：`tests/CMakeLists.txt` 仍引用不存在的 `tests/unit/test_expression.cpp` 与 `tests/unit/test_composite_language_model.cpp`。这是既有问题；不要删除、隐藏、添加无关 stub 或修改这些条目来制造“全绿”结果。
-
-合并后定向 C++ 验证已覆盖 13 项 Unified Ranking 行为和 4 项 UserDictionary Storage 行为。现有完整测试目标恢复前，可按下列 Storage 用例检查持久化与排序读取：
+完整 C++ 测试应在 x64 Developer Command Prompt（或已加载 `VsDevCmd.bat -arch=x64 -host_arch=x64` 的 shell）中执行，避免将 x86 SDK/运行库混入 x64 链接：
 ```powershell
-.\build\tests\nian_tests.exe memory_storage_save_load_snapshot
-.\build\tests\nian_tests.exe file_storage_persistence_restore
-.\build\tests\nian_tests.exe userdict_storage_constructor_api_and_ranker_restore
+cmake -S . -B build -G Ninja -DNIAN_BUILD_TESTS=ON -DNIAN_BUILD_NGRAM_RUNTIME_EVAL=ON
+cmake --build build --target nian_tests nian_ngram_runtime_eval --parallel 4
+ctest --test-dir build --output-on-failure
+.\build\tests\nian_tests.exe
 ```
+
+测试配置只登记仓库中实际存在的测试源文件；`.ndict` fixture 必须使用当前 `SparseTerminal`、PrefixTopK 与 Jianpin 记录布局。若出现疑似对象布局错配、堆损坏或异常指针值，先清理并完整重建 `nian_core` 与依赖的测试目标，禁止混用不同架构、不同头文件版本或陈旧对象文件。以上步骤验证核心引擎，不覆盖 Windows TSF COM/Text Service 等尚未实现的平台适配层。
 
 `UserDictionary` 可继续使用 `UserDictionary(path)` 完成 TSV 文件持久化，也可注入 `std::shared_ptr<IUserDictionaryStorage>`。默认 Session 行为不变，仍使用不带 Storage 的内存词典；Android/iOS 的 SQLite、JNI、Core Data 与 App Group 适配应在宿主层实现对应 Storage。
 

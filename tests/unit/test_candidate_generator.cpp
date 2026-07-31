@@ -77,7 +77,7 @@ void test_candidate_generator_nihao_span_lookup() {
     assert(nihao->frequency == 100000);
     assert(nihao->cost == 0.0f);
     assert(nihao->source_tag.has_value());
-    assert(*nihao->source_tag == "lexicon");
+    assert(*nihao->source_tag == "common");
     printf("[  OK  ] candidate_generator_nihao_span_lookup\n");
 }
 

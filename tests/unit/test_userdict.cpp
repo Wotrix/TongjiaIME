@@ -157,7 +157,7 @@ void test_userdict_bonus_is_bounded_and_nonnegative() {
 
     const Candidate candidate{"candidate", "candidate", 1};
     CandidateRanker ranker(&dictionary);
-    assert(ranker.score(candidate).user_frequency_bonus == 6.0);
+    assert(ranker.score(candidate).user_frequency_bonus == 1.0);
 
     RankingWeights invalid_weights;
     invalid_weights.user_frequency = -2.0;

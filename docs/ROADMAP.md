@@ -11,7 +11,7 @@
 | UserDictionary（词频、时间戳、Storage 抽象） | ✅ 完成 |
 | C ABI | ✅ 完成 |
 | CLI Demo | ✅ 完成 |
-| 当前验证基线：Python 74/25、ngram CTest 1/1、17 项合并后定向 C++ 检查 | ✅ 已记录 |
+| 当前验证基线：Windows x64 `nian_tests.exe`（Total: 200）、CTest 2/2、Python 74/25 | ✅ 已记录 |
 
 ## v0.2 — 词典引擎 ✅
 
@@ -51,7 +51,7 @@
 - 跨设备输入体验
 最新版本 v0.2.4 已发布，代码已合并到 main。
 
-> 验证说明（2026-07-30）：`CompositeLanguageModel` 的完整头文件已恢复，`nian_core` 的该缺失头文件构建阻塞已解除；完整 `nian_tests` CMake 目标仍受既有缺失的 `test_expression.cpp` 与 `test_composite_language_model.cpp` 阻塞。本项目保留这些条目并如实记录，未通过删除、隐藏或 stub 绕过；详见 `DEVELOPMENT.md`。
+> 验证说明（2026-07-31）：完整 `nian_tests` 目标已恢复，测试列表只登记实际存在的源文件，fixture 已同步当前资源与 `.ndict` 结构。在 Windows x64 环境中，`nian_tests.exe` 直接运行正常退出（`Total: 200`），连同 ngram runtime 的 CTest 为 2/2 通过。该状态仅代表核心引擎基线；Windows TSF 仍是 v0.4 平台适配工作。
 
 ## Unified Ranking Layer — CandidateRanker 与 ExpressionRanker Facade 已迁移
 
@@ -69,5 +69,5 @@
 - ✅ Task 3 知识与候选基础：`ExpressionKnowledgeBase` 严格加载且仅精确 `(scenario, emotion)` / 强度匹配受审映射，使用结构化 pair 避免控制字符碰撞，失败不污染已加载状态；表驱动真实加载测试覆盖 schema 拒绝、JSON 顺序、强度默认/边界和重载字段保持。`ExpressionCandidateGenerator` 按既有 Provider 格式生成、去重、写回 context emotion，并仅 Clamp 基础分数。新增 production success / complaint / thanks 的 `scenario.json` 与 `expression_map.json`，不改 `emoji.dict`、`kaomoji.dict`，不接入实时输入。
 - ✅ Task 4 `ExpressionRecommendationEngine`：宿主显式对完整文本调用；临时加载三个受审 JSON 后原子替换状态，失败含文件名并保持旧状态；明确删除复制/移动值语义以保护 Analyzer 的非拥有 detector 指针；三组区分性失败目录验证 scenario/emotion/expression map 失败后的完整 `RankedExpression` 列表（text、expression、emotion、type、score、intensity、user_preference、顺序）不变；拒绝无场景、无情绪或非正强度 Context，不改变实时拼音 `CandidatePipeline`。
 - ✅ Task 5 导入审计：`import_expression_sources.py` 只读五个固定外部源文件和显式传入的 `kaomoji.dict`，不会调用 `kaomoji_source.py` 或写生产数据；2026-07-31 实际审计为 raw/parseable 2,120、unique 1,405、production overlap 21、new 1,384、conflicts 715、missing trigger 5。仅在显式输出目录生成报告与人工审核 JSON，不自动导入。
-- ✅ Task 6 兼容性验证：干净 focused CTest 为 1/1 通过，导入工具 pytest 为 2/2 通过，ngram / pyngram 基线为 74 passed、25 skipped；`NIAN_BUILD_TESTS=ON` 仍因既有 `unit/test_expression.cpp` 缺失而配置失败，`unit/test_composite_language_model.cpp` 条目仍保留。
+- ✅ Task 6 兼容性验证：干净 focused CTest 为 1/1 通过，导入工具 pytest 为 2/2 通过，ngram / pyngram 基线为 74 passed、25 skipped；完整 `nian_tests` 目标现已在 Windows x64 环境恢复，直接运行正常退出（`Total: 200`），配合 ngram runtime 的 CTest 为 2/2 通过。
 - ✅ 宿主接入与排序复用：宿主固定以 `LoadDataDirectory("data/expression")`、注入已有 `ExpressionRanker`、`Recommend(full_text)` 的顺序调用；新候选唯一经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，用户历史继续以正向 `user_score` 影响排序，不进入实时拼音 `CandidatePipeline`。

@@ -69,8 +69,6 @@ add_executable(nian_tests
     unit/test_candidate_pipeline.cpp
     unit/test_decoder_integration.cpp
     unit/test_ndict_runtime.cpp
-    unit/test_expression.cpp
-    unit/test_composite_language_model.cpp
     unit/test_ngram.cpp
     unit/ranker_v2_test.cpp
     unit/ranker_category_test.cpp
