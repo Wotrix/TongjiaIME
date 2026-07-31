@@ -3,7 +3,7 @@
 
 cmake_minimum_required(VERSION 3.25)
 project(nian-ime
-    VERSION 0.2.0
+    VERSION 0.2.4
     LANGUAGES CXX
     DESCRIPTION "NianIME Cross-Platform Core Engine"
 )

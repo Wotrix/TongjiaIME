@@ -14,6 +14,7 @@ Built on C++17 with zero platform dependencies. Version: **v0.2.4**.
 | [language_model.md](docs/language_model.md) | Language model (Chinese) |
 | [ranking.md](docs/ranking.md) | Unified ranking architecture (Chinese) |
 | [CHANGELOG.md](docs/CHANGELOG.md) | Changelog (Chinese) |
+| [release_v0.2.4.md](docs/release_v0.2.4.md) | v0.2.4 release notes (Chinese) |
 | [ROADMAP.md](docs/ROADMAP.md) | Roadmap (Chinese) |
 
 ## Features

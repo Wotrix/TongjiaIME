@@ -12,6 +12,10 @@ feature branch → commit → test → merge main
 3. 运行与变更范围匹配的测试，并如实记录已知全量测试阻塞
 4. 合并到 main
 
+## 发布版本
+
+当前发布版本为 **v0.2.4**，并以顶层 `CMakeLists.txt` 的 `PROJECT_VERSION` 作为构建版本的唯一来源。GitHub Release 仅发布源码快照；`data/dictionary/runtime/core.ndict` 与 `data/language/nian.nrgm` 仍需通过本地或制品渠道部署。
+
 ## 构建（C++）
 ```powershell
 cmake -B build -GNinja -DNIAN_BUILD_NGRAM_RUNTIME_EVAL=ON

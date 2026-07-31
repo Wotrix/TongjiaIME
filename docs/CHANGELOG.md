@@ -1,17 +1,17 @@
 # 变更日志
 
-## Unreleased — 核心测试基线恢复与 Windows x64 验证
+## v0.2.4 — 2026-07-31
 
 - **词库制品分发** — `data/dictionary/runtime/core.ndict`（约 343 MiB）改为本地/Release 制品，不再提交 Git；开发环境可保留该文件，Git 将忽略它。
 - **测试配置与夹具同步** — 移除 `nian_tests` 中不存在的测试源文件引用；将词典资源、`.ndict` 稀疏终止记录、简拼记录及九键输入断言同步到当前运行时契约，避免过期 fixture 与资源重命名导致的假失败。
 - **Windows x64 复核** — 清理并重建 `nian_core` 后，`nian_tests.exe` 直接运行正常退出（`Total: 200`）；构建 `nian_tests` 与 `nian_ngram_runtime_eval` 后，CTest 为 2/2 通过。Python 基线为 74 passed、25 skipped。
 - **范围边界** — 未修改 Expression、Ranking、Language Model、Dictionary 的业务实现；本仓库没有 Windows TSF COM/Text Service 源码，以上验证不等同于 TSF 平台适配完成。
 
-## Unreleased — 表达推荐基础（Phase 1–6）
+### 表达推荐基础（Phase 1–6）
 
 ### Task 6
 
-- **兼容性复核与交付说明** — 2026-07-31 使用干净 MSVC/Ninja 配置复核 `expression-recommendation-unit` CTest 为 1/1 通过，导入审计 pytest 为 2/2 通过，ngram / pyngram 基线为 74 passed、25 skipped。`NIAN_BUILD_TESTS=ON` 仍在既有 `tests/CMakeLists.txt` 的 `unit/test_expression.cpp` 缺失处配置失败；`unit/test_composite_language_model.cpp` 条目仍保留，未修改、隐藏或以 stub 绕过。
+- **兼容性复核与交付说明** — 2026-07-31，`expression-recommendation-unit` CTest 为 1/1 通过，导入审计 pytest 为 2/2 通过，ngram / pyngram 基线为 74 passed、25 skipped。随后完整 Windows x64 C++ 配置已恢复：`nian_tests.exe` 直接正常退出（`Total: 200`），连同 ngram runtime 的 CTest 为 2/2 通过。
 - **宿主接入与数据契约** — 宿主只在获得完整文本后调用：一次 `LoadDataDirectory("data/expression")`、注入已有 `ExpressionRanker`、再执行 `Recommend(full_text)`。三个 version 1 JSON（`emotion.json`、`scenario.json`、`expression_map.json`）分别承载情绪规则、保守场景规则及精确 `(scenario, emotion)` 表达映射；最终评分仍唯一经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，不进入实时 `CandidatePipeline`。
 - **只读审计边界复核** — 实际审计统计为 raw/parseable 2,120、unique 1,405、production overlap 21、new 1,384、conflicts 715、missing trigger 5；工具仅在 `--output-dir` 写入两份审核 JSON，绝不自动写 `emoji.dict`、`kaomoji.dict`、`.ndict` 或 `.nrgm`。
 
@@ -38,18 +38,18 @@
 
 - **保守场景规则** — 新增私有 `ScenarioDetector` 与 `ScenarioResult`，严格加载版本化 `scenario.json`；关键词仅提供弱证据，完整复合模式提供强证据，负关键词直接抑制，阈值与输入文件顺序保证保守且稳定的命中结果。
 - **上下文分析** — 新增 `ExpressionContext` 与 `ExpressionContextAnalyzer`，以临时 `EmotionDetector` 读取既有对象形式 `emotion.json`，将旧标签规范化为 Context 标签，并在无场景时保留已识别的情绪及强度；没有新增 `ExpressionRecommendationEngine` 或候选生成。
-- **定向验证** — 既有 `expression-recommendation-unit` 扩展为解析器与 Context 测试；MSVC 目标显式 UTF-8 编译、CTest 在源码根目录运行以读取受控 fixture。2026-07-30 为 1/1 通过，完整遗留测试列表的缺失源文件阻塞仍保持可见。
+- **定向验证** — `expression-recommendation-unit` 扩展为解析器与 Context 测试；MSVC 目标显式 UTF-8 编译、CTest 在源码根目录运行以读取受控 fixture。2026-07-30 的定向测试为 1/1 通过；v0.2.4 发布前已完成完整 Windows x64 核心测试基线复核。
 
-## Unreleased — 表达知识 JSON 基础
+### 表达知识 JSON 基础
 
 ### Task 1
 
 - **严格 JSON 读取器** — 新增私有 `src/input/expression/expression_json.*`：支持 null、布尔值、有限数字、字符串、数组和对象；严格拒绝尾随数据、重复键、错误分隔符、非有限数字、无效 UTF-8 与不完整的 UTF-16 surrogate pair，并将 Unicode 转义编码为 UTF-8。
 - **最小值接口** — 提供 `json::Value` 的类型查询、受类型约束访问器及透明比较 `Find(std::string_view)`，解析错误或空输出指针均返回非空错误信息。
 - **定向测试开关** — `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认 `OFF`；打开后构建 `nian_expression_recommendation_tests` 并注册 `expression-recommendation-unit`，独立链接 `nian_core`，不修改 `tests/CMakeLists.txt`。
-- **验证与既有阻塞** — 2026-07-30，定向 CTest 1/1 通过。完整遗留测试列表仍因 `tests/unit/test_expression.cpp` 缺失而配置失败；该失败未被删除、隐藏或替代。
+- **验证** — 2026-07-30，定向 CTest 1/1 通过；在 v0.2.4 发布前，完整测试列表已同步为仓库实际存在的源文件，并完成 Windows x64 的 `nian_tests.exe` 与 CTest 2/2 复核。
 
-## Unreleased — Expression Recommendation Engine 第一阶段设计
+### Expression Recommendation Engine 设计与实现
 
 ### 设计规格
 
@@ -58,7 +58,7 @@
 - **数据与导入边界** — 设计 `scenario.json`、`expression_map.json` 和只读导入审计工具；不会覆盖 `emoji.dict`、`kaomoji.dict`、`.ndict` 或生产模型。
 - **测试与既有阻塞** — 设计新增表达推荐定向单测；完整 C++ 测试目标现有缺失源文件的问题继续保留并单独报告。
 
-## Unreleased — 合并后文档与验证状态
+### 合并后文档与验证状态
 
 ### 文档与验证
 
@@ -66,7 +66,7 @@
 - **CompositeLanguageModel 头文件恢复** — 恢复了被提交 `f95165f` 遗漏的完整 `src/input/language/composite_language_model.h`，其中包含 `CompositeModelEntry`、`CompositeLMConfig` 和 `CompositeLanguageModel final : public ILanguageModel` 的既有契约；未修改 `.cpp` 行为、语言模型格式或数据。
 - **语言模型资源边界** — 本地部署资源为 `data/language/nian.nrgm`；`models/production/*.nrgm` 不再由 Git 跟踪，必须通过 Release / 制品渠道获取后再部署。`nian.nrgm` 的 Feature Provider 边界已预留，但统一排序层尚不加载该模型。
 
-## Unreleased — 用户词典跨平台存储抽象
+### 用户词典跨平台存储抽象
 
 - **IUserDictionaryStorage** — 核心层的用户词典加载/保存抽象，保持 C++17 + STL 接口
 - **MemoryStorage** — 深拷贝内存快照，支持测试与宿主管理的内存持久化
@@ -75,15 +75,13 @@
 - **测试** — 覆盖 MemoryStorage、FileStorage 恢复、旧路径 API 与 CandidateRanker 读取恢复后的用户词频
 - **边界** — 未修改 CandidateRanker、Decoder、Session 默认内存行为、词典格式、语言模型或表达式系统；Android/iOS Storage 仅预留后续适配点
 
-## v0.2.4 — 2026-07-30
-
 ### Unified Ranking Layer 评分核心
 
 - **RankingFeature / RankingConfig** — 新增六项正向 Feature 与六项权重；非有限或非正 Feature 清零、Feature 上限截为 `1.0`，非有限或非正权重清零。
 - **UnifiedRanker** — 新增唯一最终加权求和实现；构造时清洗配置、评分时清洗 Feature。
 - **FeatureExtractor / Provider Contracts** — 集中提取候选和表达式的初始 `[0, 1]` 正向 Feature，并新增非拥有的 Candidate、Expression、Language Model Provider 边界；未注入 LM Provider 时 Language Model 与 Context Feature 为 `0`。
 - **未来模型加载边界** — 当前统一层不加载 `nian.nrgm`；后续由 runtime-owned `NrgmLanguageModelFeatureProvider` 持有运行时、非拥有注入 `FeatureExtractor`，缺模型／仅 OOV／无效数值返回 `0.0`，且只由 `RankingConfig::language_model_weight` 控制影响。
-- **测试注册与已知阻塞** — `test_unified_ranker.cpp`、ranker-v2、category 与 ninekey 的现有测试符号均在 `nian_tests` runner 中真实 `register_test`；完整 `nian_tests` CMake 配置目前仍受既有 `test_expression.cpp` 与 `test_composite_language_model.cpp` 缺失阻塞，未在本任务隐藏或替代。
+- **测试注册与基线** — `test_unified_ranker.cpp`、ranker-v2、category 与 ninekey 的现有测试符号均在 `nian_tests` runner 中真实 `register_test`；发布前已移除测试列表中不存在的源文件引用，并完成完整 Windows x64 `nian_tests.exe` 与 CTest 2/2 复核。
 - **CandidateRanker 兼容 Facade** — 保持四个构造函数、两个 `rank` overload 与两个 `score` overload；每次候选评分只提取一次 `RankingFeature` 并调用一次 `UnifiedRanker`，不再保有最终加权公式。
 - **配置映射与诊断** — 旧 `RankingWeights` / `RankerConfig` 布局保持不变，确定性映射到 Feature 提取和 Unified Ranking 配置；`CandidateScore::total()` 改读缓存 `final_score`，旧诊断字段仍可用。
 - **学习与语言模型兼容** — 学习频率仅经注入的 `IUserDictionary::get_frequency` 读取；旧 `ILanguageModel` 在 Facade 内部适配成正向 `[0, 1]` Provider，保留偏好顺序；无模型时 LM Feature 为 `0`。

@@ -15,7 +15,8 @@
 | [ranking.md](docs/ranking.md) | 候选排序与 Unified Ranking Layer 说明 |
 | [Expression Recommendation 设计](docs/superpowers/specs/2026-07-30-expression-recommendation-engine-design.md) | 整句语义表达推荐设计与 Phase 6 验证说明 |
 | [ROADMAP.md](docs/ROADMAP.md) | 路线图 |
-| [release_v0.2.md](docs/release_v0.2.md) | v0.2 发布说明 |
+| [release_v0.2.4.md](docs/release_v0.2.4.md) | v0.2.4 发布说明 |
+| [release_v0.2.md](docs/release_v0.2.md) | v0.2 基线发布说明 |
 
 ## 当前状态
 
