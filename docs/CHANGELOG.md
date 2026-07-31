@@ -1,6 +1,12 @@
 # 变更日志
 
-## Unreleased — 表达推荐基础（Phase 1–4）
+## Unreleased — 表达推荐基础（Phase 1–5）
+
+### Task 5
+
+- **只读颜文字导入审计** — 新增仅使用 Python 标准库的 `tools/expression_builder/import_expression_sources.py` 及定向 pytest。它只读取五个固定外部源基名和命令行指定的 `kaomoji.dict`，不调用、导入或修改 `kaomoji_source.py` 转换路径，也不写入 `data/expression`。
+- **确定性报告与人工审核** — 按固定来源顺序解析、精确表达首见去重并记录冲突；仅在 `--output-dir` 创建 `expression_import_report.json` 与 `expression_review.json`，所有条目均标记 `need_review: true`、分类为 `unclassified`。报告 JSON 使用 UTF-8、`ensure_ascii=False`、2 空格缩进及末尾换行。
+- **TDD 与实际审计** — 2026-07-31 先以缺失模块确认 pytest collection RED，GREEN 后 2/2 通过。对 `C:\Users\Wotrix\Desktop\data` 的实际审计得到 2,120 条原始/可解析记录、1,405 条去重表达、1,384 条新表达、715 次冲突及 5 条缺少 trigger 的记录；生成物保留在已忽略的 `build/expression-import-audit`，`kaomoji.dict`、`emoji.dict` 与 CMake 测试定义均未修改。
 
 ### Task 4
 

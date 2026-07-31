@@ -47,7 +47,7 @@ UserDictionary
 
 核心排序读取仍通过既有 `IUserDictionary`，因此 `CandidateRanker`、Decoder 与 Session 主流程不依赖存储实现。Session 的默认用户词典仍为纯内存，未在本次改造中引入平台路径或宿主配置。未来 Android 可实现 SQLite/JNI Storage；iOS 可实现 SQLite、Core Data 或 App Group Storage，且无需修改核心层或 TSV 词典格式。
 
-## 表达推荐基础（Task 1–4）
+## 表达推荐基础（Task 1–5）
 
 `src/input/expression/expression_json.*` 是表达推荐后续知识文件的私有、无 I/O JSON 基础层：游标解析器只在字符串外跳过 JSON 空白，要求对象键唯一且分隔符完整，数字仅通过 `std::strtod` 接受有限值，并处理 JSON 转义、UTF-16 surrogate pair 与 UTF-8 校验。它不调用或改变 `Analyzer`、`CandidatePipeline`、Decoder/DAG/Viterbi、`ExpressionProvider`、`ExpressionRanker`、`CandidateRanker`、`UnifiedRanker` 或用户词典。
 
@@ -56,6 +56,8 @@ Task 2 在同一私有目录增加 `ScenarioDetector`、`ScenarioResult`、`Expr
 Task 3 新增 `ExpressionKnowledgeBase` 和 `ExpressionCandidateGenerator`。知识库从受审版本化 `expression_map.json` 临时解析并仅在完整校验后替换状态：每个非空 `(scenario, emotion)` 唯一，表达条目仅允许 `emoji` / `kaomoji`、有限 `[0,1]` 分数和可选 `[1,3]` 强度范围。`Find()` 仅精确匹配场景与情绪，在强度范围内按 JSON 顺序返回，绝不做 emotion-only fallback。生成器把 emoji 格式化为 append、kaomoji 格式化为 suffix，按表达值首见顺序去重，并只传递经 `ClampUnitScore` 清洗的基础分数；它不乘强度或历史。`ExpressionRecommendationEngine` 将这些候选交给未改动的 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker` 取得唯一最终分数。
 
 Task 4 新增 `ExpressionRecommendationEngine`，但它不是实时拼音链的一环：只有取得完整文本的宿主显式构造并调用它。`LoadDataDirectory()` 用 `std::filesystem::path` 拼接 `scenario.json`、`emotion.json` 与 `expression_map.json`，分别在临时 detector/analyzer/knowledge base 中加载；任一失败返回含文件名的错误且不覆盖原有效状态，全部成功后才移动替换成员并将 Analyzer 重新绑定到成员 detector。`Recommend()` 只在文本非空、已设置 `ExpressionRanker`、Context 含场景和情绪且强度为正时继续；它按 `Analyze -> Find -> Generate -> ExpressionRanker::Rank` 依序执行。排序路径唯一为 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，没有 engine 私有评分或实时 `CandidatePipeline` 集成。
+
+Task 5 的 `tools/expression_builder/import_expression_sources.py` 是完全脱离生产转换路径的只读离线审计器。它的唯一输入是 `custom_phrase_dict_data.txt`、`Temreg_dict_data.txt`、`lmeee_dict_data.txt`、`sougou_dict_data.txt`、`A_kaomoji_dict_data.txt` 和调用方显式指定的当前 `kaomoji.dict`；它不导入 `kaomoji_source.py`、不推断情绪/场景/分数，也不写 `data/expression` 或源目录。审计以固定来源顺序解析、按精确表达首见去重，将后续记录计为冲突；每个去重项输出为 `unclassified` 且 `need_review: true`。输出边界固定为 `--output-dir/expression_import_report.json` 与 `--output-dir/expression_review.json` 两个确定性 UTF-8 JSON，便于人工审核而不改变生产词典。
 顶层 CMake 的 `NIAN_BUILD_EXPRESSION_RECOMMENDATION_TESTS` 默认关闭；开启时只注册独立的 `expression-recommendation-unit` CTest，用于验证 JSON、场景/Context、KnowledgeBase 与 Generator，并链接既有 `nian_core`。该目标以 UTF-8 编译并在源码根目录运行，以读取受控 JSON fixture；不接管 `tests/CMakeLists.txt`，因此遗留完整测试列表对缺失 `tests/unit/test_expression.cpp` 的配置失败仍保持可见。
 
 ## 约束
