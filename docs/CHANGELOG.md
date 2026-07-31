@@ -1,6 +1,12 @@
 # 变更日志
 
-## Unreleased — 表达推荐基础（Phase 1–5）
+## Unreleased — 表达推荐基础（Phase 1–6）
+
+### Task 6
+
+- **兼容性复核与交付说明** — 2026-07-31 使用干净 MSVC/Ninja 配置复核 `expression-recommendation-unit` CTest 为 1/1 通过，导入审计 pytest 为 2/2 通过，ngram / pyngram 基线为 74 passed、25 skipped。`NIAN_BUILD_TESTS=ON` 仍在既有 `tests/CMakeLists.txt` 的 `unit/test_expression.cpp` 缺失处配置失败；`unit/test_composite_language_model.cpp` 条目仍保留，未修改、隐藏或以 stub 绕过。
+- **宿主接入与数据契约** — 宿主只在获得完整文本后调用：一次 `LoadDataDirectory("data/expression")`、注入已有 `ExpressionRanker`、再执行 `Recommend(full_text)`。三个 version 1 JSON（`emotion.json`、`scenario.json`、`expression_map.json`）分别承载情绪规则、保守场景规则及精确 `(scenario, emotion)` 表达映射；最终评分仍唯一经 `ExpressionRanker -> FeatureExtractor -> UnifiedRanker`，不进入实时 `CandidatePipeline`。
+- **只读审计边界复核** — 实际审计统计为 raw/parseable 2,120、unique 1,405、production overlap 21、new 1,384、conflicts 715、missing trigger 5；工具仅在 `--output-dir` 写入两份审核 JSON，绝不自动写 `emoji.dict`、`kaomoji.dict`、`.ndict` 或 `.nrgm`。
 
 ### Task 5
 

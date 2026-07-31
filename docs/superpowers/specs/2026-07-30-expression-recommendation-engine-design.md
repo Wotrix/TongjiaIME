@@ -240,7 +240,7 @@ python tools/expression_builder/import_expression_sources.py \
 
 输出 `expression_import_report.json`，按源和总计统计：原始记录、可解析数量、去重数量、新增数量、冲突数量、无触发词数量。输出 `expression_review.json`，每条审核项至少包含 `source`、`original`、`trigger`、`pinyin`、`category`、`need_review`、`reason`。
 
-已审计的基线是：2,120 条原始记录、1,405 条去重颜文字、与现有 `kaomoji.dict` 重叠 25 条、理论新增 1,380 条、跨来源重复 715 条。中文触发词、无触发词、冲突触发词和无法自动规范化为 ASCII 拼音的记录都必须进入审核文件，不得自动导入。
+2026-07-31 的实际只读审计为：2,120 条原始/可解析记录、1,405 条去重颜文字、与现有 `kaomoji.dict` 重叠 21 条、新增 1,384 条、跨来源冲突 715 条、无 trigger 5 条。此前“重叠 25 / 理论新增 1,380”是实施前历史预估，不再作为当前统计基线。中文触发词、无触发词、冲突触发词和无法自动规范化为 ASCII 拼音的记录都必须进入审核文件，不得自动导入。
 
 工具不得写入：
 
