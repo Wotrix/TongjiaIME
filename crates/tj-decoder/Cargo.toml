@@ -1,0 +1,17 @@
+[package]
+name = "tj-decoder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustc-hash.workspace = true
+smallvec.workspace = true
+tj-core = { path = "../tj-core" }
+tj-dict = { path = "../tj-dict" }
+tj-lattice = { path = "../tj-lattice" }
+tj-lm = { path = "../tj-lm" }
+tj-userdb = { path = "../tj-userdb" }
+
+[build-dependencies]
+tj-dict = { path = "../tj-dict" }

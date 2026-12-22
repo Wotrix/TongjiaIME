@@ -1,0 +1,289 @@
+# Rime dictionary - Tongjia People, Daily Life, Dialects, Poetry & Pro Terms
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: cat_life_people_pro
+version: "2026.12"
+sort: by_weight
+...
+徐磊	xu lei	18000
+龚俊	gong jun	22000
+成毅	cheng yi	22000
+罗云熙	luo yun xi	26000
+张凌赫	zhang ling he	26000
+丁禹兮	ding yu xi	26000
+王鹤棣	wang he di	28000
+虞书欣	yu shu xin	28000
+赵露思	zhao lu si	28000
+白鹿	bai lu	22000
+田曦薇	tian xi wei	26000
+周也	zhou ye	20000
+张婧仪	zhang jing yi	26000
+关晓彤	guan xiao tong	28000
+宋佳	song jia	22000
+蒋欣	jiang xin	22000
+闫妮	yan ni	22000
+殷桃	yin tao	20000
+马伊琍	ma yi li	26000
+刘亦菲	liu yi fei	32000
+倪妮	ni ni	22000
+张若昀	zhang ruo yun	28000
+白敬亭	bai jing ting	28000
+吴磊	wu lei	24000
+刘昊然	liu hao ran	28000
+易烊千玺	yi yang qian xi	32000
+王俊凯	wang jun kai	28000
+王源	wang yuan	24000
+张艺谋	zhang yi mou	32000
+陈凯歌	chen kai ge	28000
+管虎	guan hu	20000
+陈思诚	chen si cheng	26000
+黄渤	huang bo	28000
+王宝强	wang bao qiang	30000
+沈腾	shen teng	30000
+马丽	ma li	26000
+贾玲	jia ling	28000
+雷佳音	lei jia yin	28000
+张译	zhang yi	26000
+于和伟	yu he wei	28000
+胡歌	hu ge	30000
+靳东	jin dong	24000
+朱一龙	zhu yi long	28000
+肖战	xiao zhan	28000
+王一博	wang yi bo	28000
+赵丽颖	zhao li ying	32000
+杨紫	yang zi	28000
+迪丽热巴	di li re ba	32000
+古力娜扎	gu li na zha	28000
+佟丽娅	tong li ya	28000
+周冬雨	zhou dong yu	28000
+马思纯	ma si chun	26000
+文淇	wen qi	20000
+张子枫	zhang zi feng	28000
+刘浩存	liu hao cun	26000
+魏大勋	wei da xun	28000
+范丞丞	fan cheng cheng	26000
+彭昱畅	peng yu chang	26000
+屈楚萧	qu chu xiao	24000
+朱亚文	zhu ya wen	26000
+李现	li xian	24000
+井柏然	jing bai ran	26000
+陈伟霆	chen wei ting	28000
+彭于晏	peng yu yan	30000
+梁朝伟	liang chao wei	32000
+刘德华	liu de hua	34000
+周星驰	zhou xing chi	34000
+周润发	zhou run fa	32000
+成龙	cheng long	32000
+李连杰	li lian jie	32000
+甄子丹	zhen zi dan	30000
+吴京	wu jing	30000
+郭德纲	guo de gang	32000
+于谦	yu qian	26000
+岳云鹏	yue yun peng	30000
+余华	yu hua	28000
+莫言	mo yan	28000
+刘慈欣	liu ci xin	32000
+麦家	mai jia	20000
+梁晓声	liang xiao sheng	26000
+史铁生	shi tie sheng	30000
+汪曾祺	wang zeng qi	28000
+木心	mu xin	22000
+王小波	wang xiao bo	30000
+路遥	lu yao	26000
+陈忠实	chen zhong shi	26000
+贾平凹	jia ping wa	28000
+金庸	jin yong	32000
+古龙	gu long	28000
+钱钟书	qian zhong shu	30000
+杨绛	yang jiang	26000
+季羡林	ji xian lin	28000
+林徽因	lin hui yin	30000
+梁思成	liang si cheng	30000
+张爱玲	zhang ai ling	32000
+沈从文	shen cong wen	30000
+朱自清	zhu zi qing	30000
+老舍	lao she	28000
+巴金	ba jin	28000
+茅盾	mao dun	26000
+鲁迅	lu xun	34000
+胡适	hu shi	28000
+少冰	shao bing	24000
+去冰	qu bing	24000
+正常冰	zheng chang bing	26000
+全糖	quan tang	22000
+七分糖	qi fen tang	26000
+五分糖	wu fen tang	26000
+半糖	ban tang	24000
+三分糖	san fen tang	28000
+微糖	wei tang	24000
+不额外加糖	bu e wai jia tang	28000
+不要香菜	bu yao xiang cai	30000
+不要葱	bu yao cong	26000
+不要蒜	bu yao suan	26000
+不加辣	bu jia la	26000
+微辣	wei la	26000
+中辣	zhong la	24000
+特辣	te la	24000
+变态辣	bian tai la	26000
+多加辣	duo jia la	26000
+多加醋	duo jia cu	26000
+少放盐	shao fang yan	26000
+少油少盐	shao you shao yan	30000
+分开装	fen kai zhuang	26000
+不用餐具	bu yong can ju	28000
+需要餐具	xu yao can ju	28000
+放门口	fang men kou	28000
+放驿站	fang yi zhan	28000
+放前台	fang qian tai	26000
+放快递柜	fang kuai di gui	30000
+丰巢快递柜	feng chao kuai di gui	32000
+菜鸟驿站	cai niao yi zhan	34000
+兔喜生活	tu xi sheng huo	28000
+妈妈驿站	ma ma yi zhan	28000
+送货上门	song huo shang men	32000
+退货退款	tui huo tui kuan	32000
+仅退款	jin tui kuan	30000
+运费险	yun fei xian	32000
+七天无理由	qi tian wu li you	32000
+取件码	qu jian ma	32000
+核销码	he xiao ma	30000
+打包带走	da bao dai zou	30000
+电子发票	dian zi fa piao	32000
+报销凭证	bao xiao ping zheng	30000
+嫽扎咧	liao za lie	26000
+雷猴	lei hou	22000
+扑街	pu jie	22000
+靓仔	liang zai	26000
+靓女	liang nv	26000
+猴赛雷	hou sai lei	26000
+搞乜鬼	gao mie gui	26000
+巴适得很	ba shi de hen	30000
+安逸得很	an yi de hen	28000
+摆龙门阵	bai long men zhen	30000
+瓜娃子	gua wa zi	28000
+耙耳朵	pa er duo	28000
+整挺好	zheng ting hao	28000
+埋汰	mai tai	24000
+磨叽	mo ji	26000
+啥玩意儿	sha wan yi er	28000
+波棱盖	bo leng gai	26000
+嘎哈呢	ga ha ne	26000
+得劲	de jin	24000
+中不中	zhong bu zhong	26000
+弄啥咧	nong sha lie	26000
+阿拉	a la	22000
+侬好	nong hao	22000
+伐开心	fa kai xin	26000
+扎台型	zha tai xing	26000
+多大事儿	duo da shi er	28000
+倍儿爽	bei er shuang	28000
+局气	ju qi	22000
+不以物喜不以己悲	bu yi wu xi bu yi ji bei	32000
+先天下之忧而忧	xian tian xia zhi you er you	34000
+后天下之乐而乐	hou tian xia zhi le er le	34000
+落霞与孤鹜齐飞	luo xia yu gu wu qi fei	34000
+秋水共长天一色	qiu shui gong chang tian yi se	34000
+人生若只如初见	ren sheng ruo zhi ru chu jian	34000
+何事秋风悲画扇	he shi qiu feng bei hua shan	32000
+山重水复疑无路	shan chong shui fu yi wu lu	34000
+柳暗花明又一村	liu an hua ming you yi cun	34000
+长风破浪会有时	chang feng po lang hui you shi	34000
+直挂云帆济沧海	zhi gua yun fan ji cang hai	34000
+天生我材必有用	tian sheng wo cai bi you yong	34000
+千金散尽还复来	qian jin san jin huan fu lai	34000
+两岸猿声啼不住	liang an yuan sheng ti bu zhu	32000
+轻舟已过万重山	qing zhou yi guo wan chong shan	34000
+但愿人长久	dan yuan ren chang jiu	32000
+千里共婵娟	qian li gong chan juan	32000
+海内存知己	hai nei cun zhi ji	32000
+天涯若比邻	tian ya ruo bi lin	32000
+会当凌绝顶	hui dang ling jue ding	32000
+一览众山小	yi lan zhong shan xiao	32000
+醉翁之意不在酒	zui weng zhi yi bu zai jiu	32000
+在乎山水之间也	zai hu shan shui zhi jian ye	30000
+大鹏一日同风起	da peng yi ri tong feng qi	32000
+扶摇直上九万里	fu yao zhi shang jiu wan li	32000
+莫愁前路无知己	mo chou qian lu wu zhi ji	32000
+天下谁人不识君	tian xia shui ren bu shi jun	32000
+春风得意马蹄疾	chun feng de yi ma ti ji	32000
+一日看尽长安花	yi ri kan jin chang an hua	32000
+曾经沧海难为水	ceng jing cang hai nan wei shui	32000
+除却巫山不是云	chu que wu shan bu shi yun	32000
+衣带渐宽终不悔	yi dai jian kuan zhong bu hui	32000
+为伊消得人憔悴	wei yi xiao de ren qiao cui	32000
+众里寻他千百度	zhong li xun ta qian bai du	32000
+蓦然回首	mo ran hui shou	30000
+灯火阑珊处	deng huo lan shan chu	30000
+出淤泥而不染	chu yu ni er bu ran	32000
+濯清涟而不妖	zhuo qing lian er bu yao	30000
+宁静以致远	ning jing yi zhi yuan	30000
+淡泊以明志	dan bo yi ming zhi	30000
+偷鸡不成蚀把米	tou ji bu cheng shi ba mi	32000
+赔了夫人又折兵	pei le fu ren you zhe bing	32000
+画虎不成反类犬	hua hu bu cheng fan lei quan	30000
+既来之则安之	ji lai zhi ze an zhi	32000
+船到桥头自然直	chuan dao qiao tou zi ran zhi	32000
+熔断降级	rong duan jiang ji	32000
+限流熔断	xian liu rong duan	30000
+服务治理	fu wu zhi li	30000
+分布式事务	fen bu shi shi wu	32000
+分布式锁	fen bu shi suo	30000
+消息队列	xiao xi dui lie	32000
+读写分离	du xie fen li	32000
+分库分表	fen ku fen biao	32000
+冷热分离	leng re fen li	30000
+灰度发布	hui du fa bu	32000
+蓝绿部署	lan lv bu shu	30000
+金丝雀发布	jin si que fa bu	30000
+可观测性	ke guan ce xing	32000
+链路追踪	lian lu zhui zong	32000
+容器编排	rong qi bian pai	32000
+无服务器架构	wu fu wu qi jia gou	30000
+边缘计算	bian yuan ji suan	32000
+零拷贝	ling kao bei	30000
+内存泄漏	nei cun xie lou	32000
+竞态条件	jing tai tiao jian	30000
+死锁检测	si suo jian ce	30000
+幂等性	mi deng xing	30000
+反向代理	fan xiang dai li	32000
+负载均衡	fu zai jun heng	34000
+持续集成	chi xu ji cheng	32000
+持续交付	chi xu jiao fu	30000
+单元测试	dan yuan ce shi	34000
+回归测试	hui gui ce shi	32000
+压力测试	ya li ce shi	32000
+代码审查	dai ma shen cha	32000
+技术债	ji shu zhai	28000
+上下文工程	shang xia wen gong cheng	32000
+举证责任倒置	ju zheng ze ren dao zhi	32000
+善意取得	shan yi qu de	30000
+不当得利	bu dang de li	32000
+无因管理	wu yin guan li	30000
+表见代理	biao jian dai li	30000
+诉讼时效	su song shi xiao	32000
+强制执行	qiang zhi zhi xing	32000
+财产保全	cai chan bao quan	32000
+先予执行	xian yu zhi xing	30000
+一审终审	yi shen zhong shen	30000
+二审终审	er shen zhong shen	30000
+民事诉讼	min shi su song	32000
+行政复议	xing zheng fu yi	32000
+刑事附带民事	xing shi fu dai min shi	30000
+增值税专用发票	zeng zhi shui zhuan yong fa piao	32000
+个人所得税	ge ren suo de shui	34000
+专项附加扣除	zhuan xiang fu jia kou chu	32000
+汇算清缴	hui suan qing jiao	32000
+五险一金	wu xian yi jin	34000
+公积金贷款	gong ji jin dai kuan	32000
+商业贷款	shang ye dai kuan	32000
+等额本息	deng e ben xi	32000
+等额本金	deng e ben jin	32000
+提前还贷	ti qian huan dai	32000
+跨境电商	kua jing dian shang	34000
+海外仓	hai wai cang	30000
+报关单	bao guan dan	30000
+离岸价	li an jia	28000
+到岸价	dao an jia	28000
+信用证	xin yong zheng	30000
+退税率	tui shui lv	28000
+结汇	jie hui	24000

@@ -1,0 +1,110 @@
+[
+  {
+    "name": "Daily_Sentences_100",
+    "total": 100,
+    "top1": 100,
+    "top1_pct": 100.0,
+    "recall8": 100,
+    "recall8_pct": 100.0,
+    "mrr": 1.0,
+    "avg_ms": 5.019069999999998,
+    "p95_ms": 7.890899999999999,
+    "p99_ms": 9.490200000000002
+  },
+  {
+    "name": "Quality_Words_80",
+    "total": 80,
+    "top1": 76,
+    "top1_pct": 95.0,
+    "recall8": 80,
+    "recall8_pct": 100.0,
+    "mrr": 0.9708333333333332,
+    "avg_ms": 0.84092875,
+    "p95_ms": 2.2095000000000002,
+    "p99_ms": 2.5739
+  },
+  {
+    "name": "Typo_Abbrev_40",
+    "total": 40,
+    "top1": 36,
+    "top1_pct": 90.0,
+    "recall8": 40,
+    "recall8_pct": 100.0,
+    "mrr": 0.9458333333333334,
+    "avg_ms": 2.416075,
+    "p95_ms": 5.1069,
+    "p99_ms": 5.6527
+  },
+  {
+    "name": "WeType_SmartTypo_12",
+    "total": 12,
+    "top1": 12,
+    "top1_pct": 100.0,
+    "recall8": 12,
+    "recall8_pct": 100.0,
+    "mrr": 1.0,
+    "avg_ms": 0.8737166666666667,
+    "p95_ms": 2.1391,
+    "p99_ms": 2.5325
+  },
+  {
+    "name": "WeType_Jianpin_Unambig_10",
+    "total": 10,
+    "top1": 10,
+    "top1_pct": 100.0,
+    "recall8": 10,
+    "recall8_pct": 100.0,
+    "mrr": 1.0,
+    "avg_ms": 3.28153,
+    "p95_ms": 5.7531,
+    "p99_ms": 5.7531
+  },
+  {
+    "name": "WeType_Jianpin_Short2_Ambig_5",
+    "total": 5,
+    "top1": 5,
+    "top1_pct": 100.0,
+    "recall8": 5,
+    "recall8_pct": 100.0,
+    "mrr": 0.8,
+    "avg_ms": 3.03894,
+    "p95_ms": 4.1158,
+    "p99_ms": 4.1158
+  },
+  {
+    "name": "Oral_EOS_Particles_10",
+    "total": 10,
+    "top1": 10,
+    "top1_pct": 100.0,
+    "recall8": 10,
+    "recall8_pct": 100.0,
+    "mrr": 1.0,
+    "avg_ms": 3.4685,
+    "p95_ms": 7.6621,
+    "p99_ms": 7.6621
+  },
+  {
+    "name": "SingleChar_Audit_10",
+    "total": 10,
+    "top1": 10,
+    "top1_pct": 100.0,
+    "recall8": 10,
+    "recall8_pct": 100.0,
+    "mrr": 1.0,
+    "avg_ms": 0.0,
+    "p95_ms": 0.0,
+    "p99_ms": 0.0
+  },
+  {
+    "name": "Context_Disambig_10",
+    "total": 10,
+    "top1": 9,
+    "top1_pct": 90.0,
+    "recall8": 10,
+    "recall8_pct": 100.0,
+    "mrr": 0.95,
+    "avg_ms": 4.34135,
+    "p95_ms": 5.8044,
+    "p99_ms": 5.8044
+  }
+]

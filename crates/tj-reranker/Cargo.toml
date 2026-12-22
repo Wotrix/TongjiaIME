@@ -1,0 +1,18 @@
+[package]
+name = "tj-reranker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+libloading = "0.9"
+serde.workspace = true
+serde_json.workspace = true
+tj-core = { path = "../tj-core" }
+tj-userdb = { path = "../tj-userdb" }
+sha2 = "0.10"
+tj-ranker = { path = "../tj-ranker" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

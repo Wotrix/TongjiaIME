@@ -1,0 +1,24 @@
+[package]
+name = "tj-win-svc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-swap = "1"
+anyhow.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tj-asr = { path = "../tj-asr" }
+tj-core = { path = "../tj-core" }
+tj-dict = { path = "../tj-dict" }
+tj-filter = { path = "../tj-filter" }
+tj-ipc = { path = "../tj-ipc" }
+tj-lm = { path = "../tj-lm" }
+tj-session = { path = "../tj-session" }
+tj-reranker = { path = "../tj-reranker" }
+tj-userdb = { path = "../tj-userdb" }
+windows-sys = { workspace = true, features = ["Win32_System_SystemInformation"] }
+windows.workspace = true
+windows-core.workspace = true

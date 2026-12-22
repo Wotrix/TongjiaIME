@@ -1,0 +1,11 @@
+[package]
+name = "tj-ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+windows-sys.workspace = true

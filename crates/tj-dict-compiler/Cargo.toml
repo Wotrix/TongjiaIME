@@ -1,0 +1,13 @@
+[package]
+name = "tj-dict-compiler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+memmap2.workspace = true
+rustc-hash.workspace = true
+tj-core = { path = "../tj-core" }
+tj-dict = { path = "../tj-dict" }
+tj-lm = { path = "../tj-lm" }

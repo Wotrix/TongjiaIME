@@ -1,0 +1,92 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tj-core",
+    "crates/tj-dict",
+    "crates/tj-lm",
+    "crates/tj-asr",
+    "crates/tj-userdb",
+    "crates/tj-lattice",
+    "crates/tj-decoder",
+    "crates/tj-ranker",
+    "crates/tj-reranker",
+    "crates/tj-filter",
+    "crates/tj-session",
+    "crates/tj-ffi",
+    "crates/tj-ipc",
+    "crates/tj-win-ui",
+    "crates/tj-win-svc",
+    "crates/tj-settings",
+    "crates/tj-win-tsf",
+    "crates/tj-dict-compiler",
+    "crates/tj-eval",
+]
+
+[workspace.package]
+version = "1.0.1-beta.1"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+anyhow = "1.0"
+memmap2 = "0.9"
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
+rustc-hash = "2.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+smallvec = { version = "1.13", features = ["union", "const_generics", "serde"] }
+thiserror = "2.0"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_DataExchange",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_Multimedia",
+    "Win32_Networking_WinHttp",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_TextServices",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.62"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = false

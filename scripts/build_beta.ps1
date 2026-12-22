@@ -1,0 +1,58 @@
+﻿#requires -Version 5.1
+# Build from pre-fetched dependencies and models. The only installation is isolated.
+[CmdletBinding()]
+param(
+    [switch]$Hosts,
+    [ValidateRange(1,32)][int]$Jobs=2,
+    [ValidateSet('full','keyboard')][string]$Edition='full'
+)
+$Edition=$Edition.ToLowerInvariant()
+$ErrorActionPreference='Stop'
+$vars='CARGO_TARGET_DIR','CARGO_NET_OFFLINE','CARGO_ENCODED_RUSTFLAGS','RUST_TEST_THREADS'
+$original=@{}
+foreach ($key in $vars) { $original[$key]=[Environment]::GetEnvironmentVariable($key) }
+function Assert-TongjiaExit([string]$step) {
+    if ($LASTEXITCODE -ne 0) {throw "$step failed ($LASTEXITCODE)"}
+}
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    $root=(Resolve-Path '.').Path
+    $env:CARGO_NET_OFFLINE='true'
+    $env:RUST_TEST_THREADS='1'
+    $map=@("--remap-path-prefix=$root=/tongjia","--remap-path-prefix=$env:USERPROFILE=/home/builder")
+    if($env:CARGO_HOME){$map+="--remap-path-prefix=$env:CARGO_HOME=/cargo"}
+    if($env:RUSTUP_HOME){$map+="--remap-path-prefix=$env:RUSTUP_HOME=/rustup"}
+    $env:CARGO_ENCODED_RUSTFLAGS=$map -join [char]31
+    $env:CARGO_TARGET_DIR=Join-Path $root 'target\beta-build'
+
+    python -X utf8 scripts/installer/test-audit.py
+    Assert-TongjiaExit 'Package privacy and version checks'
+    cargo build --locked --offline --release -j $Jobs -p tj-win-tsf -p tj-win-svc -p tj-settings -p tj-ffi -p tj-win-ui -p tj-eval
+    Assert-TongjiaExit 'Build'
+    cargo build --locked --offline --release -j $Jobs -p tj-eval --example rank_probe
+    Assert-TongjiaExit 'Ranking probe'
+    cargo test --locked --offline --release -j $Jobs --no-fail-fast -p tj-userdb -p tj-session -p tj-win-svc -p tj-win-tsf -p tj-filter -p tj-decoder -p tj-reranker
+    Assert-TongjiaExit 'Tests'
+    $probe=Join-Path $env:CARGO_TARGET_DIR 'release\examples\rank_probe.exe'
+    python -X utf8 scripts/ranking_stress.py --probe $probe --suite target/beta-build/suite.tsv --check
+    Assert-TongjiaExit 'Ranking'
+    python -X utf8 scripts/ranking_stress.py --probe $probe --validation --suite target/beta-build/validation.tsv
+    Assert-TongjiaExit 'Validation'
+    & $probe data/eval/context_ranking.tsv target/beta-build/context.jsonl data/neural full
+    Assert-TongjiaExit 'Context ranking'
+    $cases=@(Get-Content -Encoding UTF8 target/beta-build/context.jsonl | ConvertFrom-Json)
+    if ($cases.Count -lt 144 -or @($cases | Where-Object rank -ne 1).Count) {throw 'Context ranking regression'}
+    & .\scripts\package_dist.ps1 -CheckOnly -SkipBuild
+    $staged=@(python -X utf8 scripts/installer/package.py --edition $Edition)
+    Assert-TongjiaExit 'Payload audit'
+    $base=$staged[-1]
+    $staged
+    & .\scripts\installer\test-lifecycle.ps1 -Stage $base
+    python -X utf8 scripts/installer/package.py --compile $base --edition $Edition
+    Assert-TongjiaExit 'Installer compilation'
+    & .\scripts\installer\test-package.ps1 -Stage $base -Hosts:$Hosts
+    Write-Output "Verified installer in $base"
+} finally {
+    foreach ($key in $vars) { [Environment]::SetEnvironmentVariable($key,$original[$key]) }
+    Pop-Location
+}

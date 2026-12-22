@@ -1,0 +1,11 @@
+[package]
+name = "tj-lattice"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustc-hash.workspace = true
+smallvec.workspace = true
+tj-core = { path = "../tj-core" }
+tj-dict = { path = "../tj-dict" }

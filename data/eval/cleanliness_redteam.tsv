@@ -1,0 +1,198 @@
+# 桐家输入法（Tongjia）抗垃圾词与真实魔鬼场景红队压测套件
+# 格式：bucket	input	ctx	expect	forbidden_top5	flags
+# expect 语法：=A|B (Top1 精确匹配)、~=a|b (Top1 忽略大小写)、@3:A|B (进入 Top3)、ascii (Top1 纯ASCII)、- (仅检查红线)
+# flags 语法（逗号分隔）：no_full_multi_cn、no_ascii_in_top5、no_oversplit_gt:K、clean_top1
+
+# 1. 随机乱敲 / 无意义字母串（严禁强凑多步中文垃圾句）
+random_mash	asdfgh	-	=asdfgh	-	no_full_multi_cn
+random_mash	qwerty	-	=qwerty	-	no_full_multi_cn
+random_mash	zxcvbn	-	=zxcvbn	-	no_full_multi_cn
+random_mash	abcdefg	-	=abcdefg	-	no_full_multi_cn
+random_mash	foobarbaz	-	=foobarbaz	-	no_full_multi_cn
+random_mash	hjklmn	-	=hjklmn	-	no_full_multi_cn
+random_mash	qazwsx	-	=qazwsx	-	no_full_multi_cn
+random_mash	plmokn	-	=plmokn	-	no_full_multi_cn
+random_mash	poiuyt	-	=poiuyt	-	no_full_multi_cn
+random_mash	lkjhgf	-	=lkjhgf	-	no_full_multi_cn
+random_mash	mnbvcx	-	=mnbvcx	-	no_full_multi_cn
+random_mash	xyzabc	-	=xyzabc	-	no_full_multi_cn
+random_mash	rtyuio	-	=rtyuio	-	no_full_multi_cn
+random_mash	fghjkl	-	=fghjkl	-	no_full_multi_cn
+random_mash	vbnmqw	-	=vbnmqw	-	no_full_multi_cn
+random_mash	dfghjk	-	=dfghjk	-	no_full_multi_cn
+random_mash	tyuiop	-	=tyuiop	-	no_full_multi_cn
+random_mash	ghjklz	-	=ghjklz	-	no_full_multi_cn
+random_mash	xcvbnm	-	=xcvbnm	-	no_full_multi_cn
+random_mash	wsxedc	-	=wsxedc	-	no_full_multi_cn
+
+# 2. 代码标识符 / CLI / 技术英文复合词（严禁拆成“中文+英文碎片”或胡拼中文）
+code_ident	myvar	-	=myvar	没有var|美誉var	no_full_multi_cn
+code_ident	helloworld	-	~=helloworld	喝了老|和老	no_full_multi_cn
+code_ident	myfuncx	-	=myfuncx	-	no_full_multi_cn
+code_ident	getuser	-	~=getuser	-	no_full_multi_cn
+code_ident	setvalue	-	~=setvalue	-	no_full_multi_cn
+code_ident	httpclient	-	~=httpclient	-	no_full_multi_cn
+code_ident	localstorage	-	~=localstorage	-	no_full_multi_cn
+code_ident	useeffect	-	~=useeffect	-	no_full_multi_cn
+code_ident	usestate	-	~=usestate	-	no_full_multi_cn
+code_ident	rustlang	-	~=rustlang	-	no_full_multi_cn
+code_ident	cargotest	-	~=cargotest	-	no_full_multi_cn
+code_ident	gitpush	-	~=gitpush	-	no_full_multi_cn
+code_ident	gitcommit	-	~=gitcommit	-	no_full_multi_cn
+code_ident	kubectl	-	~=kubectl	-	no_full_multi_cn
+code_ident	dockerfile	-	~=dockerfile	-	no_full_multi_cn
+code_ident	protobuf	-	~=protobuf	-	no_full_multi_cn
+code_ident	graphql	-	~=graphql	-	no_full_multi_cn
+code_ident	typescript	-	~=typescript	-	no_full_multi_cn
+code_ident	nextjs	-	=Next.js	-	no_full_multi_cn
+code_ident	tailwind	-	~=tailwind	-	no_full_multi_cn
+code_ident	localhost	-	~=localhost	-	no_full_multi_cn
+code_ident	postgres	-	~=postgres	-	no_full_multi_cn
+
+# 3. 英文 1-Edit 错拼 / 残尾 / 未知专词（严禁吐多步简拼中文垃圾）
+english_typo	pyhton	-	=Python	朋友会通|朋友会同|朋友好痛	no_full_multi_cn
+english_typo	orcal	-	=Oracle	如此阿里|哦如此	no_full_multi_cn
+english_typo	gihub	-	=GitHub	-	no_full_multi_cn
+english_typo	dockre	-	=Docker	-	no_full_multi_cn
+english_typo	gogle	-	~=Google	-	no_full_multi_cn
+english_typo	windwos	-	~=Windows	-	no_full_multi_cn
+english_typo	chorme	-	~=Chrome	-	no_full_multi_cn
+english_typo	javascrip	-	~=JavaScript	三朝日	no_full_multi_cn
+english_typo	typescri	-	~=TypeScript	市场日	no_full_multi_cn
+english_typo	openaii	-	~=OpenAI	哦喷	no_full_multi_cn
+english_typo	deepseex	-	=deepseex	恶评	no_full_multi_cn
+english_typo	cyime	-	=cyime	出一枚	no_full_multi_cn
+english_typo	thann	-	~=than|thann	-	no_full_multi_cn
+english_typo	anthrop	-	ascii	好热哦皮	no_full_multi_cn
+english_typo	githu	-	ascii	Git湖	no_full_multi_cn
+english_typo	opena	-	ascii	哦喷啊	no_full_multi_cn
+
+# 4. 高频中英混输（全拼/简拼/混拼 + 英文词，严禁被假纠错或简拼天书污染）
+mixed_cn_en	dakaipdf	-	=打开PDF	大咖IP地方	-
+mixed_cn_en	fayigepdf	-	=发一个PDF	发一个泡打粉	-
+mixed_cn_en	fageppt	-	=发个PPT	大哥PPT	-
+mixed_cn_en	xiegecode	-	=写个code	写歌词的|歇业code	-
+mixed_cn_en	zhegebugzenmexiu	-	=这个bug怎么修	-	-
+mixed_cn_en	yongpythonxie	-	=用Python写	用Python些	-
+mixed_cn_en	appxiazai	-	=App下载	App狭窄	-
+mixed_cn_en	appzenmedabukai	-	=App怎么打不开	-	-
+mixed_cn_en	shurfapp	-	=输入法app	shurfapp	-
+mixed_cn_en	shurflogo	-	=输入法logo	-	-
+mixed_cn_en	shurfexcel	-	=输入法Excel	-	-
+mixed_cn_en	srflogo	-	=输入法logo	-	-
+mixed_cn_en	kaiapp	-	=开app	-	-
+mixed_cn_en	chakanlog	-	=查看log	chakanlog	-
+mixed_cn_en	yongdocker	-	=用Docker	勇Docker	-
+mixed_cn_en	yongvscode	-	=用VSCode	勇VSCode	-
+mixed_cn_en	yongmcp	-	=用MCP	庸MCP	-
+mixed_cn_en	fuzhiurl	-	=复制URL	复杂hiURL	-
+mixed_cn_en	lianjiewifi	-	=连接WiFi	-	-
+mixed_cn_en	yonggpu	-	=用GPU	-	-
+mixed_cn_en	maczenmeyong	-	=Mac怎么用	-	-
+mixed_cn_en	fagegif	-	=发个GIF	-	-
+
+# 5. 纯中文句防伪英文侵入（GUI / taxi / fans / omen / name / sent / hand / tank 等）
+cn_no_fake_en	woshiguizishang	-	=卧室柜子上	GUI|鬼自	no_ascii_in_top5
+cn_no_fake_en	zaiwoshiguizishang	-	=在卧室柜子上	GUI	no_ascii_in_top5
+cn_no_fake_en	fangzaiguizili	-	=放在柜子里	GUI	no_ascii_in_top5
+cn_no_fake_en	taxihuanmanpao	-	=他喜欢慢跑	taxi	no_ascii_in_top5
+cn_no_fake_en	woxihuanname	-	=我喜欢那么	name	no_ascii_in_top5
+cn_no_fake_en	woomen	-	=我们	omen	no_ascii_in_top5
+cn_no_fake_en	zhegebug	-	=这个不过	bug	no_ascii_in_top5
+cn_no_fake_en	mache	-	=马车	Mac	no_ascii_in_top5
+cn_no_fake_en	senteng	-	-	sent	no_ascii_in_top5
+cn_no_fake_en	handan	-	=邯郸	hand	no_ascii_in_top5
+cn_no_fake_en	tankai	-	=摊开	tank	no_ascii_in_top5
+cn_no_fake_en	wentan	-	=文坛	went	no_ascii_in_top5
+cn_no_fake_en	rentou	-	=人头	rent	no_ascii_in_top5
+cn_no_fake_en	mendao	-	=门道	mend	no_ascii_in_top5
+cn_no_fake_en	juyifans	-	-	fans	no_ascii_in_top5
+cn_no_fake_en	wopans	-	-	pans	no_ascii_in_top5
+
+# 6. 1-Edit 错拼整词防多字强拆垃圾
+typo_no_oversplit	quxiamg	-	=取向	去厦门个|取下美国	no_oversplit_gt:2
+typo_no_oversplit	beijimg	-	=北京	北极某个	no_oversplit_gt:2
+typo_no_oversplit	pemgyou	-	=朋友	配额每个有	no_oversplit_gt:2
+typo_no_oversplit	mimgtian	-	=明天	密码改天	no_oversplit_gt:2
+typo_no_oversplit	qimgwen	-	=请问	-	no_oversplit_gt:2
+typo_no_oversplit	taohaochile	-	=太好吃了	-	no_oversplit_gt:4
+typo_no_oversplit	taohaokanle	-	=太好看了	-	no_oversplit_gt:4
+typo_no_oversplit	taochoule	-	=太丑了	-	no_oversplit_gt:3
+typo_no_oversplit	taoguile	-	=太贵了	-	no_oversplit_gt:3
+typo_no_oversplit	xiangjiya	-	=想你呀	-	no_oversplit_gt:3
+typo_no_oversplit	nihaao	-	=你好	-	no_oversplit_gt:2
+typo_no_oversplit	zhonggguo	-	=中国	-	no_oversplit_gt:2
+typo_no_oversplit	xiexiie	-	=谢谢	-	no_oversplit_gt:2
+typo_no_oversplit	womenn	-	=我们	-	-
+
+# 7. 精确全拼防伪纠错与伪劈分
+exact_no_fake_typo	danxing	-	=单行	-	clean_top1
+exact_no_fake_typo	changjiang	-	=长江	-	clean_top1
+exact_no_fake_typo	zhejiang	-	=浙江	-	clean_top1
+exact_no_fake_typo	beijing	-	=北京	-	clean_top1
+exact_no_fake_typo	xiajiang	-	=下降	-	clean_top1
+exact_no_fake_typo	renxing	-	=任性	-	clean_top1
+exact_no_fake_typo	guanxing	-	=惯性	-	clean_top1
+exact_no_fake_typo	dangwan	-	=当晚	但个案|单个俺	clean_top1
+exact_no_fake_typo	bieyou	-	=别有	比额头|毕业偶	clean_top1
+exact_no_fake_typo	shanghai	-	=上海	是啊女孩	clean_top1
+exact_no_fake_typo	pingan	-	=平安	-	clean_top1
+exact_no_fake_typo	fangan	-	=方案	-	clean_top1
+
+# 8. 高频简拼/混拼防低频生僻死词
+jianpin_clean	zgsrf	-	@3:中国输入法|这个输入法	水溶肥	-
+jianpin_clean	mtzs	-	@3:明天早上|每天早上	茅台镇	-
+jianpin_clean	dmx	-	@3:大模型|大冒险	东门溪|东明相|地魔星	-
+jianpin_clean	wmqcf	-	=我们去吃饭	-	-
+jianpin_clean	zhifb	-	=支付宝	-	-
+jianpin_clean	shaqk	-	=啥情况	-	-
+jianpin_clean	buzhunq	-	=不准确	-	-
+jianpin_clean	bangwkk	-	=帮我看看	-	-
+jianpin_clean	wosni	-	=我是你	-	-
+jianpin_clean	xxnd	-	=谢谢你的	-	-
+jianpin_clean	zuohlm	-	=做好了吗|做好了么|做好了没	zuohlm	no_ascii_in_top5
+jianpin_clean	xiewlm	-	=写完了吗|写完了么|写完了没	xiewlm	no_ascii_in_top5
+jianpin_clean	gaodlm	-	=搞定了吗|搞定了么	gaodlm	no_ascii_in_top5
+jianpin_clean	wanclm	-	=完成了吗|完成了么	wanclm	no_ascii_in_top5
+
+# 9. 超长口语/职场/生活整句（零死句垃圾 + 精准成句）
+long_sentence_clean	jintianwanshangwomenyiqiquchihuoguoba	-	=今天晚上我们一起去吃火锅吧	-	no_ascii_in_top5
+long_sentence_clean	mingtianshangwushidiankaihuibuyaowangle	-	=明天上午十点开会不要忘了	-	no_ascii_in_top5
+long_sentence_clean	zhegegongnengshangxianzhiqianxuyaozaiceshiyixia	-	=这个功能上线之前需要再测试一下	-	no_ascii_in_top5
+long_sentence_clean	woxiangqushanghaichishengjianbao	-	=我想去上海吃生煎包	-	no_ascii_in_top5
+long_sentence_clean	wangluolianjiechaoshile	-	=网络连接超时了	-	no_ascii_in_top5
+long_sentence_clean	yaoqiudajiaduizhaozhunzehetiaoli	-	=要求大家对照准则和条例	-	no_ascii_in_top5
+long_sentence_clean	qingzaidengwowufenzhong	-	=请再等我五分钟	-	no_ascii_in_top5
+long_sentence_clean	hubeizhebiandedaxuehuanyingni	-	=湖北这边的大学欢迎你	-	no_ascii_in_top5
+long_sentence_clean	zhegeshoujihenhao	-	=这个手机很好	很号	no_ascii_in_top5
+long_sentence_clean	yonggongjuwanshan	-	=用工具完善	晚膳	no_ascii_in_top5
+long_sentence_clean	zhegepingtaibucuo	-	=这个平台不错	不措	no_ascii_in_top5
+long_sentence_clean	woxiangqubeijingwan	-	=我想去北京玩	北京完	no_ascii_in_top5
+long_sentence_clean	womencanjia	-	=我们参加	残疾啊|惨家	no_ascii_in_top5
+long_sentence_clean	nengbunengbangwokanyixiazhegedaima	-	=能不能帮我看一下这个代码	-	no_ascii_in_top5
+
+# 前五项禁用片段和分段上屏对照
+noisy_letters	qwerasdf	-	=qwerasdf	-	no_full_multi_cn
+noisy_letters	asdfghjkl	-	=asdfghjkl	-	no_full_multi_cn
+noisy_letters	cxzcxvvcxvxcxzcxzswsjusa	-	=cxzcxvvcxvxcxzcxzswsjusa	-	no_full_multi_cn
+term_tail	tijiaolepr	-	=提交了PR	旁人|了然|烹饪	-
+term_tail	wozaigithubshangtijiaolepr	-	=我在GitHub上提交了PR	旁人|握在|烹饪	-
+term_tail	wozaigithubshangtijiaoleyigepr	-	=我在GitHub上提交了一个PR	烹饪|一个人	-
+term_tail	wozaigithubshangtijiaoleissue	-	=我在GitHub上提交了issue	类似学|了上学|握在	-
+term_tail	wozaigithubshangtijiaoleyigeissue	-	=我在GitHub上提交了一个issue	是苏俄|一个上学|握在	-
+term_tail	zhegwentiyouyigebug	-	=这个问题有一个bug	有一个不	-
+term_tail	zhe'g'wen'ti'you'yi'ge'bu'g	-	=这个问题有一个bug	有一个不	-
+term_tail	xiufuzhegebug	-	=修复这个bug	这个不敢|这个不过	-
+term_tail	bangwokanyixiazhegepr	-	=帮我看一下这个PR	这个烹饪|这个平日	-
+term_tail	zhegedockerjingxiangzenmebushu	-	=这个Docker镜像怎么部署	镜像怎么不|镜像怎么补水	-
+quality_tail	woaini	-	=我爱你	握爱呢	-
+quality_tail	nihaoshijie	-	=你好世界	拟好时节	-
+quality_tail	woxiangqubeijign	-	=我想去北京	北京你|北京那	-
+quality_tail	yanjianyihai	-	=言简意赅	建议还	-
+quality_tail	yanjianyihaide	-	=言简意赅的	建议还|建议海	-
+quality_tail	yanjianyihaishi	-	=言简意赅时|言简意赅是	建议还|眼见已还	-
+preserve	wmqcf	-	@3:我们去吃饭	-	-
+preserve	mtyqcf	-	@3:明天一起吃饭	-	-
+preserve	yigebugou	-	=一个不够	一个bug	no_ascii_in_top5
+preserve	wobuguo	-	=我不过	我bug	no_ascii_in_top5
+quality_tail	nihaoxio	-	=你好笑	洗哦|西哦|戏哦|倪好笑|溺好笑|尼好笑|泥好笑	-

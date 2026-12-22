@@ -1,0 +1,117 @@
+# Rime dictionary - Tongjia 长音译中外名人、导演作家、科技领袖与世界地理
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: cat_names_geo
+version: "2026.12"
+sort: by_weight
+...
+阿加莎克里斯蒂	a jia sha ke li si di	42000
+克里斯托弗诺兰	ke li si tuo fu nuo lan	42000
+昆汀塔伦蒂诺	kun ting ta lun di nuo	40000
+丹尼斯维伦纽瓦	dan ni si wei lun niu wa	38000
+史蒂文斯皮尔伯格	shi di wen si pi er bo ge	40000
+詹姆斯卡梅隆	zhan mu si ka mei long	40000
+马丁斯科塞斯	ma ding si ke sai si	38000
+大卫芬奇	da wei fen qi	38000
+雷德利斯科特	lei de li si ke te	38000
+丹尼尔戴刘易斯	dan ni er dai liu yi si	36000
+莱昂纳多迪卡普里奥	lai ang na duo di ka pu li ao	40000
+基里安墨菲	ji li an mo fei	38000
+提莫西查拉梅	ti mo xi cha la mei	38000
+斯嘉丽约翰逊	si jia li yue han xun	40000
+凯特布兰切特	kai te bu lan qie te	38000
+娜塔莉波特曼	na ta li bo te man	38000
+克里斯蒂安贝尔	ke li si di an bei er	38000
+本尼迪克特康伯巴奇	ben ni di ke te kang bo ba qi	36000
+汤姆克鲁斯	tang mu ke lu si	42000
+布拉德皮特	bu la de pi te	42000
+基努里维斯	ji nu li wei si	40000
+小罗伯特唐尼	xiao luo bo te tang ni	40000
+泰勒斯威夫特	tai le si wei fu te	44000
+迈克尔杰克逊	mai ke er jie ke xun	44000
+艾德希兰	ai de xi lan	38000
+比莉艾利什	bi li ai li shi	38000
+埃米纳姆	ai mi na mu	40000
+拉娜德雷	la na de lei	38000
+米津玄师	mi jin xuan shi	40000
+坂本龙一	ban ben long yi	42000
+久石让	jiu shi rang	42000
+宫崎骏	gong qi jun	46000
+新海诚	xin hai cheng	44000
+今敏	jin min	38000
+庵野秀明	an ye xiu ming	38000
+押井守	ya jing shou	36000
+手冢治虫	shou zhong zhi chong	40000
+鸟山明	niao shan ming	42000
+尾田荣一郎	wei tian rong yi lang	40000
+井上雄彦	jing shang xiong yan	40000
+富坚义博	fu jian yi bo	40000
+荒木飞吕彦	huang mu fei lv yan	38000
+藤本树	teng ben shu	40000
+芥见下下	jie jian xia xia	38000
+加西亚马尔克斯	jia xi ya ma er ke si	42000
+陀思妥耶夫斯基	tuo si tuo ye fu si ji	44000
+列夫托尔斯泰	lie fu tuo er si tai	42000
+弗拉基米尔纳博科夫	fu la ji mi er na bo ke fu	36000
+弗朗茨卡夫卡	fu lang ci ka fu ka	38000
+阿尔贝加缪	a er bei jia miu	38000
+维特根斯坦	wei te gen si tan	40000
+海德格尔	hai de ge er	40000
+米歇尔福柯	mi xie er fu ke	38000
+尤瓦尔赫拉利	you wa er he la li	38000
+查理芒格	cha li mang ge	42000
+沃伦巴菲特	wo lun ba fei te	42000
+冯诺依曼	feng nuo yi man	42000
+薛定谔	xue ding e	42000
+肖斯塔科维奇	xiao si ta ke wei qi	40000
+拉赫玛尼诺夫	la he ma ni nuo fu	40000
+柴可夫斯基	chai ke fu si ji	44000
+埃隆马斯克	ai long ma si ke	44000
+山姆奥特曼	shan mu ao te man	42000
+黄仁勋	huang ren xun	46000
+苏姿丰	su zi feng	42000
+张忠谋	zhang zhong mou	42000
+蒂姆库克	di mu ku ke	42000
+史蒂夫乔布斯	shi di fu qiao bu si	42000
+萨提亚纳德拉	sa ti ya na de la	38000
+桑达尔皮查伊	sang da er pi cha yi	38000
+马克扎克伯格	ma ke zha ke bo ge	42000
+杰夫贝索斯	jie fu bei suo si	40000
+伊利亚苏茨克维	yi li ya su ci ke wei	38000
+德米斯哈萨比斯	de mi si ha sa bi si	38000
+梁文锋	liang wen feng	42000
+王兴兴	wang xing xing	40000
+稚晖君	zhi hui jun	40000
+雷军	lei jun	48000
+余承东	yu cheng dong	44000
+任正非	ren zheng fei	46000
+张一鸣	zhang yi ming	44000
+马化腾	ma hua teng	46000
+王传福	wang chuan fu	44000
+曾毓群	zeng yu qun	42000
+何小鹏	he xiao peng	42000
+李斌	li bin	40000
+李想	li xiang	42000
+魏建军	wei jian jun	40000
+李书福	li shu fu	42000
+尹同跃	yin tong yue	38000
+冯骥	feng ji	40000
+杨奇	yang qi	38000
+郭帆	guo fan	42000
+布宜诺斯艾利斯	bu yi nuo si ai li si	44000
+符拉迪沃斯托克	fu la di wo si tuo ke	42000
+雷克雅未克	lei ke ya wei ke	42000
+阿姆斯特丹	a mu si te dan	44000
+哥本哈根	ge ben ha gen	44000
+斯德哥尔摩	si de ge er mo	44000
+圣托里尼	sheng tuo li ni	42000
+君士坦丁堡	jun shi tan ding bao	42000
+圣彼得堡	sheng bi de bao	44000
+乌兹别克斯坦	wu zi bie ke si tan	42000
+吉尔吉斯斯坦	ji er ji si si tan	42000
+塔吉克斯坦	ta ji ke si tan	42000
+哈萨克斯坦	ha sa ke si tan	44000
+土库曼斯坦	tu ku man si tan	42000
+阿塞拜疆	a sai bai jiang	44000
+列支敦士登	lie zhi dun shi deng	42000
+马达加斯加	ma da jia si jia	42000

@@ -1,0 +1,9 @@
+[package]
+name = "tj-ranker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tj-core = { path = "../tj-core" }
+tj-userdb = { path = "../tj-userdb" }

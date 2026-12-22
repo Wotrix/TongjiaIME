@@ -1,0 +1,15 @@
+[package]
+name = "tj-filter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+memmap2.workspace = true
+rustc-hash.workspace = true
+smallvec.workspace = true
+tj-core = { path = "../tj-core" }
+tj-dict = { path = "../tj-dict" }
+tj-lm = { path = "../tj-lm" }
+tj-ranker = { path = "../tj-ranker" }
+tj-userdb = { path = "../tj-userdb" }

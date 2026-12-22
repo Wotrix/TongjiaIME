@@ -1,0 +1,335 @@
+# Rime dictionary - Tongjia 体育球星、球队、赛事、NBA、足球、网球、F1、奥运与电竞
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: cat_sports
+version: "2026.12"
+sort: by_weight
+...
+克瓦拉茨赫利亚	ke wa la ci he li ya	42000
+赫维察克瓦拉茨赫利亚	he wei cha ke wa la ci he li ya	32000
+亚马尔	ya ma er	40000
+拉明亚马尔	la ming ya ma er	32000
+贝林厄姆	bei lin e mu	42000
+裘德贝林厄姆	qiu de bei lin e mu	30000
+维尼修斯	wei ni xiu si	42000
+哈兰德	ha lan de	45000
+埃尔林哈兰德	ai er lin ha lan de	35000
+姆巴佩	mu ba pei	48000
+基利安姆巴佩	ji li an mu ba pei	35000
+罗德里	luo de li	40000
+福登	fu deng	32000
+菲尔福登	fei er fu deng	30000
+萨卡	sa ka	35000
+布卡约萨卡	bu ka yue sa ka	30000
+帕尔默	pa er mo	35000
+科尔帕尔默	ke er pa er mo	30000
+赖斯	lai si	30000
+德克兰赖斯	de ke lan lai si	28000
+佩德里	pei de li	38000
+加维	jia wei	35000
+库巴西	ku ba xi	32000
+拉菲尼亚	la fei ni ya	36000
+奥尔莫	ao er mo	35000
+阿劳霍	a lao huo	35000
+孔德	kong de	32000
+特尔施特根	te er shi te gen	36000
+莱万多夫斯基	lai wan duo fu si ji	42000
+德容	de rong	35000
+弗兰基德容	fu lan ji de rong	30000
+巴尔德	ba er de	32000
+穆西亚拉	mu xi ya la	38000
+维尔茨	wei er ci	38000
+凯恩	kai en	40000
+哈里凯恩	ha li kai en	35000
+基米希	ji mi xi	36000
+诺伊尔	nuo yi er	38000
+托马斯穆勒	tuo ma si mu le	35000
+萨内	sa nei	32000
+楚阿梅尼	chu a mei ni	35000
+卡马文加	ka ma wen jia	36000
+巴尔韦德	ba er wei de	38000
+罗德里戈	luo de li ge	38000
+恩德里克	en de li ke	34000
+居莱尔	ju lai er	34000
+库尔图瓦	ku er tu wa	38000
+卡瓦哈尔	ka wa ha er	36000
+吕迪格	lv di ge	36000
+米利唐	mi li tang	34000
+莫德里奇	mo de li qi	42000
+卢卡莫德里奇	lu ka mo de li qi	32000
+克罗斯	ke luo si	40000
+托尼克罗斯	tuo ni ke luo si	34000
+本泽马	ben ze ma	40000
+拉莫斯	la mo si	38000
+德布劳内	de bu lao nei	42000
+凯文德布劳内	kai wen de bu lao nei	35000
+贝尔纳多席尔瓦	bei er na duo xi er wa	34000
+格瓦迪奥尔	ge wa di ao er	36000
+萨拉赫	sa la he	42000
+穆罕默德萨拉赫	mu han mo de sa la he	32000
+范戴克	fan dai ke	40000
+阿诺德	a nuo de	36000
+麦卡利斯特	mai ka li si te	38000
+索博斯洛伊	suo bo si luo yi	36000
+迪亚斯	di ya si	34000
+加克波	jia ke bo	34000
+努涅斯	nu nie si	35000
+阿利松	a li song	35000
+厄德高	e de gao	36000
+萨利巴	sa li ba	36000
+加布里埃尔	jia bu li ai er	35000
+哈弗茨	ha fu ci	35000
+马丁内利	ma ding nei li	35000
+特罗萨德	te luo sa de	34000
+孙兴慜	sun xing min	42000
+麦迪逊	mai di xun	34000
+布鲁诺费尔南德斯	bu lu nuo fei er nan de si	36000
+拉什福德	la shi fu de	36000
+加纳乔	jia na qiao	34000
+霍伊伦	huo yi lun	34000
+梅努	mei nu	32000
+奥纳纳	ao na na	35000
+卡塞米罗	ka sai mi luo	36000
+劳塔罗	lao ta luo	38000
+劳塔罗马丁内斯	lao ta luo ma ding nei si	34000
+巴雷拉	ba lei la	36000
+巴斯托尼	ba si tuo ni	35000
+恰尔汗奥卢	qia er han ao lu	38000
+迪马尔科	di ma er ke	35000
+图拉姆	tu la mu	35000
+索默	suo mo	32000
+莱奥	lai ao	32000
+特奥	te ao	32000
+普利西奇	pu li xi qi	36000
+迈尼昂	mai ni ang	34000
+弗拉霍维奇	fu la huo wei qi	36000
+奥斯梅恩	ao si mei en	36000
+卢卡库	lu ka ku	36000
+多纳鲁马	duo na lu ma	38000
+登贝莱	deng bei lai	38000
+巴尔科拉	ba er ke la	34000
+阿什拉夫	a shen la fu	36000
+维蒂尼亚	wei di ni ya	35000
+若昂内维斯	ruo ang nei wei si	32000
+格列兹曼	ge lie zi man	40000
+阿尔瓦雷斯	a er wa lei si	38000
+胡利安阿尔瓦雷斯	hu li an a er wa lei si	32000
+奥布拉克	ao bu la ke	36000
+梅西	mei xi	50000
+利昂内尔梅西	li ang nei er mei xi	36000
+克里斯蒂亚诺罗纳尔多	ke li si di ya nuo luo na er duo	38000
+罗纳尔多	luo na er duo	42000
+内马尔	nei ma er	42000
+苏亚雷斯	su ya lei si	40000
+迪马利亚	di ma li ya	38000
+达米安马丁内斯	da mi an ma ding nei si	32000
+恩佐费尔南德斯	en zuo fei er nan de si	34000
+伊涅斯塔	yi nie si ta	38000
+哈维	ha wei	36000
+布斯克茨	bu si ke ci	36000
+皮克	pi ke	34000
+齐达内	qi da nei	42000
+贝克汉姆	bei ke han mu	42000
+罗纳尔迪尼奥	luo na er di ni ao	38000
+卡卡	ka ka	38000
+亨利	heng li	36000
+伊布拉希莫维奇	yi bu la xi mo wei qi	38000
+马拉多纳	ma la duo na	42000
+贝利	bei li	38000
+克鲁伊夫	ke lu yi fu	38000
+马尔蒂尼	ma er di ni	38000
+布冯	bu feng	38000
+皮尔洛	pi er luo	36000
+瓜迪奥拉	gua di ao la	42000
+安切洛蒂	an qie luo di	40000
+克洛普	ke luo pu	40000
+穆里尼奥	mu li ni ao	42000
+阿尔特塔	a er te ta	36000
+阿隆索	a long suo	38000
+哈维阿隆索	ha wei a long suo	34000
+弗里克	fu li ke	36000
+恩里克	en li ke	36000
+西蒙尼	xi meng ni	36000
+斯洛特	si luo te	34000
+阿莫林	a mo lin	32000
+孔帕尼	kong pa ni	34000
+图赫尔	tu he er	36000
+德尚	de shang	34000
+斯卡洛尼	si ka luo ni	36000
+德拉富恩特	de la fu en te	34000
+武磊	wu lei	40000
+王钰栋	wang yu dong	32000
+张玉宁	zhang yu ning	35000
+韦世豪	wei shi hao	36000
+三笘薰	san shan xun	36000
+久保建英	jiu bao jian ying	36000
+皇家马德里	huang jia ma de li	45000
+巴塞罗那	ba sai luo na	45000
+马德里竞技	ma de li jing ji	40000
+曼彻斯特城	man che si te cheng	36000
+曼彻斯特联	man che si te lian	36000
+利物浦	li wu pu	42000
+阿森纳	a sen na	42000
+切尔西	qie er xi	42000
+托特纳姆热刺	tuo te na mu re ci	36000
+阿斯顿维拉	a si dun wei la	36000
+纽卡斯尔联	niu ka si er lian	35000
+布莱顿	bu lai dun	34000
+拜仁慕尼黑	bai ren mu ni hei	42000
+多特蒙德	duo te meng de	40000
+勒沃库森	le wo ku sen	38000
+莱比锡红牛	lai bi xi hong niu	36000
+巴黎圣日耳曼	ba li sheng ri er man	42000
+国际米兰	guo ji mi lan	42000
+尤文图斯	you wen tu si	42000
+那不勒斯	na bu le si	40000
+亚特兰大	ya te lan da	38000
+拉齐奥	la qi ao	36000
+阿贾克斯	a jia ke si	36000
+本菲卡	ben fei ka	35000
+波尔图	bo er tu	35000
+葡萄牙体育	pu tao ya ti yu	35000
+迈阿密国际	mai a mi guo ji	36000
+利雅得胜利	li ya de sheng li	36000
+利雅得新月	li ya de xin yue	35000
+欧冠	ou guan	45000
+欧联杯	ou lian bei	38000
+欧协联	ou xie lian	35000
+欧国联	ou guo lian	36000
+世俱杯	shi ju bei	38000
+金球奖	jin qiu jiang	42000
+美洲杯	mei zhou bei	38000
+欧洲杯	ou zhou bei	42000
+文班亚马	wen ban ya ma	42000
+维克托文班亚马	wei ke tuo wen ban ya ma	34000
+约基奇	yue ji qi	44000
+尼古拉约基奇	ni gu la yue ji qi	34000
+东契奇	dong qi qi	44000
+卢卡东契奇	lu ka dong qi qi	34000
+亚历山大	ya li shan da	42000
+谢伊吉尔杰斯亚历山大	xie yi ji er jie si ya li shan da	32000
+字母哥	zi mu ge	44000
+扬尼斯阿德托昆博	yang ni si a de tuo kun bo	35000
+阿德托昆博	a de tuo kun bo	38000
+爱德华兹	ai de hua zi	40000
+安东尼爱德华兹	an dong ni ai de hua zi	32000
+塔图姆	ta tu mu	40000
+杰森塔图姆	jie sen ta tu mu	32000
+杰伦布朗	jie lun bu lang	36000
+布伦森	bu lun sen	36000
+哈利伯顿	ha li bo dun	36000
+班凯罗	ban kai luo	35000
+霍姆格伦	huo mu ge lun	35000
+杰伦威廉姆斯	jie lun wei lian mu si	34000
+莫兰特	mo lan te	38000
+锡安威廉森	xi an wei lian sen	35000
+德文布克	de wen bu ke	36000
+米切尔	mi qie er	36000
+福克斯	fu ke si	35000
+小萨博尼斯	xiao sa bo ni si	35000
+申京	shen jing	35000
+杰伦格林	jie lun ge lin	35000
+阿门汤普森	a men tang pu sen	32000
+约什吉迪	yue shi ji di	32000
+库里	ku li	46000
+斯蒂芬库里	si di fen ku li	38000
+勒布朗詹姆斯	le bu lang zhan mu si	42000
+凯文杜兰特	kai wen du lan te	40000
+凯里欧文	kai li ou wen	38000
+詹姆斯哈登	zhan mu si ha deng	38000
+科怀伦纳德	ke huai lun na de	38000
+安东尼戴维斯	an dong ni dai wei si	38000
+吉米巴特勒	ji mi ba te le	38000
+乔尔恩比德	qiao er en bi de	38000
+达米安利拉德	da mi an li la de	36000
+克里斯保罗	ke li si bao luo	38000
+拉塞尔威斯布鲁克	la sai er wei si bu lu ke	36000
+保罗乔治	bao luo qiao zhi	36000
+克莱汤普森	ke lai tang pu sen	38000
+德雷蒙德格林	de lei meng de ge lin	36000
+科比布莱恩特	ke bi bu lai en te	42000
+迈克尔乔丹	mai ke er qiao dan	42000
+蒂姆邓肯	di mu deng ken	38000
+沙奎尔奥尼尔	sha kui er ao ni er	38000
+崔永熙	cui yong xi	35000
+杨瀚森	yang han sen	35000
+河村勇辉	he cun yong hui	34000
+八村垒	ba cun lei	35000
+渡边雄太	du bian xiong tai	34000
+郑钦文	zheng qin wen	44000
+阿尔卡拉斯	a er ka la si	40000
+卡洛斯阿尔卡拉斯	ka luo si a er ka la si	32000
+辛纳	xin na	38000
+扬尼克辛纳	yang ni ke xin na	32000
+德约科维奇	de yue ke wei qi	42000
+诺瓦克德约科维奇	nuo wa ke de yue ke wei qi	34000
+纳达尔	na da er	42000
+费德勒	fei de le	42000
+梅德韦杰夫	mei de wei jie fu	38000
+兹维列夫	zi wei lie fu	36000
+鲁德	lu de	32000
+弗里茨	fu li ci	34000
+斯瓦泰克	si wa tai ke	38000
+萨巴伦卡	sa ba lun ka	38000
+高芙	gao fu	34000
+莱巴金娜	lai ba jin na	36000
+张之臻	zhang zhi zhen	36000
+商竣程	shang jun cheng	35000
+布云朝克特	bu yun chao ke te	34000
+潘展乐	pan zhan le	44000
+全红婵	quan hong chan	44000
+陈芋汐	chen yu xi	40000
+盛李豪	sheng li hao	40000
+黄雨婷	huang yu ting	38000
+樊振东	fan zhen dong	45000
+王楚钦	wang chu qin	44000
+孙颖莎	sun ying sha	45000
+陈梦	chen meng	42000
+王曼昱	wang man yu	42000
+马龙	ma long	44000
+林诗栋	lin shi dong	38000
+梁靖崑	liang jing kun	36000
+林高远	lin gao yuan	36000
+蒯曼	kuai man	34000
+张本智和	zhang ben zhi he	38000
+张本美和	zhang ben mei he	36000
+早田希娜	zao tian xi na	36000
+莫雷加德	mo lei jia de	36000
+勒布伦	le bu lun	36000
+石宇奇	shi yu qi	38000
+梁伟铿	liang wei keng	36000
+王昶	wang chang	36000
+陈雨菲	chen yu fei	38000
+安洗莹	an xi ying	36000
+安赛龙	an sai long	38000
+覃海洋	qin hai yang	38000
+张雨霏	zhang yu fei	40000
+汪顺	wang shun	38000
+谷爱凌	gu ai ling	42000
+苏翊鸣	su yi ming	40000
+林孝埈	lin xiao jun	38000
+苏炳添	su bing tian	42000
+吴艳妮	wu yan ni	38000
+维斯塔潘	wei si ta pan	42000
+马克斯维斯塔潘	ma ke si wei si ta pan	34000
+汉密尔顿	han mi er dun	42000
+刘易斯汉密尔顿	liu yi si han mi er dun	34000
+勒克莱尔	le ke lai er	40000
+夏尔勒克莱尔	xia er le ke lai er	32000
+诺里斯	nuo li si	38000
+兰多诺里斯	lan duo nuo li si	32000
+皮亚斯特里	pi ya si te li	36000
+乔治拉塞尔	qiao zhi la sai er	34000
+塞恩斯	sai en si	36000
+费尔南多阿隆索	fei er nan duo a long suo	34000
+周冠宇	zhou guan yu	40000
+角田裕毅	jiao tian yu yi	34000
+红牛车队	hong niu che dui	36000
+迈凯伦车队	mai kai lun che dui	36000
+梅赛德斯	mei sai de si	38000
+阿斯顿马丁	a si dun ma ding	38000
+大满贯	da man guan	40000
+温网	wen wang	36000
+法网	fa wang	36000
+美网	mei wang	36000
+澳网	ao wang	36000

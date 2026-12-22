@@ -1,0 +1,119 @@
+# Rime dictionary - Tongjia 新茶饮咖啡、消费品牌、连锁餐饮与地方美食景点
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: cat_lifestyle_brand
+version: "2026.12"
+sort: by_weight
+...
+霸王茶姬	ba wang cha ji	46000
+库迪咖啡	ku di ka fei	42000
+瑞幸咖啡	rui xing ka fei	46000
+幸运咖	xing yun ka	38000
+挪瓦咖啡	nuo wa ka fei	36000
+代数学家	dai shu xue jia	36000
+皮爷咖啡	pi ye ka fei	38000
+茉莉奶白	mo li nai bai	42000
+爷爷不泡茶	ye ye bu pao cha	40000
+茶话弄	cha hua nong	38000
+茶颜悦色	cha yan yue se	44000
+茶百道	cha bai dao	42000
+古茗	gu ming	40000
+沪上阿姨	hu shang a yi	42000
+蜜雪冰城	mi xue bing cheng	46000
+喜茶	xi cha	44000
+奈雪的茶	nai xue de cha	42000
+乐乐茶	le le cha	38000
+阿嬷手作	a ma shou zuo	40000
+裕莲茶楼	yu lian cha lou	38000
+去茶山	qu cha shan	36000
+兰熊鲜奶	lan xiong xian nai	36000
+野人先生	ye ren xian sheng	36000
+好利来	hao li lai	42000
+鲍师傅	bao shi fu	40000
+泸溪河	lu xi he	40000
+詹记	zhan ji	36000
+胖东来	pang dong lai	46000
+山姆会员店	shan mu hui yuan dian	44000
+开市客	kai shi ke	40000
+盒马鲜生	he ma xian sheng	44000
+奥乐齐	ao le qi	38000
+名创优品	ming chuang you pin	42000
+泡泡玛特	pao pao ma te	44000
+拉布布	la bu bu	40000
+哭娃	ku wa	34000
+塔斯汀	ta si ting	42000
+萨莉亚	sa li ya	42000
+海底捞	hai di lao	46000
+巴奴毛肚火锅	ba nu mao du huo guo	38000
+楠火锅	nan huo guo	38000
+朱光玉火锅馆	zhu guang yu huo guo guan	36000
+太二酸菜鱼	tai er suan cai yu	40000
+费大厨	fei da chu	40000
+兰湘子	lan xiang zi	38000
+绿茶餐厅	lv cha can ting	38000
+外婆家	wai po jia	38000
+西贝莜面村	xi bei you mian cun	40000
+老乡鸡	lao xiang ji	42000
+乡村基	xiang cun ji	38000
+米村拌饭	mi cun ban fan	40000
+袁记云饺	yuan ji yun jiao	40000
+紫燕百味鸡	zi yan bai wei ji	40000
+绝味鸭脖	jue wei ya bo	40000
+周黑鸭	zhou hei ya	42000
+煌上煌	huang shang huang	38000
+米哈游	mi ha you	44000
+叠纸	die zhi	36000
+鹰角	ying jiao	36000
+库洛	ku luo	36000
+天水麻辣烫	tian shui ma la tang	42000
+淄博烧烤	zi bo shao kao	44000
+茶油炒鸡	cha you chao ji	38000
+菌子火锅	jun zi huo guo	40000
+潮汕牛肉火锅	chao shan niu rou huo guo	44000
+贵州酸汤鱼	gui zhou suan tang yu	40000
+乐山钵钵鸡	le shan bo bo ji	40000
+成都冒烤鸭	cheng du mao kao ya	40000
+柳州螺蛳粉	liu zhou luo si fen	42000
+南昌拌粉	nan chang ban fen	40000
+武汉热干面	wu han re gan mian	42000
+西安肉夹馍	xi an rou jia mo	42000
+兰州牛肉面	lan zhou niu rou mian	42000
+延吉冷面	yan ji leng mian	40000
+东北锅包肉	dong bei guo bao rou	40000
+铁锅炖大鹅	tie guo dun da e	40000
+顺德鱼生	shun de yu sheng	38000
+广东肠粉	guang dong chang fen	40000
+广式早茶	guang shi zao cha	42000
+福建佛跳墙	fu jian fo tiao qiang	40000
+沙县小吃	sha xian xiao chi	42000
+新疆大盘鸡	xin jiang da pan ji	42000
+手抓羊肉	shou zhua yang rou	40000
+烤包子	kao bao zi	38000
+缸子肉	gang zi rou	36000
+奶皮子酸奶	nai pi zi suan nai	38000
+糖油粑粑	tang you ba ba	40000
+姜撞奶	jiang zhuang nai	40000
+双皮奶	shuang pi nai	40000
+折耳根	zhe er gen	40000
+冒烤鸭	mao kao ya	40000
+钵钵鸡	bo bo ji	42000
+赛里木湖	sai li mu hu	42000
+独库公路	du ku gong lu	42000
+喀纳斯	ka na si	42000
+禾木村	he mu cun	40000
+那拉提草原	na la ti cao yuan	40000
+稻城亚丁	dao cheng ya ding	44000
+四姑娘山	si gu niang shan	42000
+川西小环线	chuan xi xiao huan xian	38000
+平潭岛	ping tan dao	40000
+涠洲岛	wei zhou dao	40000
+东极岛	dong ji dao	38000
+南澳岛	nan ao dao	40000
+景德镇	jing de zhen	44000
+泉州簪花	quan zhou zan hua	38000
+哈尔滨冰雪大世界	ha er bin bing xue da shi jie	42000
+长白山天池	chang bai shan tian chi	42000
+阿勒泰	a le tai	44000
+喀什古城	ka shi gu cheng	40000
+色达	se da	38000
+雨崩村	yu beng cun	38000

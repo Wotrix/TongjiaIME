@@ -1,64 +1,39 @@
-# CMake and compiler output
-/build/
-/build*/
-/cmake-build-*/
-/out/
+# 桐家输入法（Tongjia）独立忽略规则
+
+# ============ 构建产物与热替换备份 ============
+/target/
+/dist/
+*.exe
+*.dll
+*.dll.old.*
+*.old.*
+*.backup-*
+*.lib
+*.pdb
+*.exp
+*.ilk
 *.obj
 *.o
-*.lib
-*.dll
-*.exe
-*.pdb
 
-# Python environments and caches
-.venv/
-venv/
+# ============ 大型二进制词典、模型与可重建频次表（不入库）============
+*.tjdict
+*.gram
+*.ndict
+*.nrgm
+*.nlf
+*.ort
+/data/tongjia.tjdict
+/data/tons.gram
+/data/calibrated_word_freq.tsv
+/data/asr/
+/data/reranker/LightGBM-LICENSE.txt
+*.onnx
+/data/neural/tons/
+
+# ============ 运行日志、Python 缓存与临时文件 ============
 __pycache__/
 *.pyc
-*.pyo
-.pytest_cache/
-
-# Generated dictionaries and reports
-/data/dictionary/generated/
-
-# Large local runtime dictionary assets are distributed outside Git.
-/data/dictionary/runtime/core.ndict
-
-# Production language-model binaries are distributed outside Git.
-/models/production/*.nrgm
-# Downloaded third-party source trees
-/third_party/*/source/
-
-# Local diagnostics and temporary files
-/build*.bat
-/debug_*.cpp
-/test_action.cpp
-/tests/unit/test_minimal.cpp
-/tests/unit/test_quick.cpp
-*.bak
-*.tmp
 *.log
-*~
+*.tmp
 .DS_Store
 Thumbs.db
-.superpowers/
-.worktrees/
-.vscode/
-.vs/
-*.py
-gen_*.py
-fix_*.py
-edit_*.py
-!tools/ndict_builder/build_ndict.py
-!tools/ndict_builder/tests/test_builder.py
-!tools/ngram_builder/ngram_builder.py
-!tools/ngram_benchmark/**/*.py
-!pyngram/**/*.py
-!tools/ngram_builder/**/*.py
-!benchmarks/**/*.py
-# Private docs (not for public repository)
-docs/NEXT_SESSION_HANDOFF.md
-docs/development-record.md
-docs/superpowers/
-
-.codex/

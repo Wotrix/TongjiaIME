@@ -1,0 +1,2415 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>桐家输入法 · 剪贴板</title>
+<style>
+  /* ================= 桐家独立剪贴板 · 与 Alt+V 输入板 100% 同源三层语义 Design Tokens ================= */
+  :root {
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+
+    /* 默认强调色 0: 桐家紫（与实时输入法候选窗 & Alt+V 输入板 100% 统一色源） */
+    --accent: #A187E2;
+    --accent-strong: #7C5FD4;
+    --accent-fg: #FFFFFF;
+    --accent-soft: rgba(161, 135, 226, 0.15);
+    --accent-hover: rgba(161, 135, 226, 0.11);
+    --accent-border: rgba(161, 135, 226, 0.32);
+    --accent-ring: rgba(161, 135, 226, 0.20);
+
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(161, 135, 226, 0.055) 0%, transparent 72%);
+    --border-header: transparent;
+
+    --stage-bg: linear-gradient(135deg, #DDE3F2 0%, #ECEEF6 50%, #E1E7F5 100%);
+    --surface-base: rgba(248, 249, 253, 0.78);
+    --surface-embed: rgba(248, 249, 254, 0.62);
+    --surface-card: rgba(255, 255, 255, 0.84);
+    --surface-card-hover: rgba(255, 255, 255, 0.96);
+    --surface-seg: rgba(255, 255, 255, 0.48);
+    --surface-seg-border: rgba(20, 22, 34, 0.06);
+    --surface-pill-hover: rgba(20, 22, 34, 0.055);
+    --surface-input: rgba(255, 255, 255, 0.78);
+    --surface-footer: rgba(24, 26, 36, 0.88);
+    --surface-sheet: rgba(255, 255, 255, 0.96);
+
+    --border-hairline: rgba(20, 22, 34, 0.06);
+    --border-card: rgba(20, 22, 34, 0.065);
+
+    /* 5 级多层物理阴影（悬停态温润克制，不生硬刺眼） */
+    --shadow-rgb: 18, 22, 38;
+    --shadow-e1:
+      0 0 0 0.5px rgba(var(--shadow-rgb), 0.06),
+      0 1px 1px -0.5px rgba(var(--shadow-rgb), 0.08),
+      0 2px 4px -1px rgba(var(--shadow-rgb), 0.10);
+    --shadow-e2:
+      0 0 0 1px var(--border-card),
+      inset 0 1px 0 rgba(255, 255, 255, 0.76),
+      0 1px 2px -0.5px rgba(var(--shadow-rgb), 0.032),
+      0 3px 5px -2px rgba(var(--shadow-rgb), 0.030);
+    --shadow-e3:
+      0 0 0 1px var(--accent-border),
+      inset 0 1px 0 rgba(255, 255, 255, 0.88),
+      0 2px 4px -1px rgba(var(--shadow-rgb), 0.045),
+      0 6px 12px -4px rgba(var(--shadow-rgb), 0.055);
+    --shadow-e4:
+      0 0 0 1px rgba(var(--shadow-rgb), 0.07),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      0 2px 4px -1px rgba(var(--shadow-rgb), 0.05),
+      0 10px 20px -6px rgba(var(--shadow-rgb), 0.08),
+      0 22px 36px -12px rgba(var(--shadow-rgb), 0.06);
+    --shadow-e5:
+      0 0 0 1px rgba(var(--shadow-rgb), 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.78),
+      0 6px 14px -4px rgba(var(--shadow-rgb), 0.08),
+      0 24px 48px -14px rgba(var(--shadow-rgb), 0.10);
+    --shadow-card: var(--shadow-e2);
+    --shadow-card-hover: var(--shadow-e3);
+    --shadow-popover: var(--shadow-e4);
+    --shadow-panel: var(--shadow-e5);
+
+    --text-primary: #1B1D26;
+    --text-secondary: #565C6E;
+    --text-muted: #767C8F;
+
+    --tag-text-bg: rgba(82, 89, 112, 0.085);
+    --tag-text-fg: #4F566D;
+    --tag-link-bg: rgba(37, 99, 235, 0.085);
+    --tag-link-fg: #1D4ED8;
+    --tag-code-bg: var(--accent-soft);
+    --tag-code-fg: var(--accent-strong);
+
+    --danger: #B42318;
+    --danger-bg: rgba(180, 35, 24, 0.085);
+
+    --radius-panel: 14px;
+    --radius-card: 12px;
+    --radius-ctrl: 8px;
+    --ease-in-ui: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-out-ui: cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  :root[data-theme="dark"] {
+    --accent: #A187E2;
+    --accent-strong: #C4B3F8;
+    --accent-fg: #FFFFFF;
+    --accent-soft: rgba(161, 135, 226, 0.20);
+    --accent-hover: rgba(161, 135, 226, 0.14);
+    --accent-border: rgba(183, 167, 245, 0.34);
+    --accent-ring: rgba(161, 135, 226, 0.26);
+
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(161, 135, 226, 0.065) 0%, transparent 72%);
+    --border-header: transparent;
+
+    --stage-bg: linear-gradient(135deg, #11131C 0%, #171A26 50%, #121521 100%);
+    --surface-base: rgba(24, 25, 34, 0.78);
+    --surface-embed: rgba(22, 24, 34, 0.58);
+    --surface-card: rgba(38, 40, 56, 0.74);
+    --surface-card-hover: rgba(48, 51, 70, 0.88);
+    --surface-seg: rgba(14, 15, 22, 0.44);
+    --surface-seg-border: rgba(255, 255, 255, 0.075);
+    --surface-pill-hover: rgba(255, 255, 255, 0.08);
+    --surface-input: rgba(26, 28, 40, 0.68);
+    --surface-footer: rgba(242, 244, 250, 0.92);
+    --surface-sheet: rgba(28, 30, 42, 0.96);
+
+    --border-hairline: rgba(255, 255, 255, 0.07);
+    --border-card: rgba(255, 255, 255, 0.08);
+    --shadow-rgb: 0, 0, 0;
+    --shadow-e2:
+      0 0 0 1px var(--border-card),
+      inset 0 1px 0 rgba(255, 255, 255, 0.045),
+      0 1px 2px rgba(0, 0, 0, 0.24),
+      0 4px 8px -2px rgba(0, 0, 0, 0.18);
+    --shadow-e3:
+      0 0 0 1px var(--accent-border),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 3px 8px -2px rgba(0, 0, 0, 0.32),
+      0 8px 16px -4px rgba(0, 0, 0, 0.28);
+    --shadow-e4:
+      0 0 0 1px rgba(255, 255, 255, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 10px 22px -6px rgba(0, 0, 0, 0.42);
+    --shadow-card: var(--shadow-e2);
+    --shadow-card-hover: var(--shadow-e3);
+    --shadow-popover: var(--shadow-e4);
+
+    --text-primary: #F1F2F7;
+    --text-secondary: #AAB0C2;
+    --text-muted: #8E95A8;
+
+    --tag-text-bg: rgba(180, 184, 201, 0.13);
+    --tag-text-fg: #C6CADB;
+    --tag-link-bg: rgba(96, 165, 250, 0.16);
+    --tag-link-fg: #82B7FF;
+    --tag-code-bg: var(--accent-soft);
+    --tag-code-fg: var(--accent-strong);
+
+    --danger: #FF8E99;
+    --danger-bg: rgba(242, 100, 112, 0.14);
+  }
+
+  /* 100% 同步实时输入法候选窗 & Alt+V 输入板 5 套强调色 */
+  :root[data-accent="1"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(242, 162, 188, 0.075) 0%, transparent 72%);
+    --border-header: transparent;
+    --accent: #F2A2BC;
+    --accent-strong: #9C3E60;
+    --accent-fg: #7A2342;
+    --accent-soft: rgba(250, 214, 226, 0.56);
+    --accent-hover: rgba(242, 162, 188, 0.16);
+    --accent-border: rgba(242, 162, 188, 0.46);
+    --accent-ring: rgba(242, 162, 188, 0.25);
+  }
+  :root[data-theme="dark"][data-accent="1"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(236, 162, 188, 0.065) 0%, transparent 72%);
+    --accent: #ECA2BC;
+    --accent-strong: #F6BAD0;
+    --accent-fg: #3A1121;
+    --accent-soft: rgba(236, 162, 188, 0.20);
+    --accent-hover: rgba(236, 162, 188, 0.14);
+    --accent-border: rgba(246, 186, 208, 0.36);
+    --accent-ring: rgba(236, 162, 188, 0.25);
+  }
+  :root[data-accent="2"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(208, 84, 122, 0.055) 0%, transparent 72%);
+    --border-header: transparent;
+    --accent: #D0547A;
+    --accent-strong: #B83E64;
+    --accent-soft: rgba(208, 84, 122, 0.13);
+    --accent-hover: rgba(208, 84, 122, 0.09);
+    --accent-border: rgba(208, 84, 122, 0.32);
+    --accent-ring: rgba(208, 84, 122, 0.20);
+  }
+  :root[data-theme="dark"][data-accent="2"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(208, 84, 122, 0.065) 0%, transparent 72%);
+    --accent: #D0547A;
+    --accent-strong: #F59AB7;
+    --accent-soft: rgba(208, 84, 122, 0.20);
+    --accent-hover: rgba(208, 84, 122, 0.14);
+    --accent-border: rgba(245, 154, 183, 0.36);
+    --accent-ring: rgba(208, 84, 122, 0.24);
+  }
+  :root[data-accent="3"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(31, 168, 154, 0.055) 0%, transparent 72%);
+    --border-header: transparent;
+    --accent: #1FA89A;
+    --accent-strong: #14857A;
+    --accent-soft: rgba(31, 168, 154, 0.13);
+    --accent-hover: rgba(31, 168, 154, 0.09);
+    --accent-border: rgba(31, 168, 154, 0.32);
+    --accent-ring: rgba(31, 168, 154, 0.20);
+  }
+  :root[data-theme="dark"][data-accent="3"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(31, 168, 154, 0.065) 0%, transparent 72%);
+    --accent: #1FA89A;
+    --accent-strong: #6EE0D4;
+    --accent-soft: rgba(31, 168, 154, 0.20);
+    --accent-hover: rgba(31, 168, 154, 0.14);
+    --accent-border: rgba(110, 224, 212, 0.36);
+    --accent-ring: rgba(31, 168, 154, 0.24);
+  }
+  :root[data-accent="4"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(46, 50, 64, 0.045) 0%, transparent 72%);
+    --border-header: transparent;
+    --accent: #2E3240;
+    --accent-strong: #20232E;
+    --accent-soft: rgba(46, 50, 64, 0.10);
+    --accent-hover: rgba(46, 50, 64, 0.075);
+    --accent-border: rgba(46, 50, 64, 0.26);
+    --accent-ring: rgba(46, 50, 64, 0.16);
+  }
+  :root[data-theme="dark"][data-accent="4"] {
+    --bg-header-wash:
+      radial-gradient(85% 120% at 86% 0%, rgba(114, 122, 146, 0.055) 0%, transparent 72%);
+    --accent: #727A92;
+    --accent-strong: #C8CFE2;
+    --accent-soft: rgba(114, 122, 146, 0.22);
+    --accent-hover: rgba(114, 122, 146, 0.14);
+    --accent-border: rgba(138, 146, 170, 0.34);
+    --accent-ring: rgba(114, 122, 146, 0.24);
+  }
+
+  /* 毛玻璃 3 档通透度（整窗均匀通透，叠在深色背景也绝不发脏发灰） */
+  :root[data-backdrop="translucent"] {
+    --surface-embed: rgba(248, 250, 255, 0.44);
+    --surface-card: rgba(255, 255, 255, 0.72);
+    --surface-card-hover: rgba(255, 255, 255, 0.90);
+    --surface-input: rgba(255, 255, 255, 0.68);
+  }
+  :root[data-theme="dark"][data-backdrop="translucent"] {
+    --surface-embed: rgba(20, 22, 32, 0.40);
+    --surface-card: rgba(36, 38, 52, 0.60);
+    --surface-card-hover: rgba(48, 51, 70, 0.80);
+    --surface-input: rgba(24, 26, 38, 0.56);
+  }
+  :root[data-backdrop="solid"] {
+    --surface-embed: #F5F6FA;
+    --surface-card: #FFFFFF;
+    --surface-card-hover: #FFFFFF;
+    --surface-input: #FFFFFF;
+    --surface-seg: #ECEEF4;
+  }
+  :root[data-theme="dark"][data-backdrop="solid"] {
+    --surface-embed: #181921;
+    --surface-card: #222430;
+    --surface-card-hover: #2A2D3D;
+    --surface-input: #1A1C26;
+    --surface-seg: #161720;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background: var(--stage-bg);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  /* 浮窗主壳（默认 100% 贴合视口，杜绝任何像素级水平裁切） */
+  .tj-input-panel {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    background: var(--surface-base);
+    backdrop-filter: blur(22px) saturate(140%);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    outline: none;
+    transition: background-color 180ms var(--ease-in-ui);
+  }
+
+  /* 嵌入 WebView2 满屏零边距：透明露出底层 Win11 原生实时 Acrylic 毛玻璃 */
+  html:has(body.is-embed),
+  body.is-embed {
+    width: 100%;
+    height: 100%;
+    background: transparent !important;
+    overflow: hidden;
+  }
+
+  body.is-embed .tj-input-panel {
+    width: 100%;
+    height: 100%;
+    background: var(--surface-embed);
+    backdrop-filter: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* ================= 顶部水彩柔光头部壳（100% 复用 Alt+V 样式） ================= */
+  .ip-chrome-top {
+    background: var(--bg-header-wash);
+    border-bottom: 1px solid var(--border-header);
+    padding-bottom: 9px;
+    flex-shrink: 0;
+  }
+
+  .ip-drag-bar {
+    height: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: default;
+  }
+  .ip-drag-pill {
+    width: 34px;
+    height: 3.5px;
+    border-radius: 999px;
+    background: var(--text-muted);
+    opacity: 0.22;
+    transition: opacity 150ms var(--ease-in-ui), width 150ms var(--ease-in-ui);
+  }
+  .ip-drag-bar:hover .ip-drag-pill {
+    opacity: 0.45;
+    width: 44px;
+  }
+
+  .ip-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 11px 8px 13px;
+    flex-shrink: 0;
+  }
+
+  .cp-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    cursor: default;
+  }
+
+  .cp-brand-ico {
+    width: 24px;
+    height: 24px;
+    border-radius: 7.5px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .cp-brand-ico svg { width: 13.5px; height: 13.5px; }
+
+  .cp-brand-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .cp-brand-count {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-seg);
+    box-shadow: inset 0 0 0 1px var(--surface-seg-border);
+    white-space: nowrap;
+  }
+
+  .cp-drag-spacer {
+    flex: 1;
+    min-width: 8px;
+    height: 28px;
+  }
+
+  .ip-win-btns {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .ip-icon-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 140ms var(--ease-in-ui), color 140ms var(--ease-in-ui), transform 90ms ease;
+  }
+  .ip-icon-btn:hover:not(:disabled) {
+    background: var(--surface-pill-hover);
+    color: var(--text-primary);
+  }
+  .ip-icon-btn:active:not(:disabled) {
+    transform: scale(0.92);
+  }
+  .ip-icon-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+  }
+  .ip-icon-btn.danger:hover:not(:disabled) {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+  .ip-icon-btn:disabled {
+    opacity: 0.34;
+    cursor: default;
+  }
+  .ip-icon-btn svg { width: 15px; height: 15px; }
+
+  /* 2. 轻量悬浮白底搜索条 */
+  .ip-search-wrap {
+    padding: 0 12px;
+    flex-shrink: 0;
+  }
+
+  .ip-search-box {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 9px;
+    background: var(--surface-input);
+    box-shadow: 0 1px 2px rgba(16, 20, 40, 0.03), 0 0 0 1px var(--border-hairline);
+    transition: background-color 150ms var(--ease-in-ui), box-shadow 150ms var(--ease-in-ui);
+  }
+
+  .ip-search-box:focus-within {
+    background: var(--surface-card-hover);
+    box-shadow: 0 0 0 1px var(--accent-border), 0 0 0 2.5px var(--accent-ring);
+  }
+
+  .ip-search-ico {
+    width: 13.5px;
+    height: 13.5px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .ip-search-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.5px;
+    user-select: text;
+  }
+  .ip-search-input::placeholder { color: var(--text-muted); }
+
+  .ip-search-clear {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .ip-search-clear.visible { display: inline-flex; }
+  .ip-search-clear:hover {
+    background: var(--surface-pill-hover);
+    color: var(--text-primary);
+  }
+
+  /* 3. 主内容视口 */
+  .ip-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .ip-view-enter { animation: ipFadeIn 130ms var(--ease-in-ui); }
+  @keyframes ipFadeIn {
+    from { opacity: 0.72; }
+    to { opacity: 1; }
+  }
+  @keyframes ipPopIn {
+    from { opacity: 0; transform: scale(0.96) translateY(-3px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  /* 细滚动条 */
+  .ip-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 108, 136, 0.24) transparent;
+  }
+  .ip-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+  .ip-scroll::-webkit-scrollbar-track { background: transparent; }
+  .ip-scroll::-webkit-scrollbar-thumb {
+    background: rgba(100, 108, 136, 0.24);
+    border-radius: 999px;
+  }
+  .ip-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 108, 136, 0.42);
+  }
+
+  /* ================= 分类栏：左侧自由滚动剪贴板分类，右侧固定钉死「常用语」末尾分类（永不截断） ================= */
+  .ip-subbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px 4px;
+    flex-shrink: 0;
+  }
+
+  .ip-pills {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 1px 0;
+    cursor: grab;
+  }
+  .ip-pills.is-dragging { cursor: grabbing; }
+  .ip-pills::-webkit-scrollbar { display: none; }
+
+  .ip-pill {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    height: 26px;
+    padding: 0 8.5px;
+    border-radius: 7.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    transition: background-color 140ms var(--ease-in-ui), color 140ms var(--ease-in-ui), transform 90ms ease;
+  }
+  .ip-pill:hover {
+    background: var(--surface-pill-hover);
+    color: var(--text-primary);
+  }
+  .ip-pill:active {
+    transform: scale(0.96);
+  }
+  .ip-pill.active {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+
+  .ip-subbar-tail {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .ip-pill-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--border-card);
+    flex-shrink: 0;
+  }
+
+  .ip-pill-add {
+    appearance: none;
+    width: 23px;
+    height: 23px;
+    padding: 0;
+    border-radius: 7px;
+    border: 1px dashed var(--border-card);
+    background: transparent;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 140ms var(--ease-in-ui), color 140ms var(--ease-in-ui), background-color 140ms var(--ease-in-ui);
+  }
+  .ip-pill-add:hover {
+    border-color: var(--accent-border);
+    color: var(--accent-strong);
+    background: var(--accent-soft);
+  }
+  .ip-pill-input {
+    width: 70px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 7px;
+    border: 1px solid var(--accent-border);
+    background: var(--surface-card-hover);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 11.5px;
+    outline: none;
+    flex-shrink: 0;
+    user-select: text;
+  }
+  .ip-pill-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    height: 13px;
+    margin-left: 2px;
+    margin-right: -3px;
+    border-radius: 50%;
+    opacity: 0.45;
+    transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+  }
+  .ip-pill-x:hover {
+    opacity: 1;
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+
+  /* 常用语内联快速添加条 */
+  .snip-add-btn {
+    appearance: none;
+    border: none;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 7.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 140ms var(--ease-in-ui), transform 90ms ease;
+  }
+  .snip-add-btn:hover { background: var(--accent-hover); }
+  .snip-add-btn:active { transform: scale(0.95); }
+
+  .snip-composer {
+    margin: 4px 12px 6px;
+    padding: 9px 10px;
+    border-radius: var(--radius-card);
+    background: var(--surface-card-hover);
+    box-shadow: var(--shadow-card-hover);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    animation: ipPopIn 150ms var(--ease-in-ui);
+    flex-shrink: 0;
+  }
+  .snip-composer-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .snip-input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid var(--border-card);
+    border-radius: 7px;
+    background: var(--surface-input);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.5px;
+    outline: none;
+    user-select: text;
+    transition: border-color 140ms var(--ease-in-ui), box-shadow 140ms var(--ease-in-ui);
+  }
+  .snip-input:focus {
+    border-color: var(--accent-border);
+    box-shadow: 0 0 0 2px var(--accent-ring);
+  }
+  .snip-input.trigger {
+    flex: 0 0 106px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .snip-save-btn {
+    appearance: none;
+    border: none;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: filter 120ms ease, transform 90ms ease;
+  }
+  .snip-save-btn:hover { filter: brightness(0.95); }
+  .snip-save-btn:active { transform: scale(0.96); }
+
+  .snip-trigger-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    flex-shrink: 0;
+    transition: opacity 150ms var(--ease-in-ui), transform 150ms var(--ease-in-ui);
+  }
+
+  /* ================= 剪贴板 & 常用语浮卡流（充足四周留白 + 丝滑无抖动移入/移出动效） ================= */
+  .clip-list {
+    flex: 1;
+    padding: 6px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .clip-item {
+    position: relative;
+    flex-shrink: 0;
+    padding: 10px 12px 9px 13px;
+    border-radius: var(--radius-card);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    overflow: hidden;
+    /* 退出更利落(120ms)，进入更温润(170ms，见 :hover) */
+    transition:
+      background-color 120ms var(--ease-out-ui),
+      box-shadow 120ms var(--ease-out-ui),
+      transform 95ms ease;
+  }
+
+  .clip-item:hover,
+  .clip-item.is-kb-focus {
+    background: var(--surface-card-hover);
+    box-shadow: var(--shadow-card-hover);
+    transition:
+      background-color 170ms var(--ease-in-ui),
+      box-shadow 170ms var(--ease-in-ui),
+      transform 95ms ease;
+  }
+
+  .clip-item:active {
+    transform: scale(0.992);
+  }
+
+  .clip-item.is-pinned::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    bottom: 9px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent);
+  }
+
+  .clip-item.is-selected {
+    background: var(--surface-card-hover);
+    box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-card);
+  }
+
+  .clip-item-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+  }
+
+  .clip-select-dot {
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    border-radius: 6px;
+    border: 1.5px solid var(--border-card);
+    background: var(--surface-input);
+    color: var(--accent-fg);
+    font-size: 10.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 140ms var(--ease-in-ui);
+  }
+  .clip-item.is-selected .clip-select-dot {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .clip-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .clip-content {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+    margin-bottom: 7px;
+  }
+
+  .clip-item.is-code .clip-content {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.48;
+  }
+
+  .clip-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 22px;
+    position: relative;
+  }
+
+  .clip-pin-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-strong);
+    flex-shrink: 0;
+  }
+  .clip-pin-badge svg { width: 11px; height: 11px; }
+
+  .clip-type-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .clip-type-tag.text { background: var(--tag-text-bg); color: var(--tag-text-fg); }
+  .clip-type-tag.image { background: rgba(16, 185, 129, 0.14); color: #059669; }
+  :root[data-theme="dark"] .clip-type-tag.image { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+  .clip-type-tag.link { background: var(--tag-link-bg); color: var(--tag-link-fg); }
+  .clip-type-tag.code { background: var(--tag-code-bg); color: var(--tag-code-fg); }
+
+  .clip-source {
+    font-size: 11px;
+    color: var(--text-muted);
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .clip-thumb-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 76px;
+    max-height: 132px;
+    margin-bottom: 8px;
+    padding: 6px;
+    border-radius: 8px;
+    background: rgba(120, 126, 148, 0.08);
+    border: 1px solid rgba(120, 126, 148, 0.12);
+    overflow: hidden;
+  }
+  :root[data-theme="dark"] .clip-thumb-wrap {
+    background: rgba(255, 255, 255, 0.045);
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  .clip-thumb-img {
+    display: block;
+    max-width: 100%;
+    max-height: 120px;
+    width: auto;
+    height: auto;
+    border-radius: 5px;
+    object-fit: contain;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+  .clip-thumb-dim {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(15, 18, 28, 0.62);
+    color: rgba(255, 255, 255, 0.92);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.5;
+    pointer-events: none;
+  }
+
+  /* 移入/移出接力过渡：时间微移淡出，操作胶囊从右侧轻滑显现；离开更快更干脆 */
+  .clip-time {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+    opacity: 1;
+    transform: translateX(0);
+    transition: opacity 140ms var(--ease-in-ui), transform 140ms var(--ease-in-ui);
+  }
+
+  .clip-actions {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%) translateX(6px);
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 2px;
+    border-radius: 8px;
+    background: var(--surface-card-hover);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 110ms var(--ease-out-ui), transform 110ms var(--ease-out-ui);
+  }
+
+  .clip-item:hover .clip-time {
+    opacity: 0;
+    transform: translateX(-5px);
+    transition: opacity 110ms var(--ease-out-ui), transform 110ms var(--ease-out-ui);
+  }
+
+  .clip-item:hover .clip-actions,
+  .clip-item.has-menu-open .clip-actions {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+    pointer-events: auto;
+    transition: opacity 165ms var(--ease-in-ui), transform 165ms var(--ease-in-ui);
+  }
+
+  .clip-act-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 120ms var(--ease-in-ui), color 120ms var(--ease-in-ui), transform 85ms ease;
+  }
+  .clip-act-btn svg { width: 13.5px; height: 13.5px; }
+  .clip-act-btn:hover { background: var(--accent-soft); color: var(--accent-strong); }
+  .clip-act-btn:active { transform: scale(0.90); }
+  .clip-act-btn.pinned { color: var(--accent-strong); }
+  .clip-act-btn.danger:hover { background: var(--danger-bg); color: var(--danger); }
+
+  /* 常用语卡片（与 Alt+V 同款简洁行式卡片，带丝滑悬停编辑/删除） */
+  .snip-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 13px;
+  }
+  .snip-item .clip-content {
+    margin-bottom: 0;
+    flex: 1;
+    min-width: 0;
+  }
+  .snip-right {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 54px;
+    min-height: 24px;
+    flex-shrink: 0;
+  }
+  .snip-item:hover .snip-trigger-badge {
+    opacity: 0;
+    transform: translateX(-5px);
+  }
+
+  /* 归类弹出菜单 */
+  .clip-cat-menu {
+    position: absolute;
+    right: 10px;
+    bottom: 34px;
+    z-index: 25;
+    min-width: 112px;
+    max-width: 170px;
+    padding: 4px;
+    border-radius: 9px;
+    background: var(--surface-card-hover);
+    box-shadow: var(--shadow-popover);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    animation: ipPopIn 130ms var(--ease-in-ui);
+  }
+  .clip-cat-opt {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .clip-cat-opt:hover { background: var(--surface-pill-hover); }
+  .clip-cat-opt.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+
+  .ip-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 4px 4px 0;
+  }
+
+  /* 多选合并粘贴底部条（确保 hidden 时 100% 彻底隐藏） */
+  .batch-bar[hidden] {
+    display: none !important;
+  }
+  .batch-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border-header);
+    background: var(--bg-header-wash);
+    flex-shrink: 0;
+    animation: ipPopIn 140ms var(--ease-in-ui);
+  }
+  .batch-seps {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .batch-sep-btn {
+    appearance: none;
+    border: none;
+    background: var(--surface-seg);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .batch-sep-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+  .batch-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* 空状态 */
+  .ip-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 28px 20px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    text-align: center;
+  }
+  .ip-empty-ico {
+    width: 30px;
+    height: 30px;
+    opacity: 0.45;
+  }
+
+  /* 悬浮反馈胶囊 */
+  .ip-float-toast {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%) translateY(6px);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--surface-footer);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    max-width: calc(100% - 28px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 40;
+    box-shadow: var(--shadow-popover);
+    transition: opacity 150ms var(--ease-in-ui), transform 150ms var(--ease-in-ui);
+  }
+  :root[data-theme="dark"] .ip-float-toast { color: #161822; }
+  .ip-float-toast.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* 轻量就地编辑弹层 */
+  .modal-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(15, 17, 26, 0.34);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-mask.open { display: flex; }
+
+  .modal-card {
+    width: 100%;
+    border-radius: var(--radius-card);
+    background: var(--surface-sheet);
+    box-shadow: var(--shadow-popover);
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    animation: ipPopIn 140ms var(--ease-in-ui);
+  }
+  .modal-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .modal-textarea {
+    width: 100%;
+    min-height: 116px;
+    max-height: 220px;
+    resize: vertical;
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-card);
+    background: var(--surface-input);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1.55;
+    outline: none;
+    user-select: text;
+  }
+  .modal-textarea:focus {
+    border-color: var(--accent-border);
+    box-shadow: 0 0 0 2px var(--accent-ring);
+  }
+  .modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+  }
+  .btn-cancel {
+    appearance: none;
+    border: 1px solid var(--border-card);
+    background: transparent;
+    color: var(--text-secondary);
+    height: 29px;
+    padding: 0 11px;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .btn-cancel:hover {
+    background: var(--surface-pill-hover);
+    color: var(--text-primary);
+  }
+  .btn-soft {
+    appearance: none;
+    border: none;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    height: 29px;
+    padding: 0 11px;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .btn-soft:hover { background: var(--accent-hover); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .clip-item, .clip-time, .clip-actions, .snip-trigger-badge, .ip-float-toast {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <section class="tj-input-panel" id="panelRoot" tabindex="-1" aria-label="桐家剪贴板">
+    <div class="ip-chrome-top">
+      <div class="ip-drag-bar" id="ipDragBar" title="按住拖动窗口"><span class="ip-drag-pill"></span></div>
+      <header class="ip-header" id="ipHeader">
+        <div class="cp-brand">
+          <span class="cp-brand-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+          </span>
+          <span class="cp-brand-title">剪贴板</span>
+          <span class="cp-brand-count" id="cpHeaderCount">0</span>
+        </div>
+        <div class="cp-drag-spacer" id="cpDragSpacer"></div>
+        <div class="ip-win-btns">
+          <button class="ip-icon-btn" id="btnMulti" type="button" title="多选合并粘贴" aria-label="多选合并粘贴">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="6" height="6" rx="1.5"/><path d="m4.8 8 1.2 1.2 2.2-2.2"/><path d="M13 8h8"/><rect x="3" y="14" width="6" height="6" rx="1.5"/><path d="M13 17h8"/></svg>
+          </button>
+          <button class="ip-icon-btn danger" id="btnClearTop" type="button" title="清空未置顶剪贴板" aria-label="清空未置顶剪贴板">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+          </button>
+          <button class="ip-icon-btn" id="btnPinWin" type="button" title="钉住窗口（失焦不自动隐藏）" aria-label="钉住窗口">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3H8v2l2 2v5l-3 3v2h4v4l1 1 1-1v-4h4v-2l-3-3V7l2-2V3z"/></svg>
+          </button>
+          <button class="ip-icon-btn" id="ipThemeBtn" type="button" title="切换浅色/深色" aria-label="切换浅色或深色主题"></button>
+          <button class="ip-icon-btn" id="ipCloseBtn" type="button" title="收起（Esc）" aria-label="收起剪贴板">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="ip-search-wrap">
+        <div class="ip-search-box">
+          <svg class="ip-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input class="ip-search-input" id="ipSearchInput" type="text" placeholder="搜索剪贴板、来源应用或常用语…" autocomplete="off" spellcheck="false" />
+          <button class="ip-search-clear" id="ipSearchClear" type="button" title="清空搜索" aria-label="清空搜索">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <main class="ip-body" id="ipBody"></main>
+
+    <div class="batch-bar" id="batchBar" hidden>
+      <div class="batch-seps" aria-label="合并连接符">
+        <button class="batch-sep-btn active" data-sep="newline" type="button">换行</button>
+        <button class="batch-sep-btn" data-sep="space" type="button">空格</button>
+        <button class="batch-sep-btn" data-sep="comma" type="button">逗号</button>
+        <button class="batch-sep-btn" data-sep="none" type="button">无缝</button>
+      </div>
+      <div class="batch-right">
+        <button class="btn-cancel" id="btnBatchClear" type="button">取消</button>
+        <button class="snip-save-btn" id="btnBatchPaste" type="button">合并粘贴 (0)</button>
+      </div>
+    </div>
+
+    <div class="ip-float-toast" id="ipFooter" aria-live="polite"></div>
+
+    <!-- 就地编辑弹层（支持剪贴板文本与常用语） -->
+    <div class="modal-mask" id="editModalMask">
+      <div class="modal-card" role="dialog" aria-modal="true">
+        <div class="modal-title" id="editModalTitle">编辑内容</div>
+        <input class="snip-input trigger" id="editTriggerInput" type="text" maxlength="12" placeholder="触发词（可选）" autocomplete="off" style="width:100%;flex:none;display:none;" />
+        <textarea class="modal-textarea" id="editTextarea" placeholder="输入文本内容…"></textarea>
+        <div class="modal-actions">
+          <button class="btn-cancel" id="btnEditCancel" type="button">取消</button>
+          <button class="btn-soft" id="btnEditSave" type="button">保存</button>
+          <button class="snip-save-btn" id="btnEditSavePaste" type="button">保存并粘贴</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<script>
+(() => {
+  'use strict';
+
+  const urlParams = new URLSearchParams(location.search);
+  const hostCfg = window.__TJ_PANEL_HOST || null;
+  const isWebViewHost = Boolean(hostCfg && window.chrome && window.chrome.webview);
+
+  if (urlParams.get('embed') === '1' || (hostCfg && hostCfg.embed)) {
+    document.body.classList.add('is-embed');
+  }
+  if (urlParams.get('theme') === 'dark' || (hostCfg && hostCfg.theme === 'dark')) {
+    document.documentElement.dataset.theme = 'dark';
+  }
+
+  /* ==================== WebView2 RPC 桥 ==================== */
+  let rpcSeq = 1;
+  const rpcPending = new Map();
+  window.__tjResolve = (id, res) => {
+    const item = rpcPending.get(id);
+    if (!item) return;
+    rpcPending.delete(id);
+    item.resolve(res);
+  };
+
+  function postHostWindow(action, payload = {}) {
+    if (isWebViewHost) {
+      window.chrome.webview.postMessage(JSON.stringify({ id: 0, type: 'window', action, payload }));
+    }
+  }
+
+  function callHostRpc(action, payload = {}) {
+    if (!isWebViewHost) return Promise.resolve({ ok: false, offline: true });
+    return new Promise((resolve) => {
+      const id = rpcSeq++;
+      rpcPending.set(id, { resolve });
+      window.chrome.webview.postMessage(JSON.stringify({ id, type: 'rpc', action, payload }));
+      setTimeout(() => {
+        if (rpcPending.has(id)) {
+          rpcPending.delete(id);
+          resolve({ ok: false, error: 'timeout' });
+        }
+      }, 6000);
+    });
+  }
+
+  /* ==================== 工具函数 ==================== */
+  function escapeHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function parseSnippetEntry(raw) {
+    const s = String(raw || '');
+    const tab = s.indexOf('\t');
+    if (tab > 0) {
+      return { raw: s, trigger: s.slice(0, tab).trim(), text: s.slice(tab + 1).trim() };
+    }
+    return { raw: s, trigger: '', text: s.trim() };
+  }
+
+  const SUN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+  const MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+  /* ==================== 状态 ==================== */
+  const state = {
+    clipFilter: 'all', // 'all' | 'text' | 'image' | 'link' | 'code' | 'cat:<name>' | 'snippets'
+    query: '',
+    clipItems: [],
+    clipCategories: [],
+    snippetItems: [],
+    panelBackdrop: 'standard',
+    panelAutoFocusSearch: false,
+    clipCatAdding: false,
+    clipCatMenuId: '',
+    snippetComposerOpen: false,
+    multiMode: false,
+    selectedTexts: [],
+    batchSep: 'newline',
+    windowPinned: false,
+    kbNavActive: false, // 仅真正按键盘方向键时亮焦点框，避免打开或鼠标移出后死亮紫框
+    activeIdx: 0,
+    navEntries: [],
+    feedbackTimer: null,
+    editCtx: null,
+  };
+
+  /* ==================== DOM 引用 ==================== */
+  const panel = document.getElementById('panelRoot');
+  const dragBar = document.getElementById('ipDragBar');
+  const dragSpacer = document.getElementById('cpDragSpacer');
+  const headerCountEl = document.getElementById('cpHeaderCount');
+  const searchInput = document.getElementById('ipSearchInput');
+  const searchClear = document.getElementById('ipSearchClear');
+  const bodyEl = document.getElementById('ipBody');
+  const footerEl = document.getElementById('ipFooter');
+  const themeBtn = document.getElementById('ipThemeBtn');
+  const closeBtn = document.getElementById('ipCloseBtn');
+  const multiBtn = document.getElementById('btnMulti');
+  const clearTopBtn = document.getElementById('btnClearTop');
+  const pinWinBtn = document.getElementById('btnPinWin');
+  const batchBar = document.getElementById('batchBar');
+  const batchPasteBtn = document.getElementById('btnBatchPaste');
+  const batchClearBtn = document.getElementById('btnBatchClear');
+  const editModalMask = document.getElementById('editModalMask');
+  const editModalTitle = document.getElementById('editModalTitle');
+  const editTriggerInput = document.getElementById('editTriggerInput');
+  const editTextarea = document.getElementById('editTextarea');
+  const btnEditCancel = document.getElementById('btnEditCancel');
+  const btnEditSave = document.getElementById('btnEditSave');
+  const btnEditSavePaste = document.getElementById('btnEditSavePaste');
+
+  /* ==================== 交互与反馈辅助 ==================== */
+  function syncThemeIcon() {
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    themeBtn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+  }
+
+  function showFeedback(msg) {
+    footerEl.textContent = msg || '';
+    footerEl.classList.toggle('visible', Boolean(msg));
+    if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
+    if (msg) {
+      state.feedbackTimer = setTimeout(() => {
+        footerEl.classList.remove('visible');
+      }, 1500);
+    }
+  }
+
+  function focusSearch(selectAll = false) {
+    requestAnimationFrame(() => {
+      searchInput.focus({ preventScroll: true });
+      if (selectAll && searchInput.value) searchInput.select();
+    });
+  }
+
+  function focusPanelIdle() {
+    if (document.activeElement === searchInput) searchInput.blur();
+    panel.focus({ preventScroll: true });
+  }
+
+  function insertText(text, keepOpen = false) {
+    if (!text) return;
+    const stay = Boolean(keepOpen || state.windowPinned);
+    if (isWebViewHost) {
+      callHostRpc('panel_insert', { text, keep_open: stay }).then((res) => {
+        if (!stay && (!res || res.ok !== false)) {
+          postHostWindow('close');
+        }
+      });
+    }
+    const preview = text.startsWith('__TJ_IMG__:') ? '图片' : (text.length > 16 ? text.slice(0, 16) + '…' : text);
+    showFeedback(stay ? `已上屏 ${preview}` : `已粘贴 ${preview}`);
+  }
+
+  function updateBatchBar() {
+    const show = state.multiMode && state.clipFilter !== 'snippets';
+    batchBar.hidden = !show;
+    multiBtn.classList.toggle('active', state.multiMode);
+    if (show) {
+      batchPasteBtn.textContent = `合并粘贴 (${state.selectedTexts.length})`;
+      batchPasteBtn.disabled = state.selectedTexts.length === 0;
+    }
+  }
+
+  function toggleSelectText(text) {
+    const idx = state.selectedTexts.indexOf(text);
+    if (idx >= 0) state.selectedTexts.splice(idx, 1);
+    else state.selectedTexts.push(text);
+    updateBatchBar();
+    renderBody();
+  }
+
+  function clearKbFocus() {
+    if (!state.kbNavActive) return;
+    state.kbNavActive = false;
+    state.navEntries.forEach((n) => n.el && n.el.classList.remove('is-kb-focus'));
+  }
+
+  function setActiveIndex(idx, scroll = true) {
+    const n = state.navEntries.length;
+    if (!n) {
+      state.activeIdx = 0;
+      return;
+    }
+    const next = Math.max(0, Math.min(n - 1, idx));
+    const prevEl = state.navEntries[state.activeIdx]?.el;
+    if (prevEl) prevEl.classList.remove('is-kb-focus');
+    state.activeIdx = next;
+    const cur = state.navEntries[next];
+    if (state.kbNavActive && cur && cur.el) {
+      cur.el.classList.add('is-kb-focus');
+      if (scroll) cur.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+
+  /* ==================== 水平分类栏拖拽 ==================== */
+  let pillsDrag = null;
+  window.addEventListener('mousemove', (e) => {
+    if (!pillsDrag) return;
+    const dx = e.clientX - pillsDrag.startX;
+    if (!pillsDrag.dragged && Math.abs(dx) > 4) {
+      pillsDrag.dragged = true;
+      pillsDrag.el.classList.add('is-dragging');
+    }
+    if (pillsDrag.dragged) {
+      pillsDrag.el.scrollLeft = pillsDrag.startLeft - dx;
+    }
+  });
+  window.addEventListener('mouseup', () => {
+    if (!pillsDrag) return;
+    pillsDrag.el.classList.remove('is-dragging');
+    const wasDragged = pillsDrag.dragged;
+    const targetEl = pillsDrag.el;
+    pillsDrag = null;
+    if (wasDragged) {
+      targetEl.dataset.suppressClick = '1';
+      setTimeout(() => { delete targetEl.dataset.suppressClick; }, 0);
+    }
+  });
+
+  // 鼠标一旦移动回列表，自动取消键盘残留高亮，确保移入/移出状态 100% 干净
+  bodyEl.addEventListener('pointermove', () => {
+    if (state.kbNavActive) clearKbFocus();
+  }, { passive: true });
+
+  /* ==================== 就地编辑弹层 ==================== */
+  function openEditModal(ctx) {
+    state.editCtx = ctx;
+    if (ctx.kind === 'clip') {
+      editModalTitle.textContent = '编辑剪贴板文本';
+      editTriggerInput.style.display = 'none';
+      editTextarea.value = ctx.oldText || '';
+      btnEditSavePaste.style.display = '';
+    } else {
+      editModalTitle.textContent = '编辑常用语';
+      editTriggerInput.style.display = '';
+      editTriggerInput.value = ctx.trigger || '';
+      editTextarea.value = ctx.text || '';
+      btnEditSavePaste.style.display = 'none';
+    }
+    editModalMask.classList.add('open');
+    requestAnimationFrame(() => {
+      editTextarea.focus();
+      editTextarea.setSelectionRange(editTextarea.value.length, editTextarea.value.length);
+    });
+  }
+
+  function closeEditModal() {
+    state.editCtx = null;
+    editModalMask.classList.remove('open');
+    focusPanelIdle();
+  }
+
+  async function saveEditModal(andPaste) {
+    const ctx = state.editCtx;
+    if (!ctx) return;
+    const nextText = editTextarea.value.trim();
+    if (!nextText) {
+      showFeedback('内容不能为空');
+      return;
+    }
+    if (ctx.kind === 'clip') {
+      const target = state.clipItems.find((x) => x.text === ctx.oldText);
+      if (target) target.text = nextText;
+      if (isWebViewHost) {
+        await callHostRpc('panel_edit_clip', { old_text: ctx.oldText, new_text: nextText });
+      }
+      closeEditModal();
+      renderBody();
+      if (andPaste) insertText(nextText, false);
+      else showFeedback('已保存修改');
+    } else {
+      const trigger = editTriggerInput.value.trim().replace(/[\t\r\n]/g, '').slice(0, 12);
+      const nextRaw = trigger ? `${trigger}\t${nextText}` : nextText;
+      if (isWebViewHost) {
+        const res = await callHostRpc('panel_update_snippet', {
+          old_raw: ctx.oldRaw,
+          text: nextText,
+          trigger,
+        });
+        if (res && res.ok && Array.isArray(res.data)) {
+          state.snippetItems = res.data.map(parseSnippetEntry);
+        }
+      } else {
+        const idx = state.snippetItems.findIndex((x) => x.raw === ctx.oldRaw);
+        if (idx >= 0) state.snippetItems[idx] = parseSnippetEntry(nextRaw);
+      }
+      closeEditModal();
+      renderBody();
+      showFeedback('已更新常用语');
+    }
+  }
+
+  /* ==================== 主渲染 ==================== */
+  function renderSubbar() {
+    const isSnip = state.clipFilter === 'snippets';
+    const clipFilters = [
+      { id: 'all', label: '全部', custom: false },
+      { id: 'text', label: '文本', custom: false },
+      { id: 'image', label: '图片', custom: false },
+      { id: 'link', label: '链接', custom: false },
+      { id: 'code', label: '代码', custom: false },
+      ...state.clipCategories.map((c) => ({ id: `cat:${c}`, label: c, custom: true })),
+    ];
+
+    return `
+      <div class="ip-subbar">
+        <div class="ip-pills" id="cpPills" role="tablist" aria-label="剪贴板分类筛选">
+          ${clipFilters.map((f) => `
+            <button class="ip-pill ${state.clipFilter === f.id ? 'active' : ''}" data-clip-filter="${escapeHtml(f.id)}" type="button">
+              ${escapeHtml(f.label)}${f.custom ? `<span class="ip-pill-x" data-clip-cat-del="${escapeHtml(f.label)}" title="删除分类">×</span>` : ''}
+            </button>
+          `).join('')}
+          ${
+            state.clipCatAdding
+              ? `<input class="ip-pill-input" id="ipClipCatInput" type="text" maxlength="12" placeholder="分类名" autocomplete="off" />`
+              : `<button class="ip-pill-add" id="ipAddClipCatBtn" type="button" title="新建分类" aria-label="新建分类"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>`
+          }
+        </div>
+        <div class="ip-subbar-tail">
+          <span class="ip-pill-sep" aria-hidden="true"></span>
+          <button class="ip-pill ${isSnip ? 'active' : ''}" data-clip-filter="snippets" type="button">常用语</button>
+          ${
+            isSnip
+              ? `<button class="snip-add-btn" id="ipToggleSnipAdd" type="button">
+                   <svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                   <span>${state.snippetComposerOpen ? '收起' : '添加'}</span>
+                 </button>`
+              : ''
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSnippetCard(item, idx) {
+    return `
+      <div class="clip-item snip-item" data-snip-idx="${idx}" tabindex="-1" role="button">
+        <div class="clip-content">${escapeHtml(item.text)}</div>
+        <div class="snip-right">
+          ${item.trigger ? `<span class="snip-trigger-badge">${escapeHtml(item.trigger)}</span>` : ''}
+          <div class="clip-actions">
+            <button class="clip-act-btn" data-snip-edit="${idx}" type="button" title="编辑" aria-label="编辑">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+            <button class="clip-act-btn danger" data-snip-del="${idx}" type="button" title="删除" aria-label="删除">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderBody() {
+    const q = state.query.trim().toLowerCase();
+    const isSnip = state.clipFilter === 'snippets';
+    const unpinnedCount = state.clipItems.filter((x) => !x.pinned).length;
+    headerCountEl.textContent = isSnip ? `${state.snippetItems.length} 条常用语` : `${state.clipItems.length}`;
+    clearTopBtn.disabled = isSnip || unpinnedCount === 0;
+    updateBatchBar();
+
+    if (isSnip) {
+      const filteredSnips = state.snippetItems.filter((item) => {
+        if (!q) return true;
+        return item.text.toLowerCase().includes(q) || item.trigger.toLowerCase().includes(q);
+      });
+
+      bodyEl.innerHTML = `
+        ${renderSubbar()}
+        ${
+          state.snippetComposerOpen
+            ? `<div class="snip-composer" id="ipSnipComposer">
+                 <div class="snip-composer-row">
+                   <input class="snip-input" id="ipSnipText" type="text" placeholder="输入常用语内容，例如地址、邮箱、回复语…" autocomplete="off" />
+                 </div>
+                 <div class="snip-composer-row">
+                   <input class="snip-input trigger" id="ipSnipTrig" type="text" placeholder="触发词（可选）" autocomplete="off" />
+                   <button class="snip-save-btn" id="ipSnipSave" type="button">保存</button>
+                 </div>
+               </div>`
+            : ''
+        }
+        ${
+          filteredSnips.length === 0
+            ? `<div class="ip-empty ip-view-enter">
+                 <svg class="ip-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 7h14M5 12h10M5 17h7"/><circle cx="17.5" cy="16.5" r="2.2"/></svg>
+                 <div>${q ? '未找到匹配的常用语' : '点击右侧「添加」保存高频常用语'}</div>
+               </div>`
+            : `<div class="clip-list ip-scroll ip-view-enter">
+                 ${filteredSnips.map((item, idx) => renderSnippetCard(item, idx)).join('')}
+               </div>`
+        }
+      `;
+
+      bindSubbarEvents();
+      bindSnippetViewEvents(filteredSnips);
+      return;
+    }
+
+    const sorted = state.clipItems.slice().sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return (b.ts || 0) - (a.ts || 0);
+    });
+    const filtered = sorted.filter((item) => {
+      if (state.clipFilter.startsWith('cat:')) {
+        if ((item.category || '') !== state.clipFilter.slice(4)) return false;
+      } else if (state.clipFilter !== 'all' && item.type !== state.clipFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = item.type === 'image'
+          ? `图片 image ${item.imageWidth || ''}x${item.imageHeight || ''} ${item.category || ''} ${item.sourceApp || ''}`
+          : `${item.text} ${item.category || ''} ${item.sourceApp || ''}`;
+        if (!hay.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+
+    const matchedSnips = (q && state.clipFilter === 'all')
+      ? state.snippetItems.filter((s) => s.text.toLowerCase().includes(q) || s.trigger.toLowerCase().includes(q))
+      : [];
+
+    const typeLabelMap = { text: '文本', image: '图片', link: '链接', code: '代码' };
+
+    bodyEl.innerHTML = `
+      ${renderSubbar()}
+      ${
+        filtered.length === 0 && matchedSnips.length === 0
+          ? `<div class="ip-empty ip-view-enter">
+               <svg class="ip-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+               <div>${q ? '未找到匹配记录' : '暂无剪贴板记录'}</div>
+             </div>`
+          : `<div class="clip-list ip-scroll ip-view-enter">
+               ${filtered.map((item) => {
+                 const selIdx = state.selectedTexts.indexOf(item.text);
+                 const isSelected = state.multiMode && selIdx >= 0;
+                 const isImg = item.type === 'image';
+                 const menuOpen = state.clipCatMenuId === item.id;
+                 return `
+                   <div class="clip-item ${item.pinned ? 'is-pinned' : ''} ${item.type === 'code' ? 'is-code' : ''} ${isSelected ? 'is-selected' : ''} ${menuOpen ? 'has-menu-open' : ''}" data-clip-id="${escapeHtml(item.id)}" tabindex="-1" role="button" style="${menuOpen ? 'overflow:visible;z-index:20;' : ''}">
+                     <div class="clip-item-row">
+                       ${state.multiMode && !isImg ? `<span class="clip-select-dot">${isSelected ? selIdx + 1 : ''}</span>` : ''}
+                       <div class="clip-main">
+                         ${
+                           isImg
+                             ? `<div class="clip-thumb-wrap">
+                                  ${item.imageUrl ? `<img class="clip-thumb-img" src="${item.imageUrl}" alt="剪贴板图片" loading="lazy" />` : `<div style="font-size:12px;color:var(--text-muted);">图片</div>`}
+                                  ${item.imageWidth && item.imageHeight ? `<span class="clip-thumb-dim">${item.imageWidth}×${item.imageHeight}</span>` : ''}
+                                </div>`
+                             : `<div class="clip-content">${escapeHtml(item.text)}</div>`
+                         }
+                         <div class="clip-meta">
+                           ${item.pinned ? `<span class="clip-pin-badge"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 3H8v2l2 2v5l-3 3v2h4v4l1 1 1-1v-4h4v-2l-3-3V7l2-2V3z"/></svg>已置顶</span>` : ''}
+                           ${
+                             item.category
+                               ? `<span class="snip-trigger-badge">${escapeHtml(item.category)}</span>`
+                               : `<span class="clip-type-tag ${item.type}">${typeLabelMap[item.type] || '文本'}</span>`
+                           }
+                           ${item.sourceApp ? `<span class="clip-source" title="来源：${escapeHtml(item.sourceApp)}">${escapeHtml(item.sourceApp)}</span>` : ''}
+                           <span class="clip-time">${escapeHtml(item.timeLabel || '')}</span>
+                           <div class="clip-actions">
+                             ${!isImg ? `
+                               <button class="clip-act-btn" data-clip-edit="${escapeHtml(item.id)}" type="button" title="编辑" aria-label="编辑">
+                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                               </button>
+                               <button class="clip-act-btn" data-clip-save-snip="${escapeHtml(item.id)}" type="button" title="存为常用语" aria-label="存为常用语">
+                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                               </button>
+                             ` : ''}
+                             ${state.clipCategories.length > 0 ? `
+                               <button class="clip-act-btn" data-clip-cat-btn="${escapeHtml(item.id)}" type="button" title="归类" aria-label="归类">
+                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                               </button>
+                             ` : ''}
+                             <button class="clip-act-btn ${item.pinned ? 'pinned' : ''}" data-clip-pin="${escapeHtml(item.id)}" type="button" title="${item.pinned ? '取消置顶' : '置顶'}" aria-label="${item.pinned ? '取消置顶' : '置顶'}">
+                               <svg viewBox="0 0 24 24" fill="${item.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3H8v2l2 2v5l-3 3v2h4v4l1 1 1-1v-4h4v-2l-3-3V7l2-2V3z"/></svg>
+                             </button>
+                             <button class="clip-act-btn danger" data-clip-del="${escapeHtml(item.id)}" type="button" title="删除" aria-label="删除">
+                               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+                             </button>
+                           </div>
+                         </div>
+                       </div>
+                     </div>
+                     ${
+                       menuOpen
+                         ? `<div class="clip-cat-menu">
+                              ${state.clipCategories.map((c) => `<button class="clip-cat-opt ${item.category === c ? 'active' : ''}" data-clip-assign-id="${escapeHtml(item.id)}" data-clip-assign-cat="${escapeHtml(c)}" type="button">${escapeHtml(c)}</button>`).join('')}
+                              ${item.category ? `<button class="clip-cat-opt" data-clip-assign-id="${escapeHtml(item.id)}" data-clip-assign-cat="" type="button" style="color:var(--text-muted);">取消分类</button>` : ''}
+                            </div>`
+                         : ''
+                     }
+                   </div>
+                 `;
+               }).join('')}
+               ${
+                 matchedSnips.length > 0
+                   ? `<div class="ip-section-head"><span>匹配常用语</span><span>${matchedSnips.length}</span></div>
+                      ${matchedSnips.map((s, idx) => renderSnippetCard(s, idx)).join('')}`
+                   : ''
+               }
+             </div>`
+      }
+    `;
+
+    bindSubbarEvents();
+    bindClipboardViewEvents(filtered, matchedSnips);
+  }
+
+  function bindSubbarEvents() {
+    const pillsEl = bodyEl.querySelector('#cpPills');
+    if (pillsEl) {
+      pillsEl.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.target.closest('input')) return;
+        pillsDrag = { el: pillsEl, startX: e.clientX, startLeft: pillsEl.scrollLeft, dragged: false };
+      });
+      pillsEl.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          pillsEl.scrollLeft += e.deltaY;
+          e.preventDefault();
+        }
+      }, { passive: false });
+    }
+
+    bodyEl.querySelectorAll('[data-clip-filter]').forEach((btn) => {
+      btn.onclick = (e) => {
+        if (pillsEl && pillsEl.dataset.suppressClick) return;
+        if (e.target.closest('[data-clip-cat-del]')) return;
+        state.clipFilter = btn.dataset.clipFilter;
+        state.clipCatMenuId = '';
+        state.activeIdx = 0;
+        state.kbNavActive = false;
+        if (state.clipFilter === 'snippets') {
+          state.multiMode = false;
+          state.selectedTexts = [];
+        }
+        renderBody();
+        focusPanelIdle();
+      };
+    });
+
+    bodyEl.querySelectorAll('[data-clip-cat-del]').forEach((delBtn) => {
+      delBtn.onclick = (e) => {
+        e.stopPropagation();
+        const name = delBtn.dataset.clipCatDel;
+        state.clipCategories = state.clipCategories.filter((c) => c !== name);
+        state.clipItems.forEach((it) => { if (it.category === name) it.category = ''; });
+        if (state.clipFilter === `cat:${name}`) state.clipFilter = 'all';
+        if (isWebViewHost) callHostRpc('remove_clipboard_category', { name });
+        renderBody();
+        focusPanelIdle();
+      };
+    });
+
+    const addCatBtn = bodyEl.querySelector('#ipAddClipCatBtn');
+    if (addCatBtn) {
+      addCatBtn.onclick = (e) => {
+        e.stopPropagation();
+        state.clipCatAdding = true;
+        renderBody();
+        const inp = bodyEl.querySelector('#ipClipCatInput');
+        if (inp) requestAnimationFrame(() => inp.focus());
+      };
+    }
+
+    const catInp = bodyEl.querySelector('#ipClipCatInput');
+    if (catInp) {
+      const commitCat = () => {
+        const name = catInp.value.trim().slice(0, 12);
+        state.clipCatAdding = false;
+        if (name && !state.clipCategories.includes(name) && !['全部', '文本', '图片', '链接', '代码', '常用语'].includes(name)) {
+          state.clipCategories.push(name);
+          state.clipFilter = `cat:${name}`;
+          if (isWebViewHost) {
+            callHostRpc('add_clipboard_category', { name }).then((res) => {
+              if (res && res.ok && res.data && Array.isArray(res.data.categories)) {
+                state.clipCategories = res.data.categories;
+                renderBody();
+              }
+            });
+          }
+        }
+        renderBody();
+        focusPanelIdle();
+      };
+      catInp.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); commitCat(); }
+        else if (e.key === 'Escape') { e.preventDefault(); state.clipCatAdding = false; renderBody(); focusPanelIdle(); }
+      });
+      catInp.addEventListener('blur', commitCat);
+    }
+  }
+
+  function bindSnippetViewEvents(filteredSnips) {
+    const toggleBtn = bodyEl.querySelector('#ipToggleSnipAdd');
+    if (toggleBtn) {
+      toggleBtn.onclick = () => {
+        state.snippetComposerOpen = !state.snippetComposerOpen;
+        renderBody();
+        if (state.snippetComposerOpen) {
+          const inp = bodyEl.querySelector('#ipSnipText');
+          if (inp) requestAnimationFrame(() => inp.focus());
+        } else {
+          focusPanelIdle();
+        }
+      };
+    }
+
+    const doSaveSnippet = () => {
+      const textInp = bodyEl.querySelector('#ipSnipText');
+      const trigInp = bodyEl.querySelector('#ipSnipTrig');
+      const text = textInp ? textInp.value.trim() : '';
+      const trigger = trigInp ? trigInp.value.trim().replace(/[\t\r\n]/g, '').slice(0, 12) : '';
+      if (!text) return;
+      const raw = trigger ? `${trigger}\t${text}` : text;
+      state.snippetComposerOpen = false;
+      if (isWebViewHost) {
+        callHostRpc('panel_add_snippet', { text, trigger }).then((res) => {
+          if (res && res.ok && Array.isArray(res.data)) {
+            state.snippetItems = res.data.map(parseSnippetEntry);
+            renderBody();
+          }
+        });
+      } else {
+        state.snippetItems.unshift(parseSnippetEntry(raw));
+      }
+      showFeedback('已添加常用语');
+      renderBody();
+      focusPanelIdle();
+    };
+
+    const saveBtn = bodyEl.querySelector('#ipSnipSave');
+    if (saveBtn) saveBtn.onclick = doSaveSnippet;
+    bodyEl.querySelectorAll('#ipSnipText, #ipSnipTrig').forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); doSaveSnippet(); }
+        else if (e.key === 'Escape') { e.preventDefault(); state.snippetComposerOpen = false; renderBody(); focusPanelIdle(); }
+      });
+    });
+
+    bindSnippetCards(filteredSnips, []);
+  }
+
+  function bindSnippetCards(snipsList, existingNav) {
+    bodyEl.querySelectorAll('[data-snip-edit]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const item = snipsList[Number(btn.dataset.snipEdit)];
+        if (item) openEditModal({ kind: 'snippet', oldRaw: item.raw, trigger: item.trigger, text: item.text });
+      };
+    });
+    bodyEl.querySelectorAll('[data-snip-del]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const item = snipsList[Number(btn.dataset.snipDel)];
+        if (!item) return;
+        state.snippetItems = state.snippetItems.filter((x) => x.raw !== item.raw);
+        if (isWebViewHost) {
+          callHostRpc('panel_delete_snippet', { raw: item.raw }).then((res) => {
+            if (res && res.ok && Array.isArray(res.data)) {
+              state.snippetItems = res.data.map(parseSnippetEntry);
+              renderBody();
+            }
+          });
+        }
+        showFeedback('已删除常用语');
+        renderBody();
+      };
+    });
+
+    const nav = existingNav.slice();
+    bodyEl.querySelectorAll('[data-snip-idx]').forEach((card) => {
+      const item = snipsList[Number(card.dataset.snipIdx)];
+      if (!item) return;
+      card.onclick = (e) => {
+        if (e.target.closest('button')) return;
+        insertText(item.text, e.shiftKey);
+      };
+      nav.push({ el: card, text: item.text, isImg: false });
+    });
+    state.navEntries = nav;
+    setActiveIndex(Math.min(state.activeIdx, Math.max(0, nav.length - 1)), false);
+  }
+
+  function bindClipboardViewEvents(filtered, matchedSnips) {
+    bodyEl.querySelectorAll('[data-clip-edit]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const item = state.clipItems.find((x) => x.id === btn.dataset.clipEdit);
+        if (item && item.type !== 'image') openEditModal({ kind: 'clip', oldText: item.text });
+      };
+    });
+
+    bodyEl.querySelectorAll('[data-clip-save-snip]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const item = state.clipItems.find((x) => x.id === btn.dataset.clipSaveSnip);
+        if (!item || item.type === 'image') return;
+        if (isWebViewHost) {
+          callHostRpc('panel_add_snippet', { text: item.text, trigger: '' }).then((res) => {
+            if (res && res.ok && Array.isArray(res.data)) {
+              state.snippetItems = res.data.map(parseSnippetEntry);
+            }
+          });
+        } else {
+          state.snippetItems.unshift(parseSnippetEntry(item.text));
+        }
+        showFeedback('已存入末尾「常用语」');
+      };
+    });
+
+    bodyEl.querySelectorAll('[data-clip-cat-btn]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.clipCatBtn;
+        state.clipCatMenuId = state.clipCatMenuId === id ? '' : id;
+        renderBody();
+      };
+    });
+
+    bodyEl.querySelectorAll('[data-clip-assign-id]').forEach((opt) => {
+      opt.onclick = (e) => {
+        e.stopPropagation();
+        const id = opt.dataset.clipAssignId;
+        const cat = opt.dataset.clipAssignCat || '';
+        const target = state.clipItems.find((x) => x.id === id);
+        if (target) {
+          target.category = cat;
+          if (isWebViewHost) callHostRpc('panel_set_clip_category', { text: target.text, category: cat });
+          showFeedback(cat ? `已归类到「${cat}」` : '已取消分类');
+        }
+        state.clipCatMenuId = '';
+        renderBody();
+        focusPanelIdle();
+      };
+    });
+
+    bodyEl.querySelectorAll('[data-clip-pin]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const target = state.clipItems.find((x) => x.id === btn.dataset.clipPin);
+        if (target) {
+          target.pinned = !target.pinned;
+          if (isWebViewHost) callHostRpc('panel_toggle_pin', { text: target.text });
+          renderBody();
+        }
+      };
+    });
+
+    bodyEl.querySelectorAll('[data-clip-del]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.clipDel;
+        const target = state.clipItems.find((x) => x.id === id);
+        state.clipItems = state.clipItems.filter((x) => x.id !== id);
+        if (target) state.selectedTexts = state.selectedTexts.filter((t) => t !== target.text);
+        if (isWebViewHost && target) callHostRpc('panel_delete_clip', { text: target.text });
+        renderBody();
+      };
+    });
+
+    const nav = [];
+    bodyEl.querySelectorAll('[data-clip-id]').forEach((card) => {
+      const item = filtered.find((x) => x.id === card.dataset.clipId);
+      if (!item) return;
+      card.onclick = (e) => {
+        if (e.target.closest('button, .clip-cat-menu')) return;
+        if (state.multiMode && item.type !== 'image') {
+          toggleSelectText(item.text);
+        } else {
+          insertText(item.text, e.shiftKey);
+        }
+      };
+      nav.push({ el: card, text: item.text, isImg: item.type === 'image' });
+    });
+
+    if (matchedSnips.length > 0) {
+      bindSnippetCards(matchedSnips, nav);
+    } else {
+      state.navEntries = nav;
+      setActiveIndex(Math.min(state.activeIdx, Math.max(0, nav.length - 1)), false);
+    }
+  }
+
+  /* ==================== 顶部事件与快捷键 ==================== */
+  const bindDragStart = (el) => {
+    if (!el) return;
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, input')) return;
+      e.preventDefault();
+      postHostWindow('drag');
+    });
+  };
+  bindDragStart(dragBar);
+  bindDragStart(dragSpacer);
+
+  panel.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button') && !e.target.closest('.ip-drag-bar') && !e.target.closest('.ip-pills')) {
+      e.preventDefault();
+    }
+  });
+
+  closeBtn.onclick = () => postHostWindow('close');
+
+  clearTopBtn.onclick = () => {
+    if (clearTopBtn.disabled) return;
+    state.clipItems = state.clipItems.filter((x) => x.pinned);
+    state.selectedTexts = [];
+    if (isWebViewHost) callHostRpc('panel_clear_unpinned', {});
+    showFeedback('已清空未置顶剪贴板');
+    state.activeIdx = 0;
+    state.kbNavActive = false;
+    renderBody();
+    focusPanelIdle();
+  };
+
+  themeBtn.onclick = () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    syncThemeIcon();
+    postHostWindow('set_theme', { light: next === 'light', backdrop: state.panelBackdrop });
+    focusPanelIdle();
+  };
+
+  pinWinBtn.onclick = () => {
+    state.windowPinned = !state.windowPinned;
+    pinWinBtn.classList.toggle('active', state.windowPinned);
+    postHostWindow('set_pinned', { pinned: state.windowPinned });
+    showFeedback(state.windowPinned ? '已钉住窗口（失焦不自动隐藏）' : '已取消钉住');
+  };
+
+  multiBtn.onclick = () => {
+    if (state.clipFilter === 'snippets') {
+      state.clipFilter = 'all';
+    }
+    state.multiMode = !state.multiMode;
+    if (!state.multiMode) state.selectedTexts = [];
+    updateBatchBar();
+    renderBody();
+  };
+
+  batchClearBtn.onclick = () => {
+    state.multiMode = false;
+    state.selectedTexts = [];
+    updateBatchBar();
+    renderBody();
+  };
+
+  batchPasteBtn.onclick = () => {
+    if (!state.selectedTexts.length) return;
+    const sepMap = { newline: '\n', space: ' ', comma: '，', none: '' };
+    const merged = state.selectedTexts.join(sepMap[state.batchSep] ?? '\n');
+    state.multiMode = false;
+    state.selectedTexts = [];
+    updateBatchBar();
+    renderBody();
+    insertText(merged, false);
+  };
+
+  batchBar.querySelectorAll('[data-sep]').forEach((btn) => {
+    btn.onclick = () => {
+      state.batchSep = btn.dataset.sep;
+      batchBar.querySelectorAll('[data-sep]').forEach((b) => b.classList.toggle('active', b === btn));
+    };
+  });
+
+  searchInput.addEventListener('input', () => {
+    state.query = searchInput.value;
+    searchClear.classList.toggle('visible', Boolean(state.query));
+    state.activeIdx = 0;
+    state.kbNavActive = false;
+    renderBody();
+  });
+  searchClear.onclick = () => {
+    state.query = '';
+    searchInput.value = '';
+    searchClear.classList.remove('visible');
+    state.activeIdx = 0;
+    state.kbNavActive = false;
+    renderBody();
+    focusSearch();
+  };
+
+  btnEditCancel.onclick = closeEditModal;
+  btnEditSave.onclick = () => saveEditModal(false);
+  btnEditSavePaste.onclick = () => saveEditModal(true);
+  editModalMask.onclick = (e) => { if (e.target === editModalMask) closeEditModal(); };
+
+  window.addEventListener('keydown', (e) => {
+    if (editModalMask.classList.contains('open')) {
+      if (e.key === 'Escape') { e.preventDefault(); closeEditModal(); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveEditModal(false); }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      focusSearch(true);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (state.clipCatMenuId) {
+        state.clipCatMenuId = '';
+        renderBody();
+      } else if (state.query) {
+        state.query = '';
+        searchInput.value = '';
+        searchClear.classList.remove('visible');
+        renderBody();
+      } else if (state.multiMode) {
+        state.multiMode = false;
+        state.selectedTexts = [];
+        updateBatchBar();
+        renderBody();
+      } else {
+        postHostWindow('close');
+      }
+      return;
+    }
+
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
+      if (document.activeElement === searchInput && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
+        e.preventDefault();
+        if (e.key === 'ArrowDown') { state.kbNavActive = true; setActiveIndex(state.activeIdx + 1); }
+        else if (e.key === 'ArrowUp') { state.kbNavActive = true; setActiveIndex(state.activeIdx - 1); }
+        else if (e.key === 'Enter' && state.navEntries[state.activeIdx]) {
+          insertText(state.navEntries[state.activeIdx].text, e.shiftKey);
+        }
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const firstJump = !state.kbNavActive;
+      state.kbNavActive = true;
+      setActiveIndex(firstJump ? 0 : state.activeIdx + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const firstJump = !state.kbNavActive;
+      state.kbNavActive = true;
+      setActiveIndex(firstJump ? Math.max(0, state.navEntries.length - 1) : state.activeIdx - 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const cur = state.navEntries[state.activeIdx];
+      if (cur) {
+        if (state.multiMode && !cur.isImg) toggleSelectText(cur.text);
+        else insertText(cur.text, e.shiftKey);
+      }
+    } else if (!e.ctrlKey && !e.altKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
+      const idx = Number(e.key) - 1;
+      const cur = state.navEntries[idx];
+      if (cur) {
+        e.preventDefault();
+        insertText(cur.text, e.shiftKey);
+      }
+    }
+  });
+
+  /* ==================== 宿主状态同步 ==================== */
+  async function syncFromHost() {
+    if (!isWebViewHost) {
+      state.clipItems = [
+        { id: 'c1', text: 'cargo build --release -j 1 -p tj-win-svc -p tj-settings', type: 'code', pinned: true, category: '', sourceApp: 'VS Code', timeLabel: '刚刚', ts: Date.now() },
+        { id: 'c2', text: 'https://github.com/ChongWang0407/copy-and-paste', type: 'link', pinned: false, category: '', sourceApp: 'Edge', timeLabel: '3分钟前', ts: Date.now() - 180000 },
+        { id: 'c3', text: '收到，这边已经同步更新好了，直接按 Alt+W 即可唤起。', type: 'text', pinned: false, category: '', sourceApp: '微信', timeLabel: '12分钟前', ts: Date.now() - 720000 },
+      ];
+      state.snippetItems = [
+        parseSnippetEntry('dz\t北京市朝阳区建国路 88 号'),
+        parseSnippetEntry('yx\twotrix@foxmail.com'),
+      ];
+      syncThemeIcon();
+      renderBody();
+      return;
+    }
+
+    const res = await callHostRpc('panel_get_state', {});
+    if (!res || !res.ok || !res.data) return;
+    const d = res.data;
+    document.documentElement.dataset.theme = d.light ? 'light' : 'dark';
+    document.documentElement.dataset.accent = String(d.accent_theme ?? 0);
+    const nextBackdrop = ['translucent', 'standard', 'solid'].includes(d.panel_backdrop)
+      ? d.panel_backdrop
+      : 'standard';
+    state.panelBackdrop = nextBackdrop;
+    document.documentElement.dataset.backdrop = nextBackdrop;
+    state.panelAutoFocusSearch = Boolean(d.panel_auto_focus_search);
+    syncThemeIcon();
+    postHostWindow('set_theme', {
+      light: Boolean(d.light),
+      backdrop: nextBackdrop,
+    });
+
+    if (Array.isArray(d.clipboard_categories)) {
+      state.clipCategories = d.clipboard_categories;
+    }
+    if (Array.isArray(d.clipboard)) {
+      state.clipItems = d.clipboard;
+    }
+    if (Array.isArray(d.snippets)) {
+      state.snippetItems = d.snippets.map(parseSnippetEntry);
+    }
+    renderBody();
+  }
+
+  window.__tjPanelActivate = (opts = {}) => {
+    if (hostCfg && typeof opts.targetHwnd === 'number') {
+      hostCfg.targetHwnd = opts.targetHwnd;
+    }
+    state.query = '';
+    searchInput.value = '';
+    searchClear.classList.remove('visible');
+    state.clipCatMenuId = '';
+    state.activeIdx = 0;
+    state.kbNavActive = false;
+    if (opts && opts.tab === 'snippets') {
+      state.clipFilter = 'snippets';
+    } else if (state.clipFilter === 'snippets' && opts && opts.tab === 'clipboard') {
+      state.clipFilter = 'all';
+    }
+    syncFromHost().finally(() => {
+      if (state.panelAutoFocusSearch) {
+        focusSearch(false);
+      } else {
+        focusPanelIdle();
+      }
+    });
+  };
+  window.__tjPanelShow = window.__tjPanelActivate;
+
+  window.__tjPanelRefocus = () => {
+    if (state.panelAutoFocusSearch) focusSearch(false);
+    else focusPanelIdle();
+  };
+
+  window.__tjPanelSyncPrefs = () => {
+    syncFromHost();
+  };
+
+  syncThemeIcon();
+  if (isWebViewHost) {
+    syncFromHost().finally(() => {
+      postHostWindow('ready');
+    });
+  } else {
+    syncFromHost();
+  }
+})();
+</script>
+</body>
+</html>

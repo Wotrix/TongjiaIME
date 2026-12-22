@@ -1,0 +1,135 @@
+# Rime dictionary - Tongjia Mixed CN-EN, Numbers & High-Freq Acronyms (2024-2026)
+# Format: Display<TAB>lowercase_key<TAB>weight
+---
+name: cat_cn_en_extra_en
+version: "2026.12"
+sort: by_weight
+...
+# === 中英/数字混合高频专名 ===
+C罗	cluo	260000
+B站	bzhan	260000
+A股	agu	240000
+H股	hgu	220000
+K线	kxian	240000
+K线	kexian	240000
+T恤	txu	240000
+AA制	aazhi	240000
+X光	xguang	240000
+B超	bchao	240000
+CT片	ctpian	220000
+U盘	upan	260000
+C语言	cyuyan	240000
+C++	cpp	260000
+C#	csharp	240000
+4S店	sisidian	220000
+5G手机	wugshouji	220000
+5G网络	wugwangluo	220000
+00后	linglinghou	220000
+95后	jiuwuhou	220000
+90后	jiulinghou	220000
+80后	balinghou	220000
+小米SU7	xiaomisuqi	240000
+小米YU7	xiaomiyuqi	240000
+Model Y	modely	240000
+Model 3	modelsan	220000
+iPhone 16	iphoneshiliu	220000
+RTX 5090	rtxwulingjiuling	200000
+GPT-4o	gptsio	220000
+Switch 2	switcher	220000
+PS5	pswu	220000
+CS2	cser	220000
+F1赛车	fyisaiche	220000
+K歌	kge	240000
+UP主	upzhu	240000
+P图	ptu	240000
+Q弹	qtan	220000
+O型血	oxingxue	220000
+A型血	axingxue	220000
+B型血	bxingxue	220000
+AB型血	abxingxue	220000
+维C	weic	220000
+维D	weid	220000
+QQ群	qqqun	240000
+IP地址	ipdizhi	240000
+AI助手	aizhushou	240000
+AI编程	aibiancheng	240000
+AI绘画	aihuihua	220000
+AI视频	aishipin	220000
+# === MBTI 16 型人格 ===
+MBTI	mbti	300000
+INTJ	intj	260000
+INTP	intp	260000
+ENTJ	entj	260000
+ENTP	entp	260000
+INFJ	infj	260000
+INFP	infp	260000
+ENFJ	enfj	260000
+ENFP	enfp	260000
+ISTJ	istj	240000
+ISFJ	isfj	240000
+ESTJ	estj	240000
+ESFJ	esfj	240000
+ISTP	istp	240000
+ISFP	isfp	240000
+ESTP	estp	240000
+ESFP	esfp	240000
+# === 社交 / 职场 / 财经 / 游戏 / 科技高频大写缩写 ===
+YYDS	yyds	260000
+PUA	pua	260000
+KPI	kpi	260000
+OKR	okr	260000
+PPT	ppt	280000
+PDF	pdf	280000
+EMO	emo	240000
+BGM	bgm	260000
+NPC	npc	260000
+DLC	dlc	240000
+FPS	fps	240000
+RPG	rpg	240000
+MOBA	moba	240000
+ETF	etf	260000
+IPO	ipo	260000
+GDP	gdp	280000
+CPI	cpi	260000
+ROI	roi	240000
+GMV	gmv	240000
+SKU	sku	240000
+KOL	kol	240000
+KOC	koc	220000
+SOP	sop	240000
+MVP	mvp	260000
+NBA	nba	280000
+CBA	cba	260000
+UFC	ufc	240000
+LOL	lol	280000
+PUBG	pubg	260000
+Steam	steam	280000
+Switch	switch	260000
+WiFi	wifi	280000
+VPN	vpn	260000
+DNS	dns	240000
+CDN	cdn	240000
+SSH	ssh	260000
+URL	url	260000
+JSON	json	280000
+YAML	yaml	260000
+SQL	sql	280000
+HTML	html	260000
+CSS	css	260000
+React	react	260000
+Vue	vue	260000
+Next.js	nextjs	240000
+Node.js	nodejs	260000
+PyTorch	pytorch	260000
+CUDA	cuda	260000
+RAG	rag	260000
+MCP	mcp	280000
+Agent	agent	280000
+Prompt	prompt	260000
+Token	token	260000
+Vibe Coding	vibecoding	220000
+iOS	ios	280000
+iPad	ipad	280000
+MacBook	macbook	280000
+AirPods	airpods	260000
+VLOG	vlog	240000

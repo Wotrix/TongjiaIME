@@ -1,0 +1,14 @@
+[package]
+name = "tj-win-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+tj-core = { path = "../tj-core" }
+tj-dict = { path = "../tj-dict" }
+tj-lm = { path = "../tj-lm" }
+tj-session = { path = "../tj-session" }
+tj-userdb = { path = "../tj-userdb" }
+windows-sys.workspace = true

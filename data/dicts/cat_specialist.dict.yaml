@@ -1,0 +1,91 @@
+---
+name: cat_specialist
+version: "1"
+sort: by_weight
+...
+增量编译	zeng liang bian yi	18000
+依赖注入	yi lai zhu ru	18000
+依赖管理	yi lai guan li	18000
+依赖冲突	yi lai chong tu	18000
+断点调试	duan dian tiao shi	18000
+异常处理	yi chang chu li	18000
+内存泄漏	nei cun xie lou	18000
+堆栈跟踪	dui zhan gen zong	18000
+空指针	kong zhi zhen	9500
+调用栈	diao yong zhan	9500
+竞态条件	jing tai tiao jian	18000
+并发控制	bing fa kong zhi	18000
+异步编程	yi bu bian cheng	18000
+事件循环	shi jian xun huan	18000
+线程安全	xian cheng an quan	18000
+缓存命中率	huan cun ming zhong lv	18000
+垃圾回收	la ji hui shou	18000
+接口文档	jie kou wen dang	18000
+单元测试	dan yuan ce shi	18000
+回归测试	hui gui ce shi	18000
+持续集成	chi xu ji cheng	18000
+持续部署	chi xu bu shu	18000
+容器编排	rong qi bian pai	18000
+灰度发布	hui du fa bu	18000
+服务发现	fu wu fa xian	18000
+代码审查	dai ma shen cha	18000
+版本控制	ban ben kong zhi	18000
+合并请求	he bing qing qiu	18000
+分支管理	fen zhi guan li	18000
+提交记录	ti jiao ji lu	18000
+命令行工具	ming ling hang gong ju	18000
+正则表达式	zheng ze biao da shi	18000
+候选排序	hou xuan pai xu	18000
+候选词库	hou xuan ci ku	18000
+拼音切分	pin yin qie fen	18000
+简拼召回	jian pin zhao hui	18000
+上下文感知	shang xia wen gan zhi	18000
+个性化重排	ge xing hua chong pai	18000
+向量数据库	xiang liang shu ju ku	18000
+向量检索	xiang liang jian suo	18000
+混合精度	hun he jing du	18000
+模型量化	mo xing liang hua	18000
+推理延迟	tui li yan chi	18000
+知识蒸馏	zhi shi zheng liu	18000
+交叉熵	jiao cha shang	9500
+梯度下降	ti du xia jiang	18000
+特征工程	te zheng gong cheng	18000
+训练样本	xun lian yang ben	18000
+注意力机制	zhu yi li ji zhi	18000
+提示词工程	ti shi ci gong cheng	18000
+设计规范	she ji gui fan	18000
+交互原型	jiao hu yuan xing	18000
+响应式布局	xiang ying shi bu ju	18000
+贝塞尔曲线	bei sai er qu xian	18000
+矢量图	shi liang tu	9500
+关键帧	guan jian zhen	9500
+色彩空间	se cai kong jian	18000
+分镜脚本	fen jing jiao ben	18000
+运动模糊	yun dong mo hu	18000
+环境光遮蔽	huan jing guang zhe bi	18000
+法线贴图	fa xian tie tu	18000
+光线追踪	guang xian zhui zong	18000
+有限元分析	you xian yuan fen xi	18000
+电路原理图	dian lu yuan li tu	18000
+模数转换	mo shu zhuan huan	18000
+数模转换	shu mo zhuan huan	18000
+信号完整性	xin hao wan zheng xing	18000
+嵌入式系统	qian ru shi xi tong	18000
+项目里程碑	xiang mu li cheng bei	18000
+需求评审	xu qiu ping shen	18000
+数据透视表	shu ju tou shi biao	18000
+条件格式	tiao jian ge shi	18000
+会议纪要	hui yi ji yao	18000
+用户留存率	yong hu liu cun lv	18000
+投入产出比	tou ru chan chu bi	18000
+现金流量表	xian jin liu liang biao	18000
+资产负债表	zi chan fu zhai biao	18000
+净资产收益率	jing zi chan shou yi lv	18000
+复合增长率	fu he zeng zhang lv	18000
+风险敞口	feng xian chang kou	18000
+磁共振成像	ci gong zhen cheng xiang	18000
+超声检查	chao sheng jian cha	18000
+血氧饱和度	xue yang bao he du	18000
+心电图	xin dian tu	9500
+糖化血红蛋白	tang hua xue hong dan bai	18000
+低密度脂蛋白	di mi du zhi dan bai	18000

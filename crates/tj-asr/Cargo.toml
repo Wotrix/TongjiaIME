@@ -1,0 +1,10 @@
+[package]
+name = "tj-asr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ort.workspace = true
+thiserror.workspace = true
+tj-lm = { path = "../tj-lm" }

@@ -1,1 +1,0 @@
-{"version":1,"scenarios":[{"name":"success","keywords":["完成","项目"],"compound_patterns":[["终于","完成"]],"negative_keywords":["情况","说明","完成度"],"minimum_confidence":1.2,"emotion_hints":["joy"]}]}

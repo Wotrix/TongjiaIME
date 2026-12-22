@@ -1,0 +1,187 @@
+# Rime dictionary - Tongjia 游戏、二次元动漫、热门影视剧、华语乐队歌手与头部博主
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: cat_acg_media
+version: "2026.12"
+sort: by_weight
+...
+黑神话悟空	hei shen hua wu kong	48000
+黑神话	hei shen hua	44000
+鸣潮	ming chao	36000
+绝区零	jue qu ling	42000
+崩坏星穹铁道	beng huai xing qiong tie dao	45000
+星穹铁道	xing qiong tie dao	40000
+原神	yuan shen	48000
+三角洲行动	san jiao zhou xing dong	42000
+金铲铲之战	jin chan chan zhi zhan	44000
+金铲铲	jin chan chan	40000
+燕云十六声	yan yun shi liu sheng	42000
+无畏契约	wu wei qi yue	42000
+幻兽帕鲁	huan shou pa lu	42000
+艾尔登法环	ai er deng fa huan	44000
+黄金树幽影	huang jin shu you ying	36000
+博德之门	bo de zhi men	42000
+赛博朋克	sai bo peng ke	44000
+塞尔达传说	sai er da chuan shuo	44000
+王国之泪	wang guo zhi lei	40000
+旷野之息	kuang ye zhi xi	40000
+荒野大镖客	huang ye da biao ke	42000
+只狼	zhi lang	38000
+空洞骑士	kong dong qi shi	40000
+丝之歌	si zhi ge	36000
+星露谷物语	xing lu gu wu yu	40000
+动物森友会	dong wu sen you hui	38000
+最终幻想	zui zhong huan xiang	40000
+生化危机	sheng hua wei ji	40000
+怪物猎人	guai wu lie ren	42000
+怪物猎人荒野	guai wu lie ren huang ye	38000
+对马岛之魂	dui ma dao zhi hun	38000
+双人成行	shuang ren cheng xing	40000
+双影奇境	shuang ying qi jing	36000
+明日方舟	ming ri fang zhou	42000
+明日方舟终末地	ming ri fang zhou zhong mo di	36000
+终末地	zhong mo di	35000
+恋与深空	lian yu shen kong	40000
+无限暖暖	wu xian nuan nuan	40000
+重返未来	chong fan wei lai	36000
+卡拉彼丘	ka la bi qiu	35000
+第五人格	di wu ren ge	42000
+蛋仔派对	dan zai pai dui	42000
+元梦之星	yuan meng zhi xing	38000
+永劫无间	yong jie wu jian	42000
+暗区突围	an qu tu wei	40000
+逆水寒	ni shui han	42000
+剑网三	jian wang san	38000
+地下城与勇士	di xia cheng yu yong shi	42000
+穿越火线	chuan yue huo xian	40000
+反恐精英	fan kong jing ying	40000
+守望先锋	shou wang xian feng	40000
+绝地求生	jue di qiu sheng	42000
+炉石传说	lu shi chuan shuo	42000
+魔兽世界	mo shou shi jie	44000
+星际争霸	xing ji zheng ba	40000
+红色警戒	hong se jing jie	40000
+戴森球计划	dai sen qiu ji hua	38000
+鬼谷八荒	gui gu ba huang	38000
+太吾绘卷	tai wu hui juan	38000
+了不起的修仙模拟器	liao bu qi de xiu xian mo ni qi	34000
+王者荣耀	wang zhe rong yao	48000
+和平精英	he ping jing ying	45000
+英雄联盟	ying xiong lian meng	48000
+我的世界	wo de shi jie	45000
+黑神话钟馗	hei shen hua zhong kui	34000
+影之刃零	ying zhi ren ling	36000
+明末渊虚之羽	ming mo yuan xu zhi yu	34000
+葬送的芙莉莲	zang song de fu li lian	44000
+芙莉莲	fu li lian	38000
+药屋少女	yao wu shao nv	38000
+药屋少女的呢喃	yao wu shao nv de ni nan	34000
+咒术回战	zhou shu hui zhan	44000
+鬼灭之刃	gui mie zhi ren	44000
+进击的巨人	jin ji de ju ren	44000
+间谍过家家	jian die guo jia jia	42000
+电锯人	dian ju ren	40000
+孤独摇滚	gu du yao gun	40000
+迷宫饭	mi gong fan	38000
+我推的孩子	wo tui de hai zi	40000
+胆大党	dan da dang	36000
+怪兽八号	guai shou ba hao	36000
+排球少年	pai qiu shao nian	40000
+蓝色监狱	lan se jian yu	38000
+吉伊卡哇	ji yi ka wa	40000
+乌萨奇	wu sa qi	36000
+海贼王	hai zei wang	44000
+火影忍者	huo ying ren zhe	44000
+名侦探柯南	ming zhen tan ke nan	44000
+蜡笔小新	la bi xiao xin	44000
+灌篮高手	guan lan gao shou	42000
+千与千寻	qian yu qian xun	44000
+哈尔的移动城堡	ha er de yi dong cheng bao	40000
+你想活出怎样的人生	ni xiang huo chu zen yang de ren sheng	36000
+铃芽之旅	ling ya zhi lv	40000
+你的名字	ni de ming zi	42000
+凡人修仙传	fan ren xiu xian zhuan	42000
+斗破苍穹	dou po cang qiong	42000
+斗罗大陆	dou luo da lu	42000
+完美世界	wan mei shi jie	40000
+吞噬星空	tun shi xing kong	40000
+剑来	jian lai	38000
+诡秘之主	gui mi zhi zhu	40000
+道诡异仙	dao gui yi xian	38000
+大奉打更人	da feng da geng ren	40000
+遮天	zhe tian	38000
+哪吒之魔童闹海	ne zha zhi mo tong nao hai	48000
+哪吒之魔童降世	ne zha zhi mo tong jiang shi	42000
+流浪地球	liu lang di qiu	46000
+繁花	fan hua	42000
+庆余年	qing yu nian	44000
+漫长的季节	man chang de ji jie	42000
+雪中悍刀行	xue zhong han dao xing	40000
+狂飙	kuang biao	42000
+三体	san ti	44000
+我的阿勒泰	wo de a le tai	42000
+玫瑰的故事	mei gui de gu shi	40000
+墨雨云间	mo yu yun jian	38000
+山花烂漫时	shan hua lan man shi	38000
+小巷人家	xiao xiang ren jia	38000
+永夜星河	yong ye xing he	38000
+九重紫	jiu chong zi	38000
+国色芳华	guo se fang hua	38000
+白月梵星	bai yue fan xing	36000
+大梦归离	da meng gui li	36000
+抓娃娃	zhua wa wa	40000
+热辣滚烫	re la gun tang	42000
+飞驰人生	fei chi ren sheng	42000
+第二十条	di er shi tiao	40000
+九龙城寨	jiu long cheng zhai	38000
+好东西	hao dong xi	38000
+破地狱	po di yu	38000
+封神第二部	feng shen di er bu	38000
+唐探一九零零	tang tan yi jiu ling ling	38000
+射雕英雄传	she diao ying xiong zhuan	42000
+蛟龙行动	jiao long xing dong	38000
+奥本海默	ao ben hai mo	42000
+星际穿越	xing ji chuan yue	44000
+盗梦空间	dao meng kong jian	44000
+肖申克的救赎	xiao shen ke de jiu shu	44000
+霸王别姬	ba wang bie ji	44000
+单依纯	shan yi chun	40000
+黄霄云	huang xiao yun	38000
+陶喆	tao zhe	40000
+方大同	fang da tong	40000
+十个勤天	shi ge qin tian	42000
+于适	yu shi	34000
+陈丽君	chen li jun	38000
+檀健次	tan jian ci	38000
+辛芷蕾	xin zhi lei	38000
+草东没有派对	cao dong mei you pai dui	40000
+万能青年旅店	wan neng qing nian lv dian	40000
+落日飞车	luo ri fei che	38000
+告五人	gao wu ren	38000
+二手玫瑰	er shou mei gui	38000
+痛仰乐队	tong yang yue dui	38000
+新裤子	xin ku zi	38000
+重塑雕像的权利	chong su diao xiang de quan li	36000
+回春丹	hui chun dan	36000
+康姆士	kang mu shi	36000
+橘子海	ju zi hai	36000
+房东的猫	fang dong de mao	38000
+影视飓风	ying shi ju feng	42000
+何同学	he tong xue	38000
+老师好我叫何同学	lao shi hao wo jiao he tong xue	34000
+极客湾	ji ke wan	40000
+笔吧评测室	bi ba ping ce shi	38000
+小白测评	xiao bai ce ping	38000
+罗翔	luo xiang	42000
+李永乐	li yong le	40000
+毕导	bi dao	36000
+食贫道	shi pin dao	38000
+小约翰可汗	xiao yue han ke han	40000
+绵羊料理	mian yang liao li	38000
+盗月社	dao yue she	38000
+特厨隋卞	te chu sui bian	36000
+老番茄	lao fan qie	38000
+某幻君	mou huan jun	36000
+花少北	hua shao bei	36000
+董宇辉	dong yu hui	42000
+李子柒	li zi qi	44000

@@ -1,0 +1,124 @@
+# Rime dictionary - Tongjia 2024-2026网络热词、职场、金融政策与医学健康
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: cat_internet_finance_med
+version: "2026.12"
+sort: by_weight
+...
+已老实	yi lao shi	38000
+已老实求放过	yi lao shi qiu fang guo	36000
+小众赛道	xiao zhong sai dao	40000
+世界是个草台班子	shi jie shi ge cao tai ban zi	40000
+草台班子	cao tai ban zi	42000
+人机感	ren ji gan	38000
+活人感	huo ren gan	38000
+班味	ban wei	40000
+去除班味	qu chu ban wei	38000
+松弛感	song chi gan	44000
+情绪价值	qing xu jia zhi	46000
+配得感	pei de gan	40000
+主体性	zhu ti xing	40000
+钝感力	dun gan li	40000
+边界感	bian jie gan	42000
+偷感	tou gan	36000
+淡人	dan ren	32000
+浓人	nong ren	32000
+特种兵旅游	te zhong bing lv you	42000
+反向旅游	fan xiang lv you	38000
+梦中情车	meng zhong qing che	38000
+梦中情房	meng zhong qing fang	36000
+多巴胺穿搭	duo ba an chuan da	42000
+美拉德穿搭	mei la de chuan da	40000
+知识分子风	zhi shi fen zi feng	38000
+老钱风	lao qian feng	38000
+静奢风	jing she feng	36000
+课题分离	ke ti fen li	40000
+讨好型人格	tao hao xing ren ge	42000
+回避型依恋	hui bi xing yi lian	40000
+高敏感人群	gao min gan ren qun	42000
+精神内耗	jing shen nei hao	44000
+电子榨菜	dian zi zha cai	42000
+脆皮大学生	cui pi da xue sheng	42000
+显眼包	xian yan bao	44000
+饭搭子	fan da zi	42000
+旅游搭子	lv you da zi	40000
+健身搭子	jian shen da zi	38000
+学习搭子	xue xi da zi	38000
+已读乱回	yi du luan hui	40000
+硬控	ying kong	36000
+水灵灵	shui ling ling	38000
+红温	hong wen	34000
+破大防	po da fang	38000
+谷子经济	gu zi jing ji	40000
+痛包	tong bao	34000
+吃谷	chi gu	32000
+吧唧	ba ji	34000
+娃衣	wa yi	34000
+棉花娃娃	mian hua wa wa	40000
+卡皮巴拉	ka pi ba la	42000
+含金量	han jin liang	42000
+具象化	ju xiang hua	40000
+祛魅	qu mei	38000
+显化	xian hua	34000
+情绪稳定	qing xu wen ding	44000
+中证五百	zhong zheng wu bai	42000
+中证一千	zhong zheng yi qian	40000
+中证两千	zhong zheng liang qian	38000
+沪深三百	hu shen san bai	44000
+上证五十	shang zheng wu shi	40000
+上证指数	shang zheng zhi shu	44000
+深证成指	shen zheng cheng zhi	40000
+创业板指	chuang ye ban zhi	40000
+科创五十	ke chuang wu shi	40000
+北证五十	bei zheng wu shi	40000
+恒生科技	heng sheng ke ji	42000
+恒生指数	heng sheng zhi shu	42000
+标普五百	biao pu wu bai	42000
+纳斯达克	na si da ke	44000
+道琼斯	dao qiong si	42000
+日经指数	ri jing zhi shu	40000
+红利低波	hong li di bo	40000
+量化交易	liang hua jiao yi	42000
+可转债	ke zhuan zhai	42000
+首发经济	shou fa jing ji	40000
+银发经济	yin fa jing ji	42000
+耐心资本	nai xin zi ben	40000
+新质生产力	xin zhi sheng chan li	44000
+以旧换新	yi jiu huan xin	44000
+国补	guo bu	36000
+超长期特别国债	chao chang qi te bie guo zhai	40000
+特别国债	te bie guo zhai	40000
+延迟退休	yan chi tui xiu	44000
+劳动仲裁	lao dong zhong cai	44000
+竞业协议	jing ye xie yi	42000
+竞业限制	jing ye xian zhi	42000
+股权激励	gu quan ji li	42000
+超声炮	chao sheng pao	40000
+热玛吉	re ma ji	42000
+光子嫩肤	guang zi nen fu	42000
+水光针	shui guang zhen	42000
+黄金微针	huang jin wei zhen	40000
+皮秒祛斑	pi miao qu ban	38000
+司美格鲁肽	si mei ge lu tai	44000
+替尔泊肽	ti er bo tai	40000
+玛仕度肽	ma shi du tai	38000
+幽门螺杆菌	you men luo gan jun	44000
+支原体肺炎	zhi yuan ti fei yan	44000
+合胞病毒	he bao bing du	40000
+诺如病毒	nuo ru bing du	42000
+注意缺陷多动障碍	zhu yi que xian duo dong zhang ai	40000
+双相情感障碍	shuang xiang qing gan zhang ai	42000
+阿尔茨海默症	a er ci hai mo zheng	42000
+阿兹海默症	a zi hai mo zheng	40000
+高尿酸血症	gao niao suan xue zheng	40000
+胰岛素抵抗	yi dao su di kang	42000
+胃食管反流	wei shi guan fan liu	42000
+肠易激综合征	chang yi ji zong he zheng	40000
+甲状腺结节	jia zhuang xian jie jie	44000
+乳腺结节	ru xian jie jie	44000
+肺结节	fei jie jie	42000
+奥司他韦	ao si ta wei	44000
+阿奇霉素	a qi mei su	44000
+阿莫西林	a mo xi lin	44000
+对乙酰氨基酚	dui yi xian an ji fen	42000
+布洛芬	bu luo fen	46000

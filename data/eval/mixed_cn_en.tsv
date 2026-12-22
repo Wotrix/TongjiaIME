@@ -1,0 +1,134 @@
+# 桐家输入法（Tongjia）中英混输 + 专名大小写专项评测集（带四维归因）
+# 格式：bucket	input	ctx	gold	en_token	mode
+# 说明：
+#   gold     : 支持 '|' 分隔多个等价正确答案（严格区分大小写）
+#   en_token : 期望出现的英文片段（纯中文反例填 '-'）
+#   mode     : hard（纳入硬门禁）/ track（长尾挑战集，持续追踪归因）
+
+# 1. 全小写边界混输（无撇号/无大写，真实高频口语）
+lower_boundary	zhegebugzenmexiu	-	这个bug怎么修	bug	hard
+lower_boundary	fageppt	-	发个PPT	PPT	hard
+lower_boundary	dakaipdf	-	打开PDF	PDF	hard
+lower_boundary	fayigepdf	-	发一个PDF	PDF	hard
+lower_boundary	xiegecode	-	写个code	code	hard
+lower_boundary	yongpythonxie	-	用Python写	Python	hard
+lower_boundary	appxiazai	-	App下载	App	hard
+lower_boundary	appzenmedabukai	-	App怎么打不开	App	hard
+lower_boundary	kaiapp	-	开app	app	hard
+lower_boundary	chakanlog	-	查看log	log	hard
+lower_boundary	yongdocker	-	用Docker	Docker	hard
+lower_boundary	yongvscode	-	用VSCode	VSCode	hard
+lower_boundary	yongmcp	-	用MCP	MCP	hard
+lower_boundary	fuzhiurl	-	复制URL	URL	hard
+lower_boundary	lianjiewifi	-	连接WiFi	WiFi	hard
+lower_boundary	yonggpu	-	用GPU	GPU	hard
+lower_boundary	maczenmeyong	-	Mac怎么用	Mac	hard
+lower_boundary	fagegif	-	发个GIF	GIF	hard
+lower_boundary	kanxiapr	-	看下PR|看下pr	PR	hard
+lower_boundary	tijiaopr	-	提交PR|提交pr	PR	hard
+lower_boundary	xiugaiapi	-	修改API|修改api	API	track
+lower_boundary	tiaoshiapi	-	调试API|调试api	API	track
+lower_boundary	xiegedemo	-	写个demo|写个Demo	demo	hard
+lower_boundary	bushudocker	-	部署Docker|部署docker	Docker	track
+lower_boundary	baocunpdf	-	保存PDF|保存pdf	PDF	track
+lower_boundary	xiegesql	-	写个SQL|写个sql	SQL	track
+lower_boundary	fagejson	-	发个JSON|发个json	JSON	track
+lower_boundary	kanxialog	-	看下log|看下Log	log	track
+lower_boundary	dakaivscode	-	打开VSCode	VSCode	track
+lower_boundary	yongrustxie	-	用Rust写|用rust写	Rust	track
+
+# 2. 显式撇号 / 大小写提示混输（用户明确给出边界信号）
+explicit_cue	zhege'bug	-	这个bug	bug	hard
+explicit_cue	kanxia'pr	-	看下PR	PR	hard
+explicit_cue	yong'ts	-	用TS	TS	hard
+explicit_cue	sheji'ui	-	设计UI	UI	hard
+explicit_cue	shejiUI	-	设计UI	UI	hard
+explicit_cue	xuexiUI	-	学习UI	UI	hard
+explicit_cue	kanxiaPR	-	看下PR	PR	track
+explicit_cue	xiugaiAPI	-	修改API	API	track
+explicit_cue	yongRustxie	-	用Rust写	Rust	track
+explicit_cue	xiegeReactzujian	-	写个React组件	React	track
+
+# 3. 技术缩写 / 生态专词 + 中文
+acronym_tech	apijiekou	-	API接口	API	hard
+acronym_tech	apianquan	-	API安全	API	hard
+acronym_tech	pdfwenjian	-	PDF文件	PDF	hard
+acronym_tech	nbabisai	-	NBA比赛	NBA	hard
+acronym_tech	nbaqiuyuan	-	NBA球员	NBA	hard
+acronym_tech	apiwendang	-	API文档	API	track
+acronym_tech	sdkwenjian	-	SDK文件	SDK	track
+acronym_tech	jsongeshi	-	JSON格式	JSON	track
+acronym_tech	sqlchaxun	-	SQL查询	SQL	track
+acronym_tech	cpuzhanyong	-	CPU占用	CPU	track
+acronym_tech	gpuxiancun	-	GPU显存	GPU	hard
+acronym_tech	dockerjingxiang	-	Docker镜像	Docker	track
+acronym_tech	gitfenzhi	-	Git分支|git分支	Git	track
+acronym_tech	githubcangku	-	GitHub仓库	GitHub	track
+acronym_tech	pythonjiaoben	-	Python脚本	Python	track
+acronym_tech	rustdaima	-	Rust代码	Rust	track
+acronym_tech	linuxmingling	-	Linux命令	Linux	track
+acronym_tech	mcpfuwu	-	MCP服务	MCP	track
+acronym_tech	llmhuanjue	-	LLM幻觉	LLM	track
+acronym_tech	ragjiansuo	-	RAG检索	RAG	track
+
+# 4. 长句自然中英混输（真实开发/办公长句）
+long_mixed	bangwokanyixiazhegepr	-	帮我看一下这个PR|帮我看一下这个pr	PR	hard
+long_mixed	zhegeapifanhuibaocuole	-	这个API返回报错了|这个api返回报错了	API	track
+long_mixed	mingtianshangxianzhegeapp	-	明天上线这个App|明天上线这个app	App	track
+long_mixed	woyongpythonxieleyigejiaoben	-	我用Python写了一个脚本	Python	track
+long_mixed	qingbangwojianchayixialog	-	请帮我检查一下log|请帮我检查一下Log	log	track
+long_mixed	zhegedockerjingxiangzenmebushu	-	这个Docker镜像怎么部署	Docker	track
+long_mixed	niyongvscodedakaizhegewenjian	-	你用VSCode打开这个文件	VSCode	track
+long_mixed	woxiangyongrustchongxiezhegemokuai	-	我想用Rust重写这个模块	Rust	track
+
+# 5. 专名与大小写保真（独立输入）
+proper_case	vscode	-	VSCode	VSCode	hard
+proper_case	github	-	GitHub	GitHub	hard
+proper_case	iphone	-	iPhone	iPhone	hard
+proper_case	openai	-	OpenAI	OpenAI	track
+proper_case	deepseek	-	DeepSeek	DeepSeek	track
+proper_case	chatgpt	-	ChatGPT	ChatGPT	track
+proper_case	typescript	-	TypeScript	TypeScript	track
+proper_case	javascript	-	JavaScript	JavaScript	track
+proper_case	wechat	-	WeChat	WeChat	track
+proper_case	macos	-	macOS	macOS	track
+
+# 6. 纯中文反例防伪英文误伤（防止拉高混输时破坏中文）
+cn_anti_false_pos	zhegebuguo	-	这个不过	-	hard
+cn_anti_false_pos	woshiguizishang	-	卧室柜子上	-	hard
+cn_anti_false_pos	jintui	-	进退	-	hard
+cn_anti_false_pos	tazhui	-	他追	-	hard
+cn_anti_false_pos	mache	-	马车	-	hard
+cn_anti_false_pos	handan	-	邯郸	-	hard
+cn_anti_false_pos	tankai	-	摊开	-	hard
+cn_anti_false_pos	zanamd	语音的时候，有 bug，	咋那么多	-	hard
+cn_anti_false_pos	nbangwo	-	你帮我|那帮我|能帮我	-	hard
+cn_anti_false_pos	wogui	-	卧轨|我归|我跪|我国|我鬼|我贵	-	hard
+
+# 7. 完整英文、技术词和跨领域混输
+long_mixed	zhegwentiyouyigebug	-	这个问题有一个bug	bug	hard
+long_mixed	zhegewentiyouyigebug	-	这个问题有一个bug	bug	hard
+explicit_cue	zhe'g'wen'ti'you'yi'ge'bu'g	-	这个问题有一个bug	bug	hard
+long_mixed	zhegewentiyouyigebugxuyaoxiufu	-	这个问题有一个bug需要修复	bug	hard
+lower_boundary	xiufuzhegebug	-	修复这个bug	bug	hard
+lower_boundary	bug	这个问题有一个	bug	bug	hard
+proper_case	database	-	database	database	hard
+proper_case	codebase	-	codebase	codebase	hard
+proper_case	getUserInfo	-	getUserInfo	getUserInfo	hard
+proper_case	getuserbyid	-	getuserbyid	getuserbyid	hard
+proper_case	devtools	-	DevTools	DevTools	hard
+proper_case	npmrunbuild	-	npm run build	npm	hard
+lower_boundary	dakaidevtools	-	打开DevTools	DevTools	hard
+lower_boundary	kanxiastacktrace	-	看下stacktrace	stacktrace	hard
+lower_boundary	xunlianllm	-	训练LLM	LLM	hard
+lower_boundary	shangchuancsv	-	上传CSV	CSV	hard
+lower_boundary	zhichihdr	-	支持HDR	HDR	hard
+lower_boundary	touzietf	-	投资ETF	ETF	hard
+lower_boundary	zuogemri	-	做个MRI	MRI	hard
+lower_boundary	shejipcb	-	设计PCB	PCB	hard
+cn_anti_false_pos	yigebugou	-	一个不够	-	hard
+cn_anti_false_pos	yigebuguo	-	一个不过	-	hard
+cn_anti_false_pos	bugongping	-	不公平	-	hard
+cn_anti_false_pos	bugaime	-	不该么	-	hard
+cn_anti_false_pos	women	-	我们	-	hard
+cn_anti_false_pos	name	-	那么	-	hard

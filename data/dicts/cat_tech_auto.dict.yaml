@@ -1,0 +1,137 @@
+# Rime dictionary - Tongjia AI大模型、国产芯片、数码外设家电与新能源智驾
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: cat_tech_auto
+version: "2026.12"
+sort: by_weight
+...
+混元大模型	hun yuan da mo xing	42000
+腾讯元宝	teng xun yuan bao	42000
+元宝	yuan bao	36000
+豆包	dou bao	42000
+秘塔搜索	mi ta sou suo	40000
+秘塔	mi ta	34000
+可灵	ke ling	35000
+即梦	ji meng	35000
+海螺	hai luo	36000
+扣子	kou zi	36000
+月之暗面	yue zhi an mian	42000
+百川智能	bai chuan zhi neng	38000
+阶跃星辰	jie yue xing chen	38000
+零一万物	ling yi wan wu	38000
+面壁智能	mian bi zhi neng	38000
+稀宇科技	xi yu ke ji	36000
+宇树科技	yu shu ke ji	42000
+智元机器人	zhi yuan ji qi ren	40000
+人形机器人	ren xing ji qi ren	42000
+波士顿动力	bo shi dun dong li	40000
+脑机接口	nao ji jie kou	42000
+星舰	xing jian	40000
+猎鹰九号	lie ying jiu hao	40000
+低空经济	di kong jing ji	42000
+固态电池	gu tai dian chi	42000
+摩尔线程	mo er xian cheng	40000
+沐曦	mu xi	32000
+壁仞科技	bi ren ke ji	38000
+寒武纪	han wu ji	40000
+海光信息	hai guang xin xi	38000
+昇腾	sheng teng	38000
+鲲鹏	kun peng	38000
+龙芯	long xin	38000
+兆芯	zhao xin	34000
+飞腾	fei teng	36000
+申威	shen wei	34000
+长江存储	chang jiang cun chu	42000
+长鑫存储	chang xin cun chu	40000
+中芯国际	zhong xin guo ji	44000
+北方华创	bei fang hua chuang	40000
+拓荆科技	ta jing ke ji	38000
+中微公司	zhong wei gong si	38000
+华大九天	hua da jiu tian	38000
+阿斯麦	a si mai	42000
+台积电	tai ji dian	46000
+英伟达	ying wei da	46000
+纯血鸿蒙	chun xue hong meng	42000
+三折叠	san zhe die	40000
+三折叠屏	san zhe die ping	38000
+双折叠屏	shuang zhe die ping	36000
+阔折叠	kuo zhe die	36000
+潜望长焦	qian wang chang jiao	40000
+一英寸大底	yi ying cun da di	40000
+氮化镓	dan hua jia	40000
+氮化镓充电器	dan hua jia chong dian qi	38000
+磁吸充电宝	ci xi chong dian bao	40000
+客制化键盘	ke zhi hua jian pan	40000
+静音红轴	jing yin hong zhou	38000
+磁轴键盘	ci zhou jian pan	38000
+磁轴	ci zhou	34000
+矮轴	ai zhou	34000
+三模键盘	san mo jian pan	38000
+人体工学椅	ren ti gong xue yi	42000
+扫拖机器人	sao tuo ji qi ren	40000
+洗地机	xi di ji	40000
+影石	ying shi	36000
+拓竹	ta zhu	36000
+添可	tian ke	36000
+铭瑄	ming xuan	35000
+致态	zhi tai	38000
+铠侠	kai xia	38000
+海力士	hai li shi	40000
+韶音	shao yin	38000
+徕芬	lai fen	38000
+追觅	zhui mi	38000
+石头科技	shi tou ke ji	40000
+科沃斯	ke wo si	40000
+云鲸	yun jing	38000
+安克	an ke	36000
+绿联	lv lian	40000
+倍思	bei si	38000
+酷态科	ku tai ke	38000
+闪极	shan ji	35000
+图拉斯	tu la si	36000
+大疆无人机	da jiang wu ren ji	40000
+七彩虹	qi cai hong	38000
+鸿蒙智行	hong meng zhi xing	44000
+问界	wen jie	42000
+智界	zhi jie	40000
+享界	xiang jie	40000
+尊界	zun jie	40000
+尚界	shang jie	36000
+小米汽车	xiao mi qi che	44000
+小米苏七	xiao mi su qi	42000
+蔚来乐道	wei lai le dao	40000
+乐道	le dao	36000
+萤火虫	ying huo chong	36000
+极氪	ji ke	42000
+方程豹	fang cheng bao	42000
+腾势	teng shi	40000
+仰望	yang wang	40000
+深蓝汽车	shen lan qi che	40000
+阿维塔	a wei ta	40000
+智己汽车	zhi ji qi che	38000
+岚图汽车	lan tu qi che	38000
+零跑汽车	ling pao qi che	40000
+极越	ji yue	36000
+领克	ling ke	40000
+星愿	xing yuan	34000
+坦克三百	tan ke san bai	40000
+坦克五百	tan ke wu bai	38000
+坦克七百	tan ke qi bai	36000
+小鹏莫纳	xiao peng mo na	34000
+赛力斯	sai li si	40000
+弗迪电池	fu di dian chi	38000
+麒麟电池	qi lin dian chi	40000
+神行电池	shen xing dian chi	38000
+刀片电池	dao pian dian chi	42000
+乾崑智驾	qian kun zhi jia	40000
+天神之眼	tian shen zhi yan	40000
+端到端智驾	duan dao duan zhi jia	40000
+城市领航	cheng shi ling hang	38000
+高速领航	gao su ling hang	38000
+纯视觉	chun shi jue	38000
+增程式	zeng cheng shi	40000
+插电混动	cha dian hun dong	40000
+柯尼塞格	ke ni sai ge	38000
+帕加尼	pa jia ni	36000
+布加迪	bu jia di	38000
+迈巴赫	mai ba he	40000

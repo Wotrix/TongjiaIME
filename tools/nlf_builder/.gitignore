@@ -1,6 +1,0 @@
-.venv/
-.tmp/
-__pycache__/
-.pytest_cache/
-.pytest_tmp*/
-.verify/

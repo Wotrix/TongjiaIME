@@ -1,0 +1,127 @@
+# 符号/数学/序号/颜文字常用触发词补全（确保这些常用中文词在词典中有稳固读音与词频，方便直接打出并触发符号/颜文字）
+---
+name: cat_symbol_triggers
+version: "2026.12"
+sort: by_weight
+...
+加号	jia hao	18000
+减号	jian hao	18000
+乘号	cheng hao	18000
+除号	chu hao	18000
+负号	fu hao	12000
+正负号	zheng fu hao	12000
+加减号	jia jian hao	12000
+等号	deng hao	18000
+等于号	deng yu hao	15000
+不等号	bu deng hao	15000
+约等号	yue deng hao	15000
+大于号	da yu hao	15000
+小于号	xiao yu hao	15000
+开根号	kai gen hao	12000
+立方根	li fang gen	10000
+百分号	bai fen hao	15000
+千分号	qian fen hao	12000
+万分号	wan fen hao	10000
+对号	dui hao	18000
+对勾	dui gou	15000
+错号	cuo hao	15000
+叉号	cha hao	15000
+叉叉	cha cha	12000
+星号	xing hao	15000
+井号	jing hao	15000
+艾特	ai te	15000
+下划线	xia hua xian	15000
+波浪号	bo lang hao	15000
+破折号	po zhe hao	15000
+省略号	sheng lue hao	15000
+间隔号	jian ge hao	12000
+书名号	shu ming hao	15000
+小括号	xiao kuo hao	15000
+中括号	zhong kuo hao	15000
+大括号	da kuo hao	15000
+圆括号	yuan kuo hao	12000
+方括号	fang kuo hao	12000
+花括号	hua kuo hao	12000
+双引号	shuang yin hao	15000
+单引号	dan yin hao	15000
+直角引号	zhi jiao yin hao	10000
+反斜杠	fan xie gang	12000
+竖线	shu xian	12000
+右箭头	you jian tou	12000
+左箭头	zuo jian tou	12000
+上箭头	shang jian tou	12000
+下箭头	xia jian tou	12000
+双向箭头	shuang xiang jian tou	12000
+上下箭头	shang xia jian tou	10000
+左上箭头	zuo shang jian tou	9000
+右上箭头	you shang jian tou	9000
+左下箭头	zuo xia jian tou	9000
+右下箭头	you xia jian tou	9000
+空心圆	kong xin yuan	10000
+实心圆	shi xin yuan	10000
+空心星	kong xin xing	10000
+空心心	kong xin xin	9000
+四角星	si jiao xing	10000
+空白框	kong bai kuang	9000
+实心方框	shi xin fang kuang	9000
+倒三角	dao san jiao	10000
+圈一	quan yi	12000
+圈二	quan er	12000
+圈三	quan san	12000
+圈四	quan si	12000
+圈五	quan wu	12000
+圈六	quan liu	12000
+圈七	quan qi	12000
+圈八	quan ba	12000
+圈九	quan jiu	12000
+圈十	quan shi	12000
+罗马一	luo ma yi	10000
+罗马二	luo ma er	10000
+罗马三	luo ma san	10000
+罗马四	luo ma si	10000
+罗马五	luo ma wu	10000
+罗马六	luo ma liu	10000
+罗马七	luo ma qi	10000
+罗马八	luo ma ba	10000
+罗马九	luo ma jiu	10000
+罗马十	luo ma shi	10000
+阿尔法	a er fa	18000
+贝塔	bei ta	16000
+伽马	ga ma	16000
+伽玛	ga ma	12000
+德尔塔	de er ta	16000
+艾普西隆	ai pu xi long	12000
+西塔	xi ta	14000
+拉姆达	la mu da	14000
+西格玛	xi ge ma	16000
+欧米伽	ou mi ga	14000
+欧米茄	ou mi qie	14000
+普西	pu xi	10000
+卡方	ka fang	12000
+颜文字	yan wen zi	18000
+卖萌	mai meng	18000
+贴贴	tie tie	18000
+么么哒	me me da	16000
+求抱抱	qiu bao bao	14000
+摸摸头	mo mo tou	14000
+星星眼	xing xing yan	14000
+比耶	bi ye	14000
+比心心	bi xin xin	12000
+开心心	kai xin xin	12000
+委屈屈	wei qu qu	12000
+生气气	sheng qi qi	12000
+撒花花	sa hua hua	12000
+晚安安	wan an an	12000
+睡觉觉	shui jiao jiao	12000
+暗中观察	an zhong guan cha	14000
+放好桌子	fang hao zhuo zi	10000
+掀桌	xian zhuo	14000
+翻桌	fan zhuo	14000
+狗勾	gou gou	14000
+冲鸭	chong ya	14000
+加油鸭	jia you ya	14000
+躺平了	tang ping le	12000
+摸鱼中	mo yu zhong	12000
+你好呀	ni hao ya	12000
+嘤嘤嘤	ying ying ying	14000
+面无表情	mian wu biao qing	14000

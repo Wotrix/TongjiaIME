@@ -1,0 +1,200 @@
+# Rime dictionary - Tongjia Modern Chinese AI, Tech & Culture Lexicon (2024-2026)
+# Format: Word<TAB>space-separated pinyin<TAB>weight
+---
+name: modern_cn
+version: "2026.12"
+sort: by_weight
+...
+# === AI 与前沿科技热词 ===
+大模型	da mo xing	65000
+多模态	duo mo tai	55000
+智能体	zhi neng ti	60000
+具身智能	ju shen zhi neng	50000
+提示词	ti shi ci	55000
+提示词工程	ti shi ci gong cheng	35000
+思维链	si wei lian	45000
+上下文窗口	shang xia wen chuang kou	35000
+推理模型	tui li mo xing	45000
+开源大模型	kai yuan da mo xing	40000
+端侧模型	duan ce mo xing	30000
+工具调用	gong ju diao yong	35000
+函数调用	han shu diao yong	35000
+检索增强	jian suo zeng qiang	30000
+向量数据库	xiang liang shu ju ku	40000
+知识库	zhi shi ku	45000
+工作流	gong zuo liu	45000
+算力集群	suan li ji qun	35000
+国产算力	guo chan suan li	35000
+模型蒸馏	mo xing zheng liu	30000
+模型微调	mo xing wei tiao	30000
+模型量化	mo xing liang hua	30000
+深度求索	shen du qiu suo	50000
+通义千问	tong yi qian wen	50000
+千问	qian wen	35000
+智谱清言	zhi pu qing yan	45000
+智谱	zhi pu	32000
+月之暗面	yue zhi an mian	40000
+零一万物	ling yi wan wu	35000
+阶跃星辰	jie yue xing chen	35000
+硅基流动	gui ji liu dong	40000
+腾讯元宝	teng xun yuan bao	45000
+文心一言	wen xin yi yan	45000
+讯飞星火	xun fei xing huo	40000
+豆包大模型	dou bao da mo xing	40000
+宇树科技	yu shu ke ji	50000
+宇树机器人	yu shu ji qi ren	40000
+宇树	yu shu	32000
+智元机器人	zhi yuan ji qi ren	40000
+人形机器人	ren xing ji qi ren	45000
+低空经济	di kong jing ji	45000
+商业航天	shang ye hang tian	40000
+脑机接口	nao ji jie kou	45000
+量子计算	liang zi ji suan	45000
+自动驾驶	zi dong jia shi	55000
+端到端	duan dao duan	45000
+纯血鸿蒙	chun xue hong meng	50000
+鸿蒙智行	hong meng zhi xing	50000
+昇腾	sheng teng	35000
+鲲鹏	kun peng	35000
+
+# === 新能源汽车与科技硬件 ===
+小米汽车	xiao mi qi che	50000
+问界	wen jie	45000
+智界	zhi jie	35000
+享界	xiang jie	35000
+尊界	zun jie	35000
+极氪	ji ke	40000
+理想汽车	li xiang qi che	45000
+小鹏汽车	xiao peng qi che	45000
+蔚来	wei lai	45000
+比亚迪	bi ya di	60000
+方程豹	fang cheng bao	35000
+仰望	yang wang	40000
+腾势	teng shi	35000
+阿维塔	a wei ta	35000
+零跑	ling pao	35000
+深蓝	shen lan	35000
+猛士	meng shi	30000
+雷军	lei jun	55000
+黄仁勋	huang ren xun	45000
+马斯克	ma si ke	60000
+奥特曼	ao te man	55000
+萨姆奥特曼	sa mu ao te man	35000
+梁文锋	liang wen feng	40000
+王兴兴	wang xing xing	35000
+
+# === 文化、游戏、生活与高频现代口语 ===
+摸鱼	mo yu	65000
+谷子经济	gu zi jing ji	50000
+吃谷	chi gu	35000
+班味	ban wei	42000
+情绪价值	qing xu jia zhi	60000
+松弛感	song chi gan	55000
+活人感	huo ren gan	45000
+边界感	bian jie gan	45000
+钝感力	dun gan li	40000
+配得感	pei de gan	40000
+硬控	ying kong	45000
+水灵灵	shui ling ling	45000
+含金量	han jin liang	55000
+显眼包	xian yan bao	50000
+电子榨菜	dian zi zha cai	50000
+搭子	da zi	45000
+饭搭子	fan da zi	45000
+旅游搭子	lv you da zi	40000
+游戏搭子	you xi da zi	40000
+梦中情机	meng zhong qing ji	35000
+脆皮大学生	cui pi da xue sheng	45000
+精神内耗	jing shen nei hao	55000
+智商税	zhi shang shui	55000
+信息差	xin xi cha	50000
+颗粒度	ke li du	45000
+避雷	bi lei	50000
+拔草	ba cao	45000
+种草	zhong cao	55000
+出片	chu pian	45000
+上头	shang tou	55000
+下头	xia tou	50000
+破防	po fang	55000
+摆烂	bai lan	55000
+内卷	nei juan	60000
+躺平	tang ping	60000
+上岸	shang an	55000
+搞钱	gao qian	55000
+社恐	she kong	55000
+社牛	she niu	50000
+赛博	sai bo	50000
+黑神话	hei shen hua	55000
+黑神话悟空	hei shen hua wu kong	55000
+哪吒之魔童闹海	na zha zhi mo tong nao hai	45000
+拉布布	la bu bu	45000
+泡泡玛特	pao pao ma te	45000
+胖东来	pang dong lai	50000
+山姆	shan mu	50000
+霸王茶姬	ba wang cha ji	45000
+瑞幸	rui xing	55000
+蜜雪冰城	mi xue bing cheng	55000
+微信输入法	wei xin shu ru fa	45000
+桐家输入法	tong jia shu ru fa	45000
+雾凇拼音	wu song pin yin	45000
+
+# === 2026.12 补充：Agent / 推理 / 多模态 / 检索工程 ===
+智能体框架	zhi neng ti kuang jia	2500
+代码智能体	dai ma zhi neng ti	2000
+编程智能体	bian cheng zhi neng ti	2000
+多智能体	duo zhi neng ti	1500
+模型路由	mo xing lu you	1500
+重排器	chong pai qi	1000
+嵌入模型	qian ru mo xing	1200
+后训练	hou xun lian	1800
+推理时计算	tui li shi ji suan	1000
+测试时计算	ce shi shi ji suan	1000
+世界模型	shi jie mo xing	1500
+空间智能	kong jian zhi neng	1500
+原生多模态	yuan sheng duo mo tai	1800
+全模态	quan mo tai	1200
+氛围编程	fen wei bian cheng	1000
+语音克隆	yu yin ke long	1200
+小语言模型	xiao yu yan mo xing	1000
+通用人工智能	tong yong ren gong zhi neng	4000
+生成式人工智能	sheng cheng shi ren gong zhi neng	3000
+超级智能	chao ji zhi neng	1800
+数据要素	shu ju yao su	1800
+国产替代	guo chan ti dai	1500
+信创	xin chuang	2500
+流式输出	liu shi shu chu	800
+数字人	shu zi ren	1200
+混元	hun yuan	3000
+通义灵码	tong yi ling ma	1600
+文心快码	wen xin kuai ma	1600
+腾讯混元	teng xun hun yuan	1800
+提示词注入	ti shi ci zhu ru	1500
+检索增强生成	jian suo zeng qiang sheng cheng	1800
+冰雪经济	bing xue jing ji	1000
+
+# === 2026.12 补充：网络口语 / 游戏二次元 / 消费新词 ===
+搞抽象	gao chou xiang	1500
+偷感很重	tou gan hen zhong	700
+窝囊费	wo nang fei	1500
+电子布洛芬	dian zi bu luo fen	1200
+电子木鱼	dian zi mu yu	800
+搭子文化	da zi wen hua	1000
+抽象话	chou xiang hua	700
+赛博功德	sai bo gong de	800
+美拉德	mei la de	1000
+去班味	qu ban wei	800
+陪伴经济	pei ban jing ji	800
+乙游	yi you	1500
+流麻	liu ma	500
+抽赏	chou shang	500
+独游	du you	1200
+乾崑	qian kun	1500
+纯爱战士	chun ai zhan shi	800
+尊嘟假嘟	zun du jia du	800
+电子宠物	dian zi chong wu	800
+泰酷辣	tai ku la	500
+
+# === 2026.12 补充：常见漏收专名 / 动物 / 地名 ===
+水豚	shui tun	1200
+甘孜	gan zi	1200
+热扎依	re zha yi	1500

@@ -1,0 +1,16 @@
+[package]
+name = "tj-lm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+memmap2.workspace = true
+self_cell = "1.3"
+ort.workspace = true
+rustc-hash.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+tj-core = { path = "../tj-core" }

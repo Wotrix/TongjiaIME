@@ -1,0 +1,16 @@
+[package]
+name = "tj-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+smallvec.workspace = true
+tj-core = { path = "../tj-core" }
+tj-decoder = { path = "../tj-decoder" }
+tj-dict = { path = "../tj-dict" }
+tj-filter = { path = "../tj-filter" }
+tj-lm = { path = "../tj-lm" }
+tj-ranker = { path = "../tj-ranker" }
+tj-reranker = { path = "../tj-reranker" }
+tj-userdb = { path = "../tj-userdb" }
