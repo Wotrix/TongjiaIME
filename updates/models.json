@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "tag": "models-v1",
+  "packages": [
+    {
+      "name": "keyboard",
+      "file": "tongjia-keyboard-v1.zip",
+      "size": 33742447,
+      "sha256": "de0ca65b61f238598cb923514cc057e48fc8b943848c88d31c9050adbf6eca13",
+      "files": {
+        "data/asr/vad/silero_vad.onnx": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+        "data/neural/disc_step.ort": "a881dd717924204e4554028009943babad0f3f02e18d4008962fb5cbdb6255ff",
+        "data/neural/disc_vocab.txt": "f7863b040bae29ac474065729355252248c92d41141c1e09fbf21dd3e593a238",
+        "data/neural/initials/lm_step.ort": "f075cc412b7c3deeec1957573dcd2912b2b6f545f0ef10fa1671e08b896295f0",
+        "data/neural/initials/model.json": "b6c891373047598147bbb7c808e67cbe90307d1ad2186e4edf06448e4a6fa58a",
+        "data/neural/initials/nouns.tsv": "436efba7c184ecf28b83774c130185b76963f445268ae3ee08ebfc9c64f3eb37",
+        "data/neural/initials/vocab.json": "d7fb2e70de9f0c2c65b822a8fbf604655bfef6d0dcd8f1975d73f1cd5ea7f038",
+        "data/neural/lm_step_v2.ort": "5810358d13b832703a3febf83f7d4819756ed106f3100b6aba8c42239383ca9d",
+        "data/neural/model.json": "2692af077c71299a441da7209c2cf6f6b275325d4328c4499d9b416e93b1c1ef",
+        "data/neural/vocab.json": "d7fb2e70de9f0c2c65b822a8fbf604655bfef6d0dcd8f1975d73f1cd5ea7f038",
+        "data/model-licenses/keyboard/25M-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "data/model-licenses/keyboard/8M-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "data/model-licenses/keyboard/25M-NOTICE.txt": "e120d424d4d7d8cc006c7adcd02a748e83a07cdae8f35f31fefd431e56168d1e",
+        "data/model-licenses/keyboard/8M-NOTICE.txt": "e120d424d4d7d8cc006c7adcd02a748e83a07cdae8f35f31fefd431e56168d1e",
+        "data/model-licenses/keyboard/disc-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "data/model-licenses/keyboard/silero-LICENSE.txt": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
+        "data/model-licenses/keyboard/SOURCES.txt": "a36fcb60e57b9ffc9335d93f91d5635ffa5bf4a5a85a59434919f32198f19829"
+      },
+      "sample_sha256": "7003dd025131617c60c6c654a80a0f014e96acccda814958049c9867f75a14de"
+    },
+    {
+      "name": "tons",
+      "file": "tongjia-tons-v1.zip",
+      "size": 154233174,
+      "sha256": "38e3530a7670334f6e5067857117cd486176826ed446a51179cc6ae20e600721",
+      "files": {
+        "data/neural/tons/nnlm.json": "c783d3b65b948ac6d60901fd17090d6263d857f576e2acc7d3936ca2c6a08341",
+        "data/neural/tons/nnlm_step.ort": "710f977c828d075a9ca00503ad2c6c2a321ecd6a7ea86ac21b261ba6fefeb3af",
+        "data/neural/tons/nnlm_tokenizer.bin": "8d642e636c5e664c568009ca617756bde277ec7d0d6f9e686e8e0abf9a19db1d",
+        "data/model-licenses/tons/uer-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "data/model-licenses/tons/SOURCES.txt": "7c9540f2f80da392d4b8313e505cc472cb7f8ded217cedd9644d3736b8fcbd43"
+      },
+      "sample_sha256": "9042854602d49829b69c9028529aeeb0bcfeb448abd54d753bb96ea9253a762d"
+    },
+    {
+      "name": "voice",
+      "file": "tongjia-voice-v1.zip",
+      "size": 131340624,
+      "sha256": "a4dde09f4ac3c3bdb654b470957eb307bc6e31ab23c5f73bb78614ccdbf68526",
+      "files": {
+        "data/asr/x-asr/decoder.onnx": "a9fe7c320337e6f510809c028a8accf074d45f42aab852e2d29830babc41a3f9",
+        "data/asr/x-asr/encoder.int8.onnx": "fe0198b52626f2a1012ebb6d6a7259c5137c4c964f3a524135e353f4687b5d14",
+        "data/asr/x-asr/joiner.int8.onnx": "aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3",
+        "data/asr/x-asr/tokens.txt": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c",
+        "data/model-licenses/voice/xasr-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "data/model-licenses/voice/SOURCES.txt": "c5604e75514efda0d44298c36f8dafa7e6de6c90a2e77c5e50337855df6b8b27"
+      },
+      "sample_sha256": "8a20d43f0fdd63bb081880c8a01553e92f5355e5262c56945450e7f6960e6703"
+    }
+  ]
+}

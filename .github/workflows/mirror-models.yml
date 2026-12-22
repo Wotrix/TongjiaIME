@@ -1,0 +1,66 @@
+name: Mirror model packs from CNB
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: mirror-model-packs
+
+jobs:
+  mirror:
+    if: github.repository == 'Wotrix/TongjiaIME' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_REPO: Wotrix/TongjiaIME
+    steps:
+      - name: Read the pinned manifest and the existing model release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GH_REPO/contents/updates/models.json?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > models.json
+          tag=$(jq -er '.tag | select(test("^models-v[0-9]+$"))' models.json)
+          gh api "repos/$GH_REPO/releases/tags/$tag" > release.json
+      - name: Download missing models and verify SHA-256
+        shell: python
+        run: |
+          import hashlib, json, re, subprocess
+          from pathlib import Path
+
+          manifest = json.loads(Path('models.json').read_bytes())
+          release = json.loads(Path('release.json').read_bytes())
+          tag = manifest['tag']
+          if manifest['schema'] != 1 or release['tag_name'] != tag:
+              raise SystemExit('Unexpected manifest or release')
+          assets = {a['name']: a for a in release['assets']}
+          output = Path('verified')
+          output.mkdir()
+          for pack in manifest['packages']:
+              name = pack['file']
+              if not re.fullmatch(r'tongjia-(keyboard|tons|voice)-v[0-9]+\.zip', name):
+                  raise SystemExit('Unexpected model pack')
+              if name in assets:
+                  if assets[name]['size'] != pack['size'] or assets[name].get('digest') != 'sha256:' + pack['sha256']:
+                      raise SystemExit('Conflicting asset: ' + name)
+                  print('Already verified', name)
+                  continue
+              url = f'https://cnb.cool/NTZ-333/TongjiaIME/-/releases/download/{tag}/{name}'
+              dest = output / name
+              subprocess.run(['curl', '-fsSL', '--proto', '=https', '--retry', '3',
+                              '--max-filesize', str(pack['size']), '-o', dest, url], check=True)
+              with dest.open('rb') as f:
+                  if dest.stat().st_size != pack['size'] or hashlib.file_digest(f, 'sha256').hexdigest() != pack['sha256']:
+                      raise SystemExit('Invalid download: ' + name)
+              print('Verified', name)
+      - name: Add verified ZIPs without replacing existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(verified/*.zip)
+          if (( ${#files[@]} )); then
+            gh release upload "$(jq -r .tag models.json)" "${files[@]}"
+          fi

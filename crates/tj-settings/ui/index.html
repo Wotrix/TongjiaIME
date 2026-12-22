@@ -10291,26 +10291,45 @@
     // 更新和反馈页按钮
     const checkUpdates = $('#btnCheckUpdates');
     if (checkUpdates) {
+      let version;
       checkUpdates.onclick = async () => {
         checkUpdates.disabled = true;
-        checkUpdates.textContent = '正在检查…';
+        const download = Boolean(version);
+        checkUpdates.textContent = download ? '正在下载…' : '正在检查…';
         try {
+          if (download) {
+            let saved;
+            const timer = setInterval(async () => {
+              const progress = await rpc('update_progress').catch(() => null);
+              if (checkUpdates.disabled && version && progress?.percent > 0) {
+                checkUpdates.textContent = '正在下载 ' + progress.percent + '%';
+              }
+            }, 800);
+            try {
+              saved = await rpc('download_update', { version });
+            } finally {
+              clearInterval(timer);
+            }
+            if (!saved?.ok) throw new Error();
+            version = null;
+            checkUpdates.textContent = '检查更新';
+            showToast('安装包已保存到「下载」文件夹');
+            return;
+          }
           const result = await rpc('check_for_updates');
           if (!result?.ok) throw new Error();
           if (result.status === 'available') {
+            version = result.version;
             const edition = result.edition === 'keyboard' ? '键盘版' : '完整版';
-            checkUpdates.textContent = `查看 ${edition} v${result.version}`;
-            checkUpdates.onclick = async () => {
-              const opened = await rpc('open_external_url', { url: result.page });
-              if (!opened?.ok) showToast('无法打开发布页');
-            };
+            checkUpdates.textContent = `下载${edition} v${version}`;
           } else {
             checkUpdates.textContent = '检查更新';
             showToast(result.status === 'empty' ? '暂无已发布版本' : '已是最新版本');
           }
         } catch {
+          version = null;
           checkUpdates.textContent = '重新检查';
-          showToast('无法检查更新，请稍后重试');
+          showToast(download ? '下载或校验失败，请检查「下载」文件夹后重试' : '无法检查更新，请稍后重试');
         } finally {
           checkUpdates.disabled = false;
         }

@@ -439,6 +439,12 @@ fn call_svc_rpc(action: &str, payload: &str) -> String {
     if action == "check_for_updates" {
         return updates::check();
     }
+    if action == "update_progress" {
+        return updates::progress();
+    }
+    if action == "download_update" {
+        return updates::download(payload);
+    }
     let req = IpcRequest::SettingsRpc {
         action: action.to_string(),
         payload: payload.to_string(),

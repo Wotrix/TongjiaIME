@@ -3,5 +3,9 @@
     "provider": "github",
     "repository": "Wotrix/TongjiaIME",
     "id": 1311003426
+  },
+  {
+    "provider": "cnb",
+    "repository": "NTZ-333/TongjiaIME"
   }
 ]

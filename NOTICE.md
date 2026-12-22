@@ -22,8 +22,11 @@ Copyright © 2026 Wotrix & Tongjia IME Contributors.\
 | **`ort`** | pykeio & Contributors | MIT / Apache-2.0 | ONNX Runtime Rust 绑定 |
 | **神经候选重排底座 `chinese-ime-lm`** | `metasequoiaime/chinese-ime-lm` | Apache-2.0 | 离线字符级 Transformer 上下文候选重排模型底座（`data/neural/lm_step_v2.ort` 及可选的 `data/neural/initials/lm_step.ort`） |
 | **双向候选判别底座 `chinese-electra-180g-small-discriminator`** | 哈工大讯飞联合实验室（HFL / `ymcui/Chinese-ELECTRA`） | Apache-2.0 | 蒸馏与微调离线 4 层双向候选判别模型（`data/neural/disc_step.ort`、`data/neural/disc_vocab.txt`） |
+| **tons** | [UER GPT-2 Chinese](https://huggingface.co/uer/gpt2-chinese-cluecorpussmall) | Apache-2.0 | 使用桐家公开语料微调并量化的上下文语言模型 |
 
 ### 神经重排模型上游训练语料署名
+
+模型包在 `data/model-licenses/` 下保留各自的许可证、来源和相应署名文件。X-ASR 原始项目见 [Gilgamesh-J/X-ASR](https://github.com/Gilgamesh-J/X-ASR)。
 
 简拼小模型保留原始 `data/neural/initials/model.json` 的 Apache-2.0 标记和训练数据署名。常用名词附表由本地校准词频配合 [jieba](https://github.com/fxsjy/jieba) 的名词标注和 [pypinyin](https://github.com/mozillazg/python-pinyin) 的读音生成。
 
@@ -60,7 +63,8 @@ Copyright © 2026 Wotrix & Tongjia IME Contributors.\
 
 | 组件 / 数据 | 版权所有方 / 来源 | 许可证 | 用途说明 |
 | :--- | :--- | :--- | :--- |
-| **万象语言模型与词库（`rime_wanxiang`）** | amzxyz | CC-BY-4.0 / GPL-3.0 | 统计语法语言模型（`wanxiang-lts-zh-hans.gram`）与词库数据；`Rime::Grammar` 格式参考 `librime-octagram`（BSD-3-Clause） |
+| **[万象词库](https://github.com/amzxyz/rime-wanxiang-data/blob/main/LICENSE-SCOPE.md)** | amzxyz | CC-BY-4.0（限上游声明范围） | 词库和拼音数据 |
+| **[万象 LTS 统计语言模型](https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS)** | amzxyz | 以模型上游声明为准 | `wanxiang-lts-zh-hans.gram` 需单独准备，未纳入桐家模型包 |
 | **雾凇拼音 `radical_pinyin`** | iDvel（Dvel） | GPL-3.0 | U 模式万字级拆字词表（`data/umode_radicals.tsv`） |
 | **CyIME 分类词库（`cell_dictionaries`）** | Cyletix | GPL-3.0 | 6 大可选垂直分类词库（`data/cell_dicts/*.dict.yaml`） |
 | **Rime 五笔 86（`rime-wubi`）** | Rime（lotem）；码表源自 `ibus-table` | LGPL-3.0 | 五笔 86 码表（`data/wubi/wubi86.dict.yaml`） |

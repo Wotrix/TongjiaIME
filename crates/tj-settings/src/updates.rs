@@ -1,9 +1,15 @@
-//! A user-initiated release check. Only version information is read from the
-//! feed. A web page is opened on a separate click, never an executable.
+//! Manual checks and verified downloads. Never invoke an installer.
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::ffi::c_void;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{mpsc, Mutex};
+use std::time::{Duration, Instant};
 use windows::core::PCWSTR;
 use windows::Win32::Networking::WinHttp::*;
 
@@ -20,7 +26,7 @@ struct Source {
 }
 
 impl Source {
-    fn endpoint(&self) -> Option<(&'static str, String, String)> {
+    fn endpoint(&self) -> Option<(&'static str, String)> {
         let repo = &self.repository;
         if !repo.contains('/')
             || !repo.split('/').all(|part| {
@@ -39,12 +45,10 @@ impl Source {
                     "/repositories/{}/contents/updates/windows-x64.json?ref=main",
                     self.id?
                 ),
-                format!("https://github.com/{repo}/releases"),
             )),
             "cnb" => Some((
                 "cnb.cool",
                 format!("/{repo}/-/git/raw/main/updates/windows-x64.json"),
-                format!("https://cnb.cool/{repo}/-/releases"),
             )),
             _ => None,
         }
@@ -58,7 +62,7 @@ struct Feed {
     product: String,
     releases: Vec<Release>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Release {
     version: String,
@@ -101,7 +105,7 @@ fn version(raw: &str) -> Option<[u16; 4]> {
     parts.next().is_none().then_some(result)
 }
 
-fn evaluate(bytes: &[u8], local: &str, edition: &str, page: &str) -> Option<Value> {
+fn evaluate(bytes: &[u8], local: &str, edition: &str) -> Option<Option<Release>> {
     if bytes.len() > LIMIT {
         return None;
     }
@@ -111,7 +115,7 @@ fn evaluate(bytes: &[u8], local: &str, edition: &str, page: &str) -> Option<Valu
     }
     let current = version(local)?;
     let mut best = None;
-    for item in feed.releases {
+    for mut item in feed.releases {
         let v = version(&item.version)?;
         let prefix = match item.edition.as_str() {
             "full" => "",
@@ -119,26 +123,28 @@ fn evaluate(bytes: &[u8], local: &str, edition: &str, page: &str) -> Option<Valu
             _ => return None,
         };
         if item.file != format!("TongjiaIME-{prefix}Setup-{}-x64.exe", item.version)
-            || item.size == 0
+            || !(1..=2_147_483_648).contains(&item.size)
             || item.sha256.len() != 64
             || !item.sha256.bytes().all(|c| c.is_ascii_hexdigit())
         {
             return None;
         }
+        item.sha256.make_ascii_lowercase();
         // Stable installations never opt into previews.
         if item.edition != edition || (current[3] == u16::MAX && v[3] != u16::MAX) {
             continue;
+        }
+        if best
+            .as_ref()
+            .is_some_and(|(key, old)| v == *key && old != &item)
+        {
+            return None;
         }
         if best.as_ref().is_none_or(|(key, _)| v > *key) {
             best = Some((v, item));
         }
     }
-    Some(match best {
-        Some((v, item)) if v > current => json!({"ok":true,"status":"available",
-            "version":item.version,"page":page,"edition":edition}),
-        Some(_) => json!({"ok":true,"status":"current"}),
-        None => json!({"ok":true,"status":"empty"}),
-    })
+    Some(best.map(|(_, item)| item))
 }
 
 struct Handle(*mut c_void);
@@ -155,13 +161,39 @@ impl Drop for Handle {
     }
 }
 
-fn fetch(host: &str, path: &str) -> Option<Vec<u8>> {
+const SAMPLE: u64 = 512 * 1024;
+
+#[derive(Clone, Copy)]
+enum Request {
+    Feed,
+    Probe(u64),
+    File,
+}
+
+fn stream(
+    host: &str,
+    path: &str,
+    kind: Request,
+    mut accept: impl FnMut(&[u8]) -> Option<()>,
+) -> Option<()> {
     use super::to_wide;
     let agent = to_wide("TongjiaIME");
     let host = to_wide(host);
     let path = to_wide(path);
     let method = to_wide("GET");
-    let header = to_wide("Accept: application/vnd.github.raw+json\r\nCache-Control: no-cache\r\n");
+    let header = match kind {
+        Request::Feed => {
+            to_wide("Accept: application/vnd.github.raw+json\r\nCache-Control: no-cache\r\n")
+        }
+        Request::Probe(n) => to_wide(&format!("Range: bytes=0-{}\r\n", n - 1)),
+        Request::File => to_wide("Accept: application/octet-stream\r\n"),
+    };
+    let start = Instant::now();
+    let timeout = if matches!(kind, Request::File) {
+        1800
+    } else {
+        8
+    };
     unsafe {
         let session = Handle::new(WinHttpOpen(
             PCWSTR(agent.as_ptr()),
@@ -170,7 +202,18 @@ fn fetch(host: &str, path: &str) -> Option<Vec<u8>> {
             PCWSTR::null(),
             0,
         ))?;
-        WinHttpSetTimeouts(session.0, 3500, 3500, 3500, 5000).ok()?;
+        WinHttpSetTimeouts(
+            session.0,
+            3500,
+            3500,
+            3500,
+            if matches!(kind, Request::File) {
+                20000
+            } else {
+                5000
+            },
+        )
+        .ok()?;
         let conn = Handle::new(WinHttpConnect(session.0, PCWSTR(host.as_ptr()), 443, 0))?;
         let request = Handle::new(WinHttpOpenRequest(
             conn.0,
@@ -200,12 +243,12 @@ fn fetch(host: &str, path: &str) -> Option<Vec<u8>> {
             null_mut(),
         )
         .ok()?;
-        if status != 200 {
+        if status != 200 && !(matches!(kind, Request::Probe(_)) && status == 206) {
             return None;
         }
-        let mut data = Vec::new();
-        let mut chunk = [0u8; 4096];
-        loop {
+        let mut chunk = [0u8; 65536];
+        let mut received = 0;
+        while start.elapsed() < Duration::from_secs(timeout) {
             let mut read = 0;
             WinHttpReadData(
                 request.0,
@@ -215,14 +258,33 @@ fn fetch(host: &str, path: &str) -> Option<Vec<u8>> {
             )
             .ok()?;
             if read == 0 {
-                return Some(data);
+                return (!matches!(kind, Request::Probe(_))).then_some(());
             }
-            if data.len() + read as usize > LIMIT {
+            if received == 0 && matches!(kind, Request::Probe(_)) && chunk[0] != b'M' {
                 return None;
             }
-            data.extend_from_slice(&chunk[..read as usize]);
+            received += u64::from(read);
+            if let Request::Probe(n) = kind {
+                if received >= n {
+                    return Some(());
+                }
+            }
+            accept(&chunk[..read as usize])?;
         }
+        None
     }
+}
+
+fn fetch(host: &str, path: &str) -> Option<Vec<u8>> {
+    let mut data = Vec::new();
+    stream(host, path, Request::Feed, |chunk| {
+        if data.len() + chunk.len() > LIMIT {
+            return None;
+        }
+        data.extend_from_slice(chunk);
+        Some(())
+    })?;
+    Some(data)
 }
 
 fn installed_edition() -> Option<String> {
@@ -244,32 +306,240 @@ fn installed_edition() -> Option<String> {
     }
 }
 
+#[derive(Clone)]
+struct Asset {
+    host: &'static str,
+    path: String,
+}
+
+impl Source {
+    fn asset(&self, release: &Release) -> Option<Asset> {
+        self.endpoint()?;
+        let (host, part) = match self.provider.as_str() {
+            "github" => ("github.com", "releases"),
+            "cnb" => ("cnb.cool", "-/releases"),
+            _ => return None,
+        };
+        Some(Asset {
+            host,
+            path: format!(
+                "/{}/{part}/download/v{}/{}",
+                self.repository, release.version, release.file
+            ),
+        })
+    }
+}
+
+struct Plan {
+    release: Release,
+    mirrors: Vec<Asset>,
+}
+
+static PENDING: Mutex<Option<Plan>> = Mutex::new(None);
+static PROGRESS: AtomicU8 = AtomicU8::new(0);
+
+pub(super) fn progress() -> String {
+    json!({"percent": PROGRESS.load(Ordering::Relaxed)}).to_string()
+}
+
+fn read_source(
+    source: &Source,
+    local: &str,
+    edition: &str,
+    get: impl Fn(&str, &str) -> Option<Vec<u8>>,
+) -> Option<Option<Release>> {
+    let (host, path) = source.endpoint()?;
+    let read = |host: &str, path: &str| evaluate(&get(host, path)?, local, edition);
+    read(host, &path).or_else(|| {
+        if source.provider != "github" {
+            return None;
+        }
+        read(
+            "raw.githubusercontent.com",
+            &format!("/{}/main/updates/windows-x64.json", source.repository),
+        )
+    })
+}
+
 fn check_with(
     local: &str,
     edition: &str,
     sources: &str,
-    get: impl Fn(&str, &str) -> Option<Vec<u8>>,
-) -> Option<Value> {
+    get: impl Fn(&str, &str) -> Option<Vec<u8>> + Copy + Send + 'static,
+) -> Option<(Value, Option<Plan>)> {
     let sources: Vec<Source> = serde_json::from_str(sources).ok()?;
-    sources.into_iter().find_map(|s| {
-        let (host, path, page) = s.endpoint()?;
-        let read = |host: &str, path: &str| evaluate(&get(host, path)?, local, edition, &page);
-        read(host, &path).or_else(|| {
-            if s.provider != "github" {
+    let (tx, rx) = mpsc::channel();
+    for source in sources {
+        let tx = tx.clone();
+        let (local, edition) = (local.to_owned(), edition.to_owned());
+        std::thread::spawn(move || {
+            if let Some(result) = read_source(&source, &local, &edition, get) {
+                let _ = tx.send((source, result));
+            }
+        });
+    }
+    drop(tx);
+    // An empty or stale mirror must not hide a newer release on another one.
+    let until = Instant::now() + Duration::from_secs(12);
+    let mut valid = false;
+    let mut rows = Vec::new();
+    while let Ok((source, item)) = rx.recv_timeout(until.saturating_duration_since(Instant::now()))
+    {
+        valid = true;
+        if let Some(item) = item {
+            rows.push((version(&item.version)?, source, item));
+        }
+    }
+    if !valid {
+        return None;
+    }
+    let Some((latest, _, release)) = rows.iter().max_by_key(|(v, _, _)| *v) else {
+        return Some((json!({"ok":true,"status":"empty"}), None));
+    };
+    if *latest <= version(local)? {
+        return Some((json!({"ok":true,"status":"current"}), None));
+    }
+    let mut mirrors = Vec::new();
+    for (v, source, other) in &rows {
+        if v == latest {
+            if release != other {
                 return None;
             }
-            // Anonymous API limits may be shared by an entire network.
-            let path = format!("/{}/main/updates/windows-x64.json", s.repository);
-            read("raw.githubusercontent.com", &path)
-        })
-    })
+            mirrors.push(source.asset(release)?);
+        }
+    }
+    let info = json!({"ok":true,"status":"available","version":release.version,"edition":edition});
+    Some((
+        info,
+        Some(Plan {
+            release: release.clone(),
+            mirrors,
+        }),
+    ))
 }
 
 pub(super) fn check() -> String {
-    installed_edition()
-        .and_then(|edition| check_with(env!("CARGO_PKG_VERSION"), &edition, SOURCES, fetch))
-        .unwrap_or_else(|| json!({"ok":false,"error":"无法检查更新，请稍后重试"}))
-        .to_string()
+    let result = installed_edition()
+        .and_then(|edition| check_with(env!("CARGO_PKG_VERSION"), &edition, SOURCES, fetch));
+    let (info, plan) = result.unwrap_or_else(|| (json!({"ok":false}), None));
+    if let Ok(mut pending) = PENDING.lock() {
+        *pending = plan;
+    }
+    info.to_string()
+}
+
+// The first complete sample wins. A server which rejects Range can still be a fallback.
+fn fastest_first(sources: &mut [Asset], sample: impl Fn(&Asset) -> bool + Copy + Send + 'static) {
+    if sources.len() < 2 {
+        return;
+    }
+    let (tx, rx) = mpsc::channel();
+    for (i, source) in sources.iter().cloned().enumerate() {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            if sample(&source) {
+                let _ = tx.send(i);
+            }
+        });
+    }
+    drop(tx);
+    if let Ok(i) = rx.recv_timeout(Duration::from_secs(8)) {
+        sources.swap(0, i);
+    }
+}
+
+fn downloads() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath};
+    let mut ptr = null_mut();
+    unsafe {
+        if SHGetKnownFolderPath(&FOLDERID_Downloads, 0, null_mut(), &mut ptr) < 0 {
+            return None;
+        }
+        let result = PCWSTR(ptr).to_string().ok().map(PathBuf::from);
+        CoTaskMemFree(Some(ptr.cast()));
+        result
+    }
+}
+
+fn save(
+    plan: &Plan,
+    folder: &Path,
+    transfer: impl Fn(&Asset, &mut dyn FnMut(&[u8]) -> Option<()>) -> Option<()>,
+) -> Option<()> {
+    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+    let item = &plan.release;
+    let dest = folder.join(&item.file);
+    if dest.exists() {
+        let mut file = fs::File::open(&dest).ok()?;
+        if file.metadata().ok()?.len() != item.size {
+            return None;
+        }
+        let mut hasher = Sha256::new();
+        std::io::copy(&mut file, &mut hasher).ok()?;
+        return (format!("{:x}", hasher.finalize()) == item.sha256).then_some(());
+    }
+    let tmp = folder.join(format!("{}.{}.part", item.file, std::process::id()));
+    for source in &plan.mirrors {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .ok()?;
+        PROGRESS.store(0, Ordering::Relaxed);
+        let mut remaining = item.size;
+        let mut hasher = Sha256::new();
+        let received = transfer(source, &mut |data| {
+            remaining = remaining.checked_sub(data.len() as u64)?;
+            file.write_all(data).ok()?;
+            hasher.update(data);
+            PROGRESS.store(
+                ((item.size - remaining) * 100 / item.size).min(99) as u8,
+                Ordering::Relaxed,
+            );
+            Some(())
+        });
+        let verified = received.is_some()
+            && remaining == 0
+            && format!("{:x}", hasher.finalize()) == item.sha256
+            && file.sync_all().is_ok();
+        drop(file);
+        if verified {
+            // Preserve the Windows internet zone and never replace an existing file.
+            let from = super::to_wide(tmp.to_str()?);
+            let to = super::to_wide(dest.to_str()?);
+            if fs::write(
+                format!("{}:Zone.Identifier", tmp.to_str()?),
+                b"[ZoneTransfer]\r\nZoneId=3\r\n",
+            )
+            .is_ok()
+                && unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } != 0
+            {
+                return Some(());
+            }
+        }
+        fs::remove_file(&tmp).ok()?;
+    }
+    None
+}
+
+pub(super) fn download(payload: &str) -> String {
+    let run = || -> Option<()> {
+        let requested: Value = serde_json::from_str(payload).ok()?;
+        let mut plan = PENDING.lock().ok()?.take()?;
+        if requested["version"] != plan.release.version {
+            return None;
+        }
+        PROGRESS.store(0, Ordering::Relaxed);
+        let n = SAMPLE.min(plan.release.size);
+        fastest_first(&mut plan.mirrors, move |src| {
+            stream(src.host, &src.path, Request::Probe(n), |_| Some(())).is_some()
+        });
+        save(&plan, &downloads()?, |src, write| {
+            stream(src.host, &src.path, Request::File, write)
+        })
+    };
+    json!({"ok":run().is_some()}).to_string()
 }
 
 #[cfg(test)]
@@ -291,12 +561,17 @@ mod tests {
     }
     #[test]
     fn release_order_and_edition() {
-        let data = feed(json!([
-            row("1.0.2-beta.1", "full"),
-            row("1.0.1", "full"),
-            row("1.0.1-rc.1", "keyboard")
-        ]));
-        let pick = |v, e| evaluate(&data, v, e, "trusted").unwrap();
+        let pick = |v, e| {
+            check_with(v, e, SOURCES, |_, _| {
+                Some(feed(json!([
+                    row("1.0.2-beta.1", "full"),
+                    row("1.0.1", "full"),
+                    row("1.0.1-rc.1", "keyboard")
+                ])))
+            })
+            .unwrap()
+            .0
+        };
         assert_eq!(pick("1.0.0", "full")["version"], "1.0.1");
         assert_eq!(pick("1.0.1", "full")["status"], "current");
         assert_eq!(pick("1.0.1-beta.1", "full")["version"], "1.0.2-beta.1");
@@ -308,49 +583,113 @@ mod tests {
     }
     #[test]
     fn source_check_and_fallback() {
+        let sources: Vec<Source> = serde_json::from_str(SOURCES).unwrap();
+        assert_eq!(sources.len(), 2);
         let data = include_bytes!("../../../updates/windows-x64.json");
-        let configured = check_with("1.0.0", "keyboard", SOURCES, |_, _| Some(data.to_vec()));
-        assert!(configured.is_some());
-        let sources = r#"[{"provider":"cnb","repository":"example/ime"},{"provider":"github","repository":"example/test","id":42}]"#;
-        let result = check_with("1.0.0", "full", sources, |host, path| {
+        assert!(check_with("1.0.0", "keyboard", SOURCES, |_, _| Some(data.to_vec())).is_some());
+        let (_, plan) = check_with("1.0.0", "full", SOURCES, |host, _| {
             if host == "cnb.cool" {
                 return Some(b"broken".to_vec());
             }
-            assert_eq!(host, "api.github.com");
-            assert_eq!(
-                path,
-                "/repositories/42/contents/updates/windows-x64.json?ref=main"
-            );
             Some(feed(json!([row("1.0.1", "full")])))
         })
         .unwrap();
-        assert_eq!(result["page"], "https://github.com/example/test/releases");
-        assert!(check_with("1.0.0", "full", sources, |_, _| None).is_none());
-        assert!(evaluate(&vec![b' '; LIMIT + 1], "1.0.0", "full", "").is_none());
+        let plan = plan.unwrap();
+        assert_eq!(plan.mirrors.len(), 1);
+        assert_eq!(plan.mirrors[0].host, "github.com");
+        assert_eq!(
+            plan.mirrors[0].path,
+            "/Wotrix/TongjiaIME/releases/download/v1.0.1/TongjiaIME-Setup-1.0.1-x64.exe"
+        );
+        assert!(check_with("1.0.0", "full", SOURCES, |_, _| None).is_none());
+        assert!(evaluate(&vec![b' '; LIMIT + 1], "1.0.0", "full").is_none());
         let mut item = row("1.0.1", "full");
         item["url"] = json!("https://example.com/file");
-        assert!(evaluate(&feed(json!([item])), "1.0.0", "full", "").is_none());
+        assert!(evaluate(&feed(json!([item])), "1.0.0", "full").is_none());
     }
     #[test]
     fn rate_limited_api_falls_back_to_the_same_repository() {
         let result = check_with("1.0.0", "keyboard", SOURCES, |host, path| {
-            if host == "api.github.com" {
+            if host != "raw.githubusercontent.com" {
                 return None;
             }
-            assert_eq!(host, "raw.githubusercontent.com");
             assert_eq!(path, "/Wotrix/TongjiaIME/main/updates/windows-x64.json");
             Some(feed(json!([])))
         })
         .unwrap();
-        assert_eq!(result["status"], "empty");
+        assert_eq!(result.0["status"], "empty");
     }
-
+    #[test]
+    fn newer_release_beats_stale_source_and_conflicts_fail_closed() {
+        let (_, p) = check_with("1.0.0", "full", SOURCES, |host, _| {
+            let version = if host == "cnb.cool" { "1.2.0" } else { "1.1.0" };
+            Some(feed(json!([row(version, "full")])))
+        })
+        .unwrap();
+        let p = p.unwrap();
+        assert_eq!(p.release.version, "1.2.0");
+        assert_eq!(p.mirrors.len(), 1);
+        assert_eq!(
+            p.mirrors[0].path,
+            "/NTZ-333/TongjiaIME/-/releases/download/v1.2.0/TongjiaIME-Setup-1.2.0-x64.exe"
+        );
+        assert!(check_with("1.0.0", "full", SOURCES, |host, _| {
+            let mut r = row("1.0.1", "full");
+            if host == "cnb.cool" {
+                r["sha256"] = json!("f".repeat(64));
+            }
+            Some(feed(json!([r])))
+        })
+        .is_none());
+    }
+    #[test]
+    fn second_mirror_wins_then_bad_file_retries_safely() {
+        let mut p = check_with("1.0.0", "full", SOURCES, |_, _| {
+            Some(feed(json!([row("1.0.1", "full")])))
+        })
+        .unwrap()
+        .1
+        .unwrap();
+        p.mirrors.sort_by_key(|m| m.host == "cnb.cool");
+        fastest_first(&mut p.mirrors, |m| {
+            if m.host == "github.com" {
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            true
+        });
+        assert_eq!(p.mirrors[0].host, "cnb.cool");
+        let dir = std::env::temp_dir().join(format!("tongjia-update-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        p.release.size = 4;
+        p.release.sha256 = format!("{:x}", Sha256::digest(b"good"));
+        let path = dir.join(&p.release.file);
+        assert!(save(&p, &dir, |_, w| w(b"wrong size")).is_none());
+        assert!(fs::read_dir(&dir).unwrap().next().is_none());
+        assert!(save(&p, &dir, |m, w| w(if m.host == "cnb.cool" {
+            b"bad!"
+        } else {
+            b"good"
+        }))
+        .is_some());
+        assert_eq!(fs::read(&path).unwrap(), b"good");
+        fs::write(&path, b"mine").unwrap();
+        assert!(save(&p, &dir, |_, w| w(b"good")).is_none());
+        assert_eq!(fs::read(&path).unwrap(), b"mine");
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
     #[test]
     #[ignore = "Explicit integration check against the published feed"]
     fn live_update_source() {
-        let result =
-            check_with(env!("CARGO_PKG_VERSION"), "full", SOURCES, fetch).expect("reachable feed");
-        eprintln!("source status {}", result["status"]);
-        assert_eq!(result["ok"], true);
+        let sources: Vec<Source> = serde_json::from_str(SOURCES).unwrap();
+        for source in sources {
+            let result = read_source(&source, env!("CARGO_PKG_VERSION"), "full", fetch)
+                .expect("reachable feed");
+            eprintln!(
+                "{} reachable, applicable release: {}",
+                source.provider,
+                result.is_some()
+            );
+        }
     }
 }

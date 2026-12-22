@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+sha2 = "0.10"
 serde.workspace = true
 serde_json.workspace = true
 tj-ipc = { path = "../tj-ipc" }

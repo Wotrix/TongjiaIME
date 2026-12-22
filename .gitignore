@@ -29,6 +29,8 @@
 /data/reranker/LightGBM-LICENSE.txt
 *.onnx
 /data/neural/tons/
+/data/model-licenses/
+/.tongjia-*/
 
 # ============ 运行日志、Python 缓存与临时文件 ============
 __pycache__/

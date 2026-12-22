@@ -536,6 +536,7 @@ version = "1.0.1-beta.1"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
  "tj-ipc",
  "webview2-com",
  "windows",
