@@ -27,6 +27,10 @@ python -X utf8 scripts/installer/test-audit.py
 
 离线打包还需 Python 3.11 及以上、Inno Setup 6、Cargo 缓存及对应模型。默认运行 `.\scripts\build_beta.ps1` 生成键盘版，完整版加 `-Edition full`。脚本只在隔离目录测试安装，不切换系统输入法。
 
+### 任务栏分组检查
+
+`cargo test --release --locked -p tj-settings -- taskbar` 会创建隐藏窗口，检查分组标识、名称、图标、启动命令和安装快捷方式。手动验证时，从带 Windows 包身份的应用启动输入服务，再打开设置。任务栏应单独显示「桐家输入法设置」。重复打开应复用原窗口，Alt + V 和 Alt + W 不增加任务栏按钮。
+
 ## 模型
 
 在仓库根目录运行下载脚本。它会自动测速、换源并校验文件。键盘模型约 34 MB，含长上下文和离线语音的全部模型约 319 MB。

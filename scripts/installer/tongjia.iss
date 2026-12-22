@@ -67,7 +67,7 @@ UninstalledAll=%1 已卸载。
 [Files]
 #include Stage + "\files.iss"
 [Icons]
-Name: "{commonprograms}\桐家输入法"; Filename: "{app}\versions\{#BuildId}\tj-settings.exe"; Check: IsAdminInstallMode
+Name: "{commonprograms}\桐家输入法"; Filename: "{app}\versions\{#BuildId}\tj-settings.exe"; AppUserModelID: "Tongjia.IME.Settings"; Check: IsAdminInstallMode
 
 [Code]
 var

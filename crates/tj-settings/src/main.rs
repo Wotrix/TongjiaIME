@@ -433,6 +433,7 @@ struct BridgeRequest {
     payload: serde_json::Value,
 }
 
+mod taskbar;
 mod updates;
 
 fn call_svc_rpc(action: &str, payload: &str) -> String {
@@ -938,6 +939,9 @@ unsafe extern "system" fn wnd_proc(
             KillTimer(hwnd, TIMER_IDLE_EXIT);
             if !ptr.is_null() {
                 let st = &*ptr;
+                if !st.is_panel {
+                    taskbar::detach(WinHwnd(hwnd));
+                }
                 st.webview.borrow_mut().take();
                 if let Some(ctrl) = st.controller.borrow_mut().take() {
                     let _ = ctrl.Close();
@@ -996,6 +1000,9 @@ fn run() -> Result<(), String> {
     }
 
     unsafe {
+        if !is_panel {
+            taskbar::init_process();
+        }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
         // 单例检测：设置中心、综合输入板与独立剪贴板各自独立单例，互不冲突
@@ -1156,7 +1163,8 @@ fn run() -> Result<(), String> {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, host_state as isize);
 
         if !is_panel {
-            // 设置中心保持原有纯净实底圆角窗体
+            // 在首次显示前绑定设置窗口。Alt+V / Alt+W 仍是无任务栏按钮的工具窗。
+            let _ = taskbar::attach(WinHwnd(hwnd));
             ShowWindow(hwnd, SW_SHOW);
             SetForegroundWindow(hwnd);
         }
