@@ -1,0 +1,16 @@
+name: 功能建议
+description: 希望改进的输入场景、按键操作或界面
+title: "[建议] "
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 在什么场景下遇到了不便？
+      placeholder: 可以用一个虚构的例子，写出现在需要哪些操作。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 希望怎样操作？
+      placeholder: 例如，输入什么、按哪个键、希望看到什么结果。

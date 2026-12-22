@@ -1,0 +1,39 @@
+name: 候选排序
+description: 首选不准、漏词、拼写纠错或中英混输问题
+title: "[候选] "
+body:
+  - type: markdown
+    attributes:
+      value: 请用虚构的短句复现，不要上传个人词库、选词记录或原始聊天截图。
+  - type: input
+    id: context
+    attributes:
+      label: 光标前的文字
+      placeholder: 下周坐高铁去
+  - type: input
+    id: keys
+    attributes:
+      label: 实际按键
+      placeholder: chengdu
+      description: 保留错拼、大小写和分隔符。
+    validations:
+      required: true
+  - type: textarea
+    id: candidates
+    attributes:
+      label: 实际候选
+      placeholder: 按顺序写出前几个候选，没出词也可以注明。
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: 期望的词和位置
+      placeholder: 成都排第一
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 输入法版本、输入方案和所在应用
+      placeholder: 版本号，全拼，记事本

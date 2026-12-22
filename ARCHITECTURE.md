@@ -175,6 +175,8 @@ python -X utf8 scripts/ranking_stress.py --probe target/release/examples/rank_pr
 
 ## 定位误排
 
+复现时请保留原始按键、前文和候选顺序。[贡献指南](CONTRIBUTING.md#候选排序)列出了对应的评测文件和同音词对照示例。
+
 在仓库根目录运行以下命令。评测工具使用独立的内存词库，不读取当前用户的学习记录。
 
 ```powershell

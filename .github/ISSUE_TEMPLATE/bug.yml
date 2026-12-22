@@ -1,0 +1,26 @@
+name: 应用与输入问题
+description: 光标、快捷键、候选窗、语音、安装或应用兼容性
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: 截图和日志请先脱敏，避免包含私人对话、剪贴板内容、本机路径或密钥。
+  - type: input
+    id: environment
+    attributes:
+      label: 系统、输入法版本和所在应用
+      placeholder: Windows 11，输入法版本号，记事本
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: 写明输入方案、开关状态和按键顺序。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际现象和预期结果
+      placeholder: 例如，连续输入（）后光标在括号外，希望停在括号中间。
+    validations:
+      required: true

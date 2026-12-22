@@ -1,13 +1,46 @@
 <div align="center">
   <img src="docs/assets/logo.png" width="72" alt="" />
-  <h1>桐家输入法 · Tongjia IME</h1>
-  <p>Windows 10 / 11 x64 开源中文输入法，支持中英混输、上下文联想和离线语音。</p>
-  <p><a href="#下载">下载</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="DEVELOPMENT.md">开发指南</a> · <a href="https://github.com/Wotrix/TongjiaIME/issues">反馈问题</a></p>
+  <h1>桐家输入法　Tongjia&nbsp;IME</h1>
+  <p>适用于 Windows 10 / 11 x64 的开源中文输入法</p>
+  <p><a href="#功能">功能</a> · <a href="#下载">下载</a> · <a href="#参与贡献">参与贡献</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="DEVELOPMENT.md">开发指南</a></p>
 </div>
 
 <p align="center">
   <img src="docs/assets/demo-typing.gif" width="49%" alt="整句输入与候选词演示" />
   <img src="docs/assets/demo-themes.gif" width="49%" alt="主题切换与符号面板演示" />
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-input-dark.png" />
+    <img width="49%" src="docs/assets/settings-input-light.png" alt="键盘输入" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-voice-dark.png" />
+    <img width="49%" src="docs/assets/settings-voice-light.png" alt="语音输入" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-appearance-dark.png" />
+    <img width="49%" src="docs/assets/settings-appearance-light.png" alt="主题与候选窗" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-stats-dark.png" />
+    <img width="49%" src="docs/assets/settings-stats-light.png" alt="个人词库与输入统计" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/input-panel-dark.png" />
+    <img width="49%" src="docs/assets/input-panel-light.png" alt="符号与常用语" />
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clipboard-panel-dark.png" />
+    <img width="49%" src="docs/assets/clipboard-panel-light.png" alt="剪贴板历史" />
+  </picture>
 </p>
 
 ## 功能
@@ -37,62 +70,18 @@
 
 </details>
 
-<details>
-<summary>界面截图</summary>
-
-<table>
-  <tr>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-input-dark.png" />
-        <img src="docs/assets/settings-input-light.png" alt="键盘输入" />
-      </picture>
-    </td>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-voice-dark.png" />
-        <img src="docs/assets/settings-voice-light.png" alt="语音输入" />
-      </picture>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-appearance-dark.png" />
-        <img src="docs/assets/settings-appearance-light.png" alt="主题与候选窗" />
-      </picture>
-    </td>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/settings-stats-dark.png" />
-        <img src="docs/assets/settings-stats-light.png" alt="个人词库与输入统计" />
-      </picture>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/input-panel-dark.png" />
-        <img src="docs/assets/input-panel-light.png" alt="符号与常用语" />
-      </picture>
-    </td>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clipboard-panel-dark.png" />
-        <img src="docs/assets/clipboard-panel-light.png" alt="剪贴板历史" />
-      </picture>
-    </td>
-  </tr>
-</table>
-
-</details>
-
 ## 下载
 
 **Windows 安装包暂未发布。** 源码见 [GitHub](https://github.com/Wotrix/TongjiaIME) 和 [CNB](https://cnb.cool/NTZ-333/TongjiaIME)。
 
 键盘重排、长上下文和离线语音模型可从 [CNB](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/models-v1) 或 [GitHub](https://github.com/Wotrix/TongjiaIME/releases/tag/models-v1) 分包下载。模型包不含主词库和运行库，所需资源见[开发指南](DEVELOPMENT.md#模型)。
 
+## 参与贡献
+
+[反馈候选排序](https://github.com/Wotrix/TongjiaIME/issues/new?template=ranking.yml) · [报告其他问题](https://github.com/Wotrix/TongjiaIME/issues/new?template=bug.yml) · [功能建议](https://github.com/Wotrix/TongjiaIME/issues/new?template=feature.yml)
+
+欢迎补充输入样例、改进词库和提交代码。提交前请阅读[贡献指南](CONTRIBUTING.md)和[贡献协议](CLA.md)。请用虚构的例句复现问题，截图先遮住私人信息。
+
 ---
 
-[GPL-3.0-only](LICENSE) · [第三方声明](NOTICE.md) · [隐私政策](PRIVACY.md) · [用户协议](TERMS.md) · [贡献协议](CLA.md)
+[GPL-3.0-only](LICENSE) · [第三方声明](NOTICE.md) · [隐私政策](PRIVACY.md) · [用户协议](TERMS.md)
