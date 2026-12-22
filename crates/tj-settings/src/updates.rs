@@ -253,7 +253,15 @@ fn check_with(
     let sources: Vec<Source> = serde_json::from_str(sources).ok()?;
     sources.into_iter().find_map(|s| {
         let (host, path, page) = s.endpoint()?;
-        evaluate(&get(host, &path)?, local, edition, &page)
+        let read = |host: &str, path: &str| evaluate(&get(host, path)?, local, edition, &page);
+        read(host, &path).or_else(|| {
+            if s.provider != "github" {
+                return None;
+            }
+            // Anonymous API limits may be shared by an entire network.
+            let path = format!("/{}/main/updates/windows-x64.json", s.repository);
+            read("raw.githubusercontent.com", &path)
+        })
     })
 }
 
@@ -323,6 +331,20 @@ mod tests {
         item["url"] = json!("https://example.com/file");
         assert!(evaluate(&feed(json!([item])), "1.0.0", "full", "").is_none());
     }
+    #[test]
+    fn rate_limited_api_falls_back_to_the_same_repository() {
+        let result = check_with("1.0.0", "keyboard", SOURCES, |host, path| {
+            if host == "api.github.com" {
+                return None;
+            }
+            assert_eq!(host, "raw.githubusercontent.com");
+            assert_eq!(path, "/Wotrix/TongjiaIME/main/updates/windows-x64.json");
+            Some(feed(json!([])))
+        })
+        .unwrap();
+        assert_eq!(result["status"], "empty");
+    }
+
     #[test]
     #[ignore = "Explicit integration check against the published feed"]
     fn live_update_source() {

@@ -15,7 +15,7 @@ python -X utf8 scripts/installer/test-audit.py
 
 ## 更新源
 
-[来源配置](updates/sources.json) 编译进设置程序。GitHub 使用仓库数字 ID，读取 `main` 的 [Windows x64 更新清单](updates/windows-x64.json)。如需启用 CNB 镜像，先将同一清单同步到 CNB 的 main，确认匿名访问能返回 JSON，再向来源数组追加含 `provider` 为 `cnb`、`repository` 为组织和仓库路径的条目，重新构建设置程序。按配置顺序尝试，首个有效响应生效。
+[来源配置](updates/sources.json) 编译进设置程序。GitHub 使用仓库数字 ID，读取 `main` 的 [Windows x64 更新清单](updates/windows-x64.json)。如需启用 CNB 镜像，先将同一清单同步到 CNB 的 main，确认匿名访问能返回 JSON，再向来源数组追加含 `provider` 为 `cnb`、`repository` 为组织和仓库路径的条目，重新构建设置程序。按配置顺序尝试，首个有效响应生效。GitHub 先按 ID 查询，匿名接口限流时使用仓库名读取原始文件。改名后需同步修改 sources.json 中的仓库名和对应测试。
 
 发布新版本时，先统一工作区版本号，再校验签名和准备发布资产。下列命令在本地根据已生成的两个目录预览清单，校验文件名、字节数和 SHA-256。它不上传文件，也不会修改在线清单。
 

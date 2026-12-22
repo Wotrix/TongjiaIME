@@ -182,7 +182,7 @@
 
 ### Windows x64 测试安装包
 
-**当前仅发布源码和更新配置。** 下表为本地测试包的实测大小，线上暂无可下载版本。设置页「更新和反馈」中的「检查更新」由用户手动触发，参见[开发指南](DEVELOPMENT.md)和[路线图](ROADMAP.md)。
+**当前仅发布源码和更新配置。** 下表为本地测试包的实测大小，线上暂无可下载版本。设置页「更新和反馈」中的「检查更新」由用户手动触发。GitHub 接口不可用时会尝试同仓库的[原始清单](https://raw.githubusercontent.com/Wotrix/TongjiaIME/main/updates/windows-x64.json)。参见[开发指南](DEVELOPMENT.md)和[路线图](ROADMAP.md)。
 
 原念输入法 C++ 版保存在 [archive/nianime-v0.2.4](https://github.com/Wotrix/TongjiaIME/tree/archive/nianime-v0.2.4) 分支。桐家使用独立的 Windows TSF 注册与数据目录。
 
