@@ -2,6 +2,8 @@
 
 > 跨层接口不变量、延迟 SLA、熔断与隐私红线见 [8 层流水线契约与工程红线](docs/architecture/pipeline-contracts.md)。
 
+[输入方案与快捷键](README.md#功能) · [模型与运行依赖](DEVELOPMENT.md#模型) · [本地个性化重排](docs/architecture/local-learning.md)
+
 ## 全拼漏键复核
 
 `tj-decoder` 在限定的全拼长度内只查长一个字母的整词，并回查读音，过滤不满足单次漏键的结果。`tj-session/src/recovery.rs` 结合原拼、个人选择和候选可信度决定首屏位置。回归脚本 `scripts/ranking_stress.py` 分开统计正确输入、重键、漏键、换位、邻键和语境，独立样例只作验证。

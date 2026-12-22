@@ -1,12 +1,15 @@
 # 开发指南
 
-本仓库根目录是桐家输入法的 Rust 工作区。旧版 C++ 念输入法 v0.2.4 保存在分支 `archive/nianime-v0.2.4`，两者使用不同的构建与运行环境。
+本仓库根目录是桐家输入法的 Rust 工作区。旧版 C++ 念输入法 v0.2.4 保存在[归档分支](https://github.com/Wotrix/TongjiaIME/tree/archive/nianime-v0.2.4)，两者使用不同的构建与运行环境。
+
+[输入与排序架构](ARCHITECTURE.md) · [路线图](ROADMAP.md)
 
 ## 本地验证
 
-使用 Windows x64、Rust MSVC 工具链、Visual Studio C++ 构建工具和 WebView2。模型下载与打包工具需要 Python 3.11 或更高版本。
+使用 Windows 10 / 11 x64、Rust MSVC 工具链、Visual Studio C++ 构建工具和 WebView2。模型下载与打包工具需要 Python 3.11 或更高版本。
 
 ```powershell
+cargo check --workspace --release --locked
 cargo test --locked --release -p tj-settings
 python -X utf8 scripts/installer/test-audit.py
 ```
@@ -15,7 +18,10 @@ python -X utf8 scripts/installer/test-audit.py
 
 ## 模型
 
+在仓库根目录运行下载脚本。它会自动测速、换源并校验文件。键盘模型约 34 MB，含长上下文和离线语音的全部模型约 319 MB。
+
 ```powershell
+python scripts/fetch_models.py keyboard
 python scripts/fetch_models.py full --probe
 python scripts/fetch_models.py full
 python scripts/fetch_models.py full --check
@@ -27,6 +33,15 @@ python scripts/test_fetch_models.py
 [模型清单](updates/models.json) 固定发布标签、各包的大小、完整 SHA-256、前 512 KiB 的 SHA-256 和解压文件摘要。每次发布新模型使用新标签与文件名，随包保留授权、语料署名和模型元数据。先将 ZIP 和校验值上传至 CNB，在 GitHub 建立同名模型发布页并附校验值。更新清单后可在 GitHub Actions 手动运行 [Mirror model packs from CNB](.github/workflows/mirror-models.yml)，仅补齐缺少的模型 ZIP，同名附件冲突时停止。
 
 实际打包仍需单独准备 `data/tongjia.tjdict`、[万象 LTS](https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS) 的 `data/wanxiang-lts-zh-hans.gram`、ONNX Runtime、LightGBM 等资源。完整清单见 [package.py](scripts/installer/package.py)。现有词典编译器依赖旧工作区的原始数据，单独克隆本仓库无法直接重建该词典。
+
+## 注册或卸载开发版
+
+备齐上述资源后，在管理员 PowerShell 中按需运行。这些命令会更改本机输入法注册。
+
+| 操作 | 命令 |
+| --- | --- |
+| 构建并注册 | `.\scripts\install_ime.ps1` |
+| 卸载并保留个人数据 | `.\scripts\uninstall_ime.ps1` |
 
 ## 更新源
 

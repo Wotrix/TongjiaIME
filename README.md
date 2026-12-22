@@ -1,33 +1,44 @@
 <div align="center">
-  <img src="docs/assets/logo.png" width="80" alt="" />
+  <img src="docs/assets/logo.png" width="72" alt="" />
   <h1>桐家输入法 · Tongjia IME</h1>
-  <p>Windows 中文输入法，支持中英混输、上下文联想和离线语音。</p>
-  <p><a href="#输入示例">输入示例</a> · <a href="#常用快捷键">快捷键</a> · <a href="#从源码构建">源码构建</a> · <a href="CHANGELOG.md">更新日志</a></p>
+  <p>Windows 10 / 11 x64 开源中文输入法，支持中英混输、上下文联想和离线语音。</p>
+  <p><a href="#下载">下载</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="DEVELOPMENT.md">开发指南</a> · <a href="https://github.com/Wotrix/TongjiaIME/issues">反馈问题</a></p>
 </div>
-
-[GitHub](https://github.com/Wotrix/TongjiaIME) · [CNB](https://cnb.cool/NTZ-333/TongjiaIME) · [离线模型](#离线模型)　安装包暂未发布。
 
 <p align="center">
   <img src="docs/assets/demo-typing.gif" width="49%" alt="整句输入与候选词演示" />
   <img src="docs/assets/demo-themes.gif" width="49%" alt="主题切换与符号面板演示" />
 </p>
 
-## 输入示例
+## 功能
 
-| 上文 | 输入 | 候选 |
-| --- | --- | --- |
-| 要下雨了记得带 | `ys` | 雨伞 |
-| 出门记得带 | `ys` | 钥匙 |
-| — | `zhongguren` | 中国人 |
-| — | `zhegwentiyouyigebug` | 这个问题有一个bug |
-| 今天下午一起喝咖啡吧 | `Tab` | ，我请客 |
-
-全拼、双拼、小鹤音形、五笔和仓颉共 14 套方案。新应用默认中文，之后记住每个应用上次手动选择的输入语言。
-
-默认离线运行。个人词库和选词记录保存在本机，[个性化重排](docs/architecture/local-learning.md)默认关闭。云端语音和 AI 翻译需自行配置。
+- **中文输入**　全拼、六种双拼、小鹤音形、五笔和仓颉，共 14 套方案。支持简繁切换、拆字输入和拼音纠错。
+- **中英混输**　拼音和英文可以连着打。新应用默认中文，桐家会记住每个应用上次选用的语言。
+- **上下文联想**　同样打 `ys`，「要下雨了记得带」后推荐「雨伞」，「出门记得带」后推荐「钥匙」。按 `Tab` 预览续词。
+- **个人词库**　智能调频、自定义短语、候选置顶与屏蔽。[个性化重排](docs/architecture/local-learning.md)（Beta）在本机运行，默认关闭。
+- **语音输入**　按住右 `Alt` 说话，松开上屏。支持中英文离线识别，也可接入云端语音服务。
+- **常用工具**　成对标点补全、离线翻译、计算与换算。`Alt + V` 打开符号和常用语，`Alt + W` 查看剪贴板历史。
+- **外观**　浅色与深色主题、毛玻璃效果。候选窗支持横排、竖排和字号调整。
 
 <details>
-<summary>查看设置、输入板和剪贴板截图</summary>
+<summary>常用快捷键</summary>
+
+| 按键 | 操作 |
+| --- | --- |
+| `Shift` 或 `Ctrl + 空格` | 切换中英文 |
+| `Ctrl + Shift + F` | 切换简繁 |
+| `-` / `=` | 候选翻页 |
+| `Tab` | 预览续词，再按切换，空格确认，`Esc` 取消 |
+| `Ctrl + Shift + 空格` | 上屏后 10 秒内重新选词 |
+| `Shift + 空格` | 免切换模式下转换已输入的拼音 |
+| `Alt + V` | 打开符号、表情和常用语面板 |
+| `Alt + W` | 打开剪贴板历史 |
+| 右 `Alt` | 短按免提口述，长按说话，松开上屏 |
+
+</details>
+
+<details>
+<summary>界面截图</summary>
 
 <table>
   <tr>
@@ -76,53 +87,12 @@
 
 </details>
 
-## 常用快捷键
+## 下载
 
-| 按键 | 操作 |
-| --- | --- |
-| `Shift` 或 `Ctrl + 空格` | 切换中英文 |
-| `Ctrl + Shift + F` | 切换简繁 |
-| `-` / `=` | 候选翻页 |
-| `Tab` | 预览续词，再按切换，空格确认，`Esc` 取消 |
-| `Ctrl + Shift + 空格` | 上屏后 10 秒内重新选词 |
-| `Shift + 空格` | 免切换模式下转换已输入的拼音 |
-| `Alt + V` | 打开符号、表情和常用语面板 |
-| `Alt + W` | 打开剪贴板历史 |
-| 右 `Alt` | 短按免提口述，长按说话，松开上屏 |
+**Windows 安装包暂未发布。** 源码见 [GitHub](https://github.com/Wotrix/TongjiaIME) 和 [CNB](https://cnb.cool/NTZ-333/TongjiaIME)。
 
-## 离线模型
+键盘重排、长上下文和离线语音模型可从 [CNB](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/models-v1) 或 [GitHub](https://github.com/Wotrix/TongjiaIME/releases/tag/models-v1) 分包下载。模型包不含主词库和运行库，所需资源见[开发指南](DEVELOPMENT.md#模型)。
 
-[CNB](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/models-v1) · [GitHub](https://github.com/Wotrix/TongjiaIME/releases/tag/models-v1) · [校验值](updates/models.json)
-
-用 Python 3.11+ 在仓库根目录运行。自动测速、换源并校验文件。
-
-```powershell
-python scripts/fetch_models.py keyboard   # 键盘重排和简拼，34 MB
-python scripts/fetch_models.py full       # 加上长上下文和离线语音，共 319 MB
-```
-
-## 从源码构建
-
-在 Windows 10/11 x64 上安装 Rust（MSVC）、Visual Studio C++ 构建工具和 WebView2 后，可在仓库根目录检查源码能否编译。
-
-```powershell
-cargo check --workspace --release --locked
-```
-
-模型包不含主词库、[万象统计模型](https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS)和运行库。完整依赖与打包步骤见[开发指南](DEVELOPMENT.md)。
-
-<details>
-<summary>注册或卸载开发版</summary>
-
-在管理员 PowerShell 中运行以下命令之一。
-
-| 操作 | 命令 |
-| --- | --- |
-| 构建并注册 | `.\scripts\install_ime.ps1` |
-| 卸载并保留个人数据 | `.\scripts\uninstall_ime.ps1` |
-
-</details>
-
-[架构](ARCHITECTURE.md) · [路线图](ROADMAP.md) · [旧版念输入法](https://github.com/Wotrix/TongjiaIME/tree/archive/nianime-v0.2.4) · [反馈](https://github.com/Wotrix/TongjiaIME/issues)
+---
 
 [GPL-3.0-only](LICENSE) · [第三方声明](NOTICE.md) · [隐私政策](PRIVACY.md) · [用户协议](TERMS.md) · [贡献协议](CLA.md)
