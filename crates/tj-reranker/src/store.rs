@@ -202,6 +202,12 @@ impl Store {
             "oversized booster"
         );
         let text = fs::read_to_string(path)?;
+        let (raw, samples) = Self::model_data(&text)?;
+        Model::load(rt, raw.to_owned(), samples)
+    }
+
+    fn model_data(text: &str) -> Result<(&str, u64)> {
+        ensure!(text.len() < 5 * 1024 * 1024, "oversized booster");
         let (payload, digest) = text
             .trim_end()
             .rsplit_once(" sha256=")
@@ -219,8 +225,52 @@ impl Store {
             (crate::MIN_EVENTS..=WINDOW as u64).contains(&samples),
             "invalid sample count"
         );
-        Model::load(rt, raw.to_owned(), samples)
+        Ok((raw, samples))
     }
+
+    /// Only the last approved booster is portable. Training logs and shadow models stay local.
+    pub fn backup_model(&self) -> Result<String> {
+        let mut found = false;
+        for name in [ACTIVE, BACKUP] {
+            let path = self.path(name);
+            if !path.try_exists()? { continue; }
+            found = true;
+            if fs::metadata(&path)?.len() < 5 * 1024 * 1024 {
+                let data = fs::read_to_string(path)?;
+                if Self::model_data(&data).is_ok() { return Ok(data); }
+            }
+        }
+        ensure!(!found, "本地模型损坏");
+        Ok(String::new())
+    }
+
+    pub fn validate_model(text: &str) -> Result<()> {
+        if !text.is_empty() {
+            let (raw, _) = Self::model_data(text)?;
+            ensure!(raw.starts_with("tree\n") && raw.contains("\nobjective=lambdarank\n")
+                && raw.contains("\nend of trees") && !raw.contains('\0'), "invalid model");
+        }
+        Ok(())
+    }
+
+    pub fn restore_model(&self, rt: Option<&Arc<Runtime>>, text: &str, replace: bool) -> Result<bool> {
+        Self::validate_model(text)?;
+        if !replace && (text.is_empty() || !self.backup_model()?.is_empty()) { return Ok(false); }
+        if text.is_empty() {
+            for name in [BACKUP, ACTIVE] {
+                let path = self.path(name);
+                if path.try_exists()? { fs::remove_file(path)?; }
+            }
+        } else {
+            let (raw, n) = Self::model_data(text)?;
+            Model::load(rt.context("个性化重排运行库不可用")?, raw.to_owned(), n)?;
+            self.commit(ACTIVE, |w| Ok(w.write_all(text.as_bytes())?))?;
+            if self.path(BACKUP).try_exists()? { fs::remove_file(self.path(BACKUP))?; }
+        }
+        self.discard()?;
+        Ok(true)
+    }
+
     pub fn current(&self, rt: &Arc<Runtime>) -> Option<Model> {
         self.load(rt, ACTIVE)
             .or_else(|_| self.load(rt, BACKUP))

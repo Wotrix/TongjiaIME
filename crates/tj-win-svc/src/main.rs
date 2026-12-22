@@ -13,6 +13,7 @@ mod learning;
 mod settings_ui;
 mod symbols;
 mod toolbar;
+mod backup_file;
 mod typing_stats;
 mod voice;
 
@@ -2073,6 +2074,11 @@ fn load_prefs(path: &Path) -> UserPrefs {
 }
 
 fn save_prefs(path: &Path, p: &UserPrefs) {
+    let _ = try_save_prefs(path, p);
+}
+
+fn try_save_prefs(path: &Path, p: &UserPrefs) -> std::io::Result<()> {
+    if path.as_os_str().is_empty() { return Ok(()) }
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -2267,7 +2273,7 @@ fn save_prefs(path: &Path, p: &UserPrefs) {
         p.toolbar_x.map(|v| v.to_string()).unwrap_or_default(),
         p.toolbar_y.map(|v| v.to_string()).unwrap_or_default(),
     );
-    let _ = std::fs::write(path, body);
+    backup_file::write_atomic(path, body.as_bytes())
 }
 
 fn load_clipboard_pins(path: &Path) -> Vec<String> {
@@ -3188,30 +3194,6 @@ impl ServiceCore {
         self.clipboard_pins.lock().unwrap().clone()
     }
 
-    pub(crate) fn merge_clipboard_pins(&self, incoming: Vec<String>) -> usize {
-        let mut added = 0usize;
-        {
-            let mut pins = self.clipboard_pins.lock().unwrap();
-            for item in incoming {
-                let t = item.trim().to_string();
-                if t.is_empty() || pins.iter().any(|p| p == &t) {
-                    continue;
-                }
-                pins.push(t);
-                added += 1;
-            }
-            if added > 0 {
-                save_clipboard_pins(&self.clipboard_pins_path, &pins);
-            }
-        }
-        if added > 0 {
-            let snapshot = self.clipboard_items_flat();
-            let mut disp = self.display.lock().unwrap();
-            disp.clipboard_items = snapshot;
-        }
-        added
-    }
-
     pub(crate) fn prefs_dir(&self) -> Option<PathBuf> {
         self.prefs_path.parent().map(Path::to_path_buf)
     }
@@ -3268,6 +3250,11 @@ impl ServiceCore {
     }
 
     pub(crate) fn apply_prefs(&self, next: UserPrefs) {
+        let _ = self.apply_prefs_checked(next);
+    }
+
+    fn apply_prefs_checked(&self, next: UserPrefs) -> std::io::Result<()> {
+        try_save_prefs(&self.prefs_path, &next)?;
         self.learning.configure(next.enable_local_learning);
         // 先完成模型切换，避免持有会话锁时读取码表或初始化推理引擎。
         self.models.write().unwrap().configure(&next);
@@ -3286,7 +3273,6 @@ impl ServiceCore {
             .store(next.deferred_trigger_key.as_u8(), Ordering::Relaxed);
         self.page_size.store(next.page_size, Ordering::Relaxed);
         *self.prefs.write().unwrap() = next.clone();
-        save_prefs(&self.prefs_path, &next);
         if let Some(vc) = VOICE_CTRL.get() {
             vc.sync_hook_from_prefs(&next);
             vc.sync_floating_bar_prefs(&next);
@@ -3325,6 +3311,7 @@ impl ServiceCore {
         drop(disp);
         self.sync_toolbar_ui();
         notify_ui_refresh();
+        Ok(())
     }
 
     fn persist_prefs(&self) {
@@ -11103,9 +11090,14 @@ fn spawn_userdb_persister(core: Arc<ServiceCore>) {
             let mut first_dirty_at: Option<std::time::Instant> = None;
             let mut last_change_at: Option<std::time::Instant> = None;
             let mut observed_gen = saved_gen;
+            let mut backup_check = std::time::Instant::now() + std::time::Duration::from_secs(30);
             while RUNNING.load(Ordering::SeqCst) {
                 thread::sleep(std::time::Duration::from_millis(250));
                 let cur = core.userdb_dirty_gen.load(Ordering::Acquire);
+                if cur == saved_gen && std::time::Instant::now() >= backup_check {
+                    backup_check = std::time::Instant::now() + std::time::Duration::from_secs(300);
+                    settings_ui::backup::tick(&core);
+                }
                 if cur != observed_gen {
                     observed_gen = cur;
                     let now = std::time::Instant::now();

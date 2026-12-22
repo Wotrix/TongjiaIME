@@ -449,16 +449,25 @@ fn call_svc_rpc(action: &str, payload: &str) -> String {
     if action == "download_update" {
         return updates::download(payload);
     }
+    let backup_job = matches!(action, "export_backup" | "inspect_backup" | "import_backup"
+        | "set_auto_backup" | "export_stats_csv" | "export_stats_json");
     let req = IpcRequest::SettingsRpc {
         action: action.to_string(),
         payload: payload.to_string(),
     };
 
+    let send = |client: &mut PipeClient| {
+        if backup_job { client.call_with_timeout(&req, 120_000) } else { client.call(&req) }
+    };
     if let Ok(mut client) = PipeClient::connect(PIPE_NAME, 600) {
-        if let Ok(resp) = client.call(&req) {
+        if let Ok(resp) = send(&mut client) {
             if let Some(json) = resp.rpc_json {
                 return json;
             }
+        }
+        // A timed-out restore may already have reached disk. Never replay the mutation.
+        if backup_job {
+            return serde_json::json!({"ok":false,"error":"备份服务响应中断，请核对操作结果"}).to_string();
         }
     }
 
@@ -470,7 +479,7 @@ fn call_svc_rpc(action: &str, payload: &str) -> String {
                 let _ = std::process::Command::new(&svc).spawn();
                 std::thread::sleep(std::time::Duration::from_millis(650));
                 if let Ok(mut client) = PipeClient::connect(PIPE_NAME, 1200) {
-                    if let Ok(resp) = client.call(&req) {
+                    if let Ok(resp) = send(&mut client) {
                         if let Some(json) = resp.rpc_json {
                             return json;
                         }
@@ -487,17 +496,25 @@ fn call_svc_rpc(action: &str, payload: &str) -> String {
     .to_string()
 }
 
-unsafe fn pick_backup_file(hwnd: HWND, save: bool) -> Option<String> {
+unsafe fn pick_backup_file(hwnd: HWND, action: &str) -> Option<String> {
+    let save = action != "import_backup";
+    let csv = action == "export_stats_csv";
     let mut file_buf = [0u16; 520];
     if save {
-        let def = to_wide("Tongjia_backup.json");
+        let def = to_wide(match action {
+            "export_stats_csv" => "Tongjia_stats.csv",
+            "export_stats_json" => "Tongjia_stats.json",
+            _ => "Tongjia_backup.json",
+        });
         let n = def.len().min(file_buf.len() - 1);
         file_buf[..n].copy_from_slice(&def[..n]);
     }
-    let filter: Vec<u16> = "JSON 词库备份 (*.json)\0*.json\0所有文件 (*.*)\0*.*\0\0"
-        .encode_utf16()
-        .collect();
-    let def_ext = to_wide("json");
+    let filter = to_wide(match action {
+        "export_stats_csv" => "CSV 统计报表 (*.csv)\0*.csv\0",
+        "export_stats_json" => "JSON 统计报表 (*.json)\0*.json\0",
+        _ => "桐家备份 (*.json)\0*.json\0",
+    });
+    let def_ext = to_wide(if csv { "csv" } else { "json" });
     let mut ofn: OPENFILENAMEW = std::mem::zeroed();
     ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     ofn.hwndOwner = hwnd;
@@ -505,7 +522,7 @@ unsafe fn pick_backup_file(hwnd: HWND, save: bool) -> Option<String> {
     ofn.lpstrFile = file_buf.as_mut_ptr();
     ofn.nMaxFile = file_buf.len() as u32;
     ofn.lpstrDefExt = def_ext.as_ptr();
-    ofn.Flags = if save {
+    ofn.Flags = windows_sys::Win32::UI::Controls::Dialogs::OFN_NOCHANGEDIR | if save {
         OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST
     } else {
         OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST
@@ -671,20 +688,13 @@ unsafe fn handle_bridge_message(hwnd: HWND, webview: &ICoreWebView2, raw: &str) 
                     }
                     None => serde_json::json!({ "ok": true, "cancelled": true }).to_string(),
                 },
-                "export_backup" => match pick_backup_file(hwnd, true) {
-                    Some(path) => {
-                        let p = serde_json::json!({ "path": path }).to_string();
-                        call_svc_rpc("export_backup", &p)
+                "export_backup" | "import_backup" | "export_stats_csv" | "export_stats_json" => {
+                    // Only the native dialog runs on the UI thread. All data work uses async RPC.
+                    match pick_backup_file(hwnd, &req.action) {
+                        Some(path) => serde_json::json!({"ok":true,"path":path}).to_string(),
+                        None => serde_json::json!({"ok":true,"cancelled":true}).to_string(),
                     }
-                    None => serde_json::json!({ "ok": true, "cancelled": true }).to_string(),
-                },
-                "import_backup" => match pick_backup_file(hwnd, false) {
-                    Some(path) => {
-                        let p = serde_json::json!({ "path": path }).to_string();
-                        call_svc_rpc("import_backup", &p)
-                    }
-                    None => serde_json::json!({ "ok": true, "cancelled": true }).to_string(),
-                },
+                }
                 "export_diagnostic_log" => match pick_diag_log_file(hwnd) {
                     Some(path) => {
                         let p = serde_json::json!({ "path": path }).to_string();

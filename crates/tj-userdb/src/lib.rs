@@ -133,6 +133,33 @@ struct PersistedUserDb {
     recent_pairs: Vec<(String, String, u8, u64)>,
 }
 
+/// Portable data excludes short-lived commit and undo state. Version 1 JSON is still readable.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserBackup {
+    #[serde(flatten)]
+    data: PersistedUserDb,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile: Option<PersistedAdaptProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    external: Option<Vec<UserWordEntry>>,
+}
+
+impl UserBackup {
+    pub fn word_count(&self) -> usize { self.data.words.len() }
+
+    pub fn validate(&self) -> Result<(), UserDbError> {
+        if self.data.version != 1 || self.profile.as_ref().is_some_and(|p| p.version != 1)
+            || self.data.words.iter().chain(self.external.iter().flatten()).any(|entry| {
+                entry.pinyin.is_empty() || entry.word.is_empty() || entry.pinyin.len() > 4096
+                    || entry.word.len() > 65536 || entry.segmented_pinyin.len() > 8192
+            })
+        {
+            return Err(UserDbError::InvalidFormat("不兼容的个人词库".into()));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct PersistedAdaptProfile {
     version: u32,
@@ -513,22 +540,7 @@ impl UserDb {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let payload = PersistedAdaptProfile {
-            version: 1,
-            skipped_top: self
-                .skipped_top
-                .iter()
-                .map(|((py, w), &(c, ts))| (py.clone(), w.clone(), c, ts))
-                .collect(),
-            fresh_vocab: self
-                .fresh_vocab
-                .iter()
-                .map(|(w, &(c, ts))| (w.clone(), c, ts))
-                .collect(),
-            typo_accept_ema: self.typo_accept_ema,
-            total_commits: self.adapt_total_commits,
-            total_skips: self.adapt_total_skips,
-        };
+        let payload = self.profile_snapshot();
         let tmp = path.with_extension("json.tmp");
         let serialized = serde_json::to_string(&payload)?;
         {
@@ -938,8 +950,7 @@ impl UserDb {
             file.sync_all()?;
         }
         fs::rename(&tmp, path)?;
-        let _ = self.save_adapt_profile();
-        Ok(())
+        self.save_adapt_profile()
     }
 
     #[inline]
@@ -2243,13 +2254,30 @@ impl UserDb {
         Ok(imported)
     }
 
-    /// 导出全部个人词库记忆（自造词、调频、二元搭配、置顶、屏蔽）到指定 JSON 备份文件，返回词条总数
-    pub fn export_backup<P: AsRef<Path>>(&self, dest: P) -> Result<usize, UserDbError> {
+    fn profile_snapshot(&self) -> PersistedAdaptProfile {
+        PersistedAdaptProfile {
+            version: 1,
+            skipped_top: self
+                .skipped_top
+                .iter()
+                .map(|((py, w), &(c, ts))| (py.clone(), w.clone(), c, ts))
+                .collect(),
+            fresh_vocab: self
+                .fresh_vocab
+                .iter()
+                .map(|(w, &(c, ts))| (w.clone(), c, ts))
+                .collect(),
+            typo_accept_ema: self.typo_accept_ema,
+            total_commits: self.adapt_total_commits,
+            total_skips: self.adapt_total_skips,
+        }
+    }
+
+    pub fn backup_snapshot(&self) -> UserBackup {
         let mut words = Vec::new();
         for list in self.by_pinyin.values() {
             words.extend(list.iter().cloned());
         }
-        let word_count = words.len();
         let data = PersistedUserDb {
             version: 1,
             words,
@@ -2270,20 +2298,86 @@ impl UserDb {
             last_short_commit: None,
             recent_pairs: Vec::new(),
         };
-        if let Some(parent) = dest.as_ref().parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
-            }
+        UserBackup {
+            data,
+            profile: Some(self.profile_snapshot()),
+            external: Some(self.external_words.clone()),
         }
-        let json = serde_json::to_string_pretty(&data)?;
-        fs::write(dest, json)?;
-        Ok(word_count)
     }
 
-    /// 从 JSON 备份文件合并导入个人词库并立即持久化，返回导入/合并的词条数
+    pub fn export_backup<P: AsRef<Path>>(&self, dest: P) -> Result<usize, UserDbError> {
+        let snapshot = self.backup_snapshot();
+        if let Some(parent) = dest.as_ref().parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(dest, serde_json::to_vec_pretty(&snapshot)?)?;
+        Ok(snapshot.word_count())
+    }
+
     pub fn import_backup<P: AsRef<Path>>(&mut self, src: P) -> Result<usize, UserDbError> {
-        let raw = fs::read_to_string(src)?;
-        let data: PersistedUserDb = serde_json::from_str(&raw)?;
+        self.restore_snapshot(serde_json::from_slice(&fs::read(src)?)?, false)
+    }
+
+    pub fn restore_snapshot(&mut self, backup: UserBackup, replace: bool) -> Result<usize, UserDbError> {
+        backup.validate()?;
+        let UserBackup { data, profile, external } = backup;
+        if replace {
+            self.by_pinyin.clear();
+            self.by_jianpin.clear();
+            self.bigrams.clear();
+            self.bigrams_by_prev.clear();
+            self.pinned.clear();
+            self.blocked.clear();
+            self.domain_words.clear();
+            self.personal_entities.clear();
+            self.custom_personal_categories.clear();
+            self.deep_picks.clear();
+            self.last_commit = None;
+            self.last_short_commit = None;
+            self.recent_pair_hits.clear();
+            self.staging_long_phrases.clear();
+        }
+        if let Some(p) = profile {
+            if replace {
+                self.skipped_top.clear();
+                self.fresh_vocab.clear();
+            }
+            for (py, w, n, t) in p.skipped_top {
+                let e = self.skipped_top.entry((py, w)).or_default();
+                *e = (e.0.max(n), e.1.max(t));
+            }
+            for (w, n, t) in p.fresh_vocab {
+                let e = self.fresh_vocab.entry(w).or_default();
+                *e = (e.0.max(n), e.1.max(t));
+            }
+            if replace || p.total_commits > self.adapt_total_commits {
+                self.typo_accept_ema = p.typo_accept_ema.clamp(0.15, 0.85);
+            }
+            self.adapt_total_commits = if replace { p.total_commits } else { self.adapt_total_commits.max(p.total_commits) };
+            self.adapt_total_skips = if replace { p.total_skips } else { self.adapt_total_skips.max(p.total_skips) };
+        }
+        if let Some(words) = external {
+            if replace {
+                self.external_words.clear();
+                self.cell_by_pinyin.clear();
+                self.cell_by_jianpin.clear();
+            }
+            let mut positions: FxHashMap<_, _> = self.external_words.iter().enumerate()
+                .map(|(idx,w)| ((w.pinyin.clone(),w.word.clone()),idx)).collect();
+            for w in words {
+                let key = (w.pinyin.clone(),w.word.clone());
+                self.index_into_cell_layer(&w);
+                if let Some(&idx) = positions.get(&key) {
+                    let old = &mut self.external_words[idx];
+                    old.count = old.count.max(w.count);
+                    old.last_used_sec = old.last_used_sec.max(w.last_used_sec);
+                } else {
+                    positions.insert(key, self.external_words.len());
+                    self.external_words.push(w);
+                }
+            }
+            self.save_external_dicts()?;
+        }
         let mut imported = 0usize;
         for w in data.words {
             self.insert_word_internal(w);
@@ -2320,7 +2414,7 @@ impl UserDb {
         }
         self.sort_personal_entities();
         self.revision = self.revision.wrapping_add(1);
-        let _ = self.save();
+        self.save()?;
         Ok(imported)
     }
 }
@@ -2852,6 +2946,29 @@ mod tests {
         assert!(db.blocked_for("shi").contains("市"));
         assert_eq!(db.clear_blocked(), 2);
         assert!(db.blocked_for("shi").is_empty());
+    }
+
+    #[test]
+    fn backup_snapshot_merge_is_idempotent_and_replace_restores_exact_counts() {
+        let mut src = UserDb::in_memory();
+        let w = UserWordEntry { word:"桐家".into(), pinyin:"tongjia".into(),
+            segmented_pinyin:"tong'jia".into(), count: 7, last_used_sec: 10 };
+        src.insert_word_internal(w.clone());
+        src.external_words.push(w.clone());
+        src.adapt_total_commits = 25;
+        src.fresh_vocab.insert(w.word.clone(), (2, 10));
+        let raw = serde_json::to_vec(&src.backup_snapshot()).unwrap();
+        let mut dest = UserDb::in_memory();
+        for _ in 0..2 {
+            dest.restore_snapshot(serde_json::from_slice(&raw).unwrap(),false).unwrap();
+        }
+        assert_eq!(dest.lookup_phrase("tongjia")[0].count,7);
+        assert_eq!(dest.adapt_total_commits,25);
+        assert_eq!(dest.external_word_count(),1);
+        assert_eq!(dest.fresh_vocab["桐家"].0,2);
+        dest.insert_word_internal(UserWordEntry {count:10,..w});
+        dest.restore_snapshot(src.backup_snapshot(),true).unwrap();
+        assert_eq!(dest.lookup_phrase("tongjia")[0].count,7);
     }
 
     #[test]

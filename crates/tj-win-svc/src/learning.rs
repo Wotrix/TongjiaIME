@@ -29,6 +29,8 @@ struct Sample {
 enum Message {
     Event(Sample),
     Reset(mpsc::Sender<Result<()>>),
+    Backup(mpsc::Sender<Result<String>>),
+    Restore(String, bool, mpsc::Sender<Result<()>>),
     Wake,
 }
 pub struct Undo {
@@ -176,6 +178,19 @@ impl Learning {
         counts.queued.fetch_add(1, Relaxed);
         Some(Undo { commit, revoked })
     }
+    pub fn backup_model(&self) -> Result<String> {
+        let Some(tx) = &self.tx else { return Ok(String::new()) };
+        let (done, wait) = mpsc::channel();
+        tx.try_send(Message::Backup(done)).map_err(|_| anyhow::anyhow!("学习线程繁忙"))?;
+        wait.recv_timeout(Duration::from_secs(15))?
+    }
+    pub fn restore_model(&self, text: String, replace: bool) -> Result<()> {
+        if self.tx.is_none() && text.is_empty() { return Ok(()) }
+        let tx = self.tx.as_ref().context("学习线程不可用")?;
+        let (done, wait) = mpsc::channel();
+        tx.try_send(Message::Restore(text, replace, done)).map_err(|_| anyhow::anyhow!("学习线程繁忙"))?;
+        wait.recv().context("恢复模型中断")?
+    }
     pub fn reset_personal_reranker(&self) -> Result<()> {
         let tx = self.tx.as_ref().context("本地学习目录不可用")?;
         anyhow::ensure!(
@@ -250,6 +265,26 @@ fn worker(
     let mut runtime = None;
     loop {
         match rx.recv_timeout(Duration::from_millis(750)) {
+            Ok(Message::Backup(done)) => {
+                let _ = done.send(store.backup_model());
+                continue;
+            }
+            Ok(Message::Restore(text, replace, done)) => {
+                let result = (|| -> Result<()> {
+                    if !text.is_empty() && runtime.is_none() {
+                        runtime = Some(Runtime::open(&assets.join("lib_lightgbm.dll"))?);
+                    }
+                    if store.restore_model(runtime.as_ref(), &text, replace)? {
+                        shared.live.store(None);
+                        shared.shadow.store(false, Release);
+                        shared.generation.fetch_add(2, AcqRel);
+                        // Re-read the committed booster before publishing it to new sessions.
+                        generation = 0;
+                    }
+                    Ok(())
+                })();
+                let _ = done.send(result);
+            }
             Ok(Message::Reset(done)) => {
                 pending.clear();
                 shared.live.store(None);

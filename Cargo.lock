@@ -625,6 +625,7 @@ dependencies = [
  "rustc-hash",
  "serde",
  "serde_json",
+ "sha2",
  "tj-asr",
  "tj-core",
  "tj-dict",

@@ -4,6 +4,8 @@
 //!   键盘/语音堆叠趋势、4 种输入方式构成、前台应用分布、高频词、18 周每日热力图与成就徽章
 //! - 兼容旧版 `typing_stats.json`，并自动回溯 `%APPDATA%\Tongjia\local_usage.tsv`
 
+mod backup;
+pub(crate) use backup::today;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -65,7 +67,7 @@ impl DailyTypingStat {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-struct TypingStatsDisk {
+pub(crate) struct TypingStatsDisk {
     version: u32,
     total_chars: u64,
     total_commits: u64,

@@ -27,6 +27,19 @@ python -X utf8 scripts/installer/test-audit.py
 
 离线打包还需 Python 3.11 及以上、Inno Setup 6、Cargo 缓存及对应模型。默认运行 `.\scripts\build_beta.ps1` 生成键盘版，完整版加 `-Edition full`。脚本只在隔离目录测试安装，不切换系统输入法。
 
+### 备份与报表
+
+完成独立构建后，在 PowerShell 中运行以下回归测试。
+
+```powershell
+$folder = Get-Content -Raw -Encoding utf8 target/dev-path.txt
+$env:TJ_DATA_DIR = Join-Path $folder data
+$env:ORT_DYLIB_PATH = Join-Path $folder onnxruntime.dll
+cargo test --release --locked -p tj-userdb -p tj-win-svc -- backup_
+```
+
+测试在临时目录构造个人数据，检查旧版兼容、分项往返、重复合并、覆盖前副本、版本保留和报表字段。手动验证使用测试账户，确认只恢复字数时不会改动应用语言。请勿把个人备份、报表或真实词库附在问题反馈中。
+
 ### 任务栏分组检查
 
 `cargo test --release --locked -p tj-settings -- taskbar` 会创建隐藏窗口，检查分组标识、名称、图标、启动命令和安装快捷方式。手动验证时，从带 Windows 包身份的应用启动输入服务，再打开设置。任务栏应单独显示「桐家输入法设置」。重复打开应复用原窗口，Alt + V 和 Alt + W 不增加任务栏按钮。

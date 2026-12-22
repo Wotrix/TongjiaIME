@@ -33,11 +33,11 @@ jobs:
         run: python scripts/build_dev.py
       - name: Check context ranking and latency
         run: python scripts/check_dev.py
-      - name: Shift, Tab and settings
+      - name: Shift, Tab, settings and backups
         run: |
           $folder = Get-Content -Raw -Encoding utf8 target/dev-path.txt
           $env:TJ_DATA_DIR = Join-Path $folder data
           $env:ORT_DYLIB_PATH = Join-Path $folder onnxruntime.dll
           cargo test --release --locked -p tj-win-tsf -p tj-settings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo test --release --locked -p tj-win-svc -- tab_
+          cargo test --release --locked -p tj-win-svc -- tab_ backup_

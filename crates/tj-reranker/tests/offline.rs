@@ -117,6 +117,17 @@ fn native_train_replay_and_recovery() {
     let store = Store::new(dir.clone());
     store.stage(&model).unwrap();
     let first = store.promote(&rt).unwrap();
+    let portable = store.backup_model().unwrap();
+    assert!(!portable.is_empty());
+    let restored = Store::new(dir.join("restored"));
+    assert!(restored.restore_model(Some(&rt), &portable, false).unwrap());
+    assert!(!restored.restore_model(Some(&rt), &portable, false).unwrap());
+    assert!(restored.restore_model(Some(&rt), &(portable.clone()+"bad"), true).is_err());
+    assert_eq!(restored.backup_model().unwrap(), portable);
+    assert_eq!(restored.current(&rt).unwrap().order(&events[1].rows, false, false).unwrap(), [0,2,1]);
+    assert!(restored.restore_model(None, "", true).unwrap());
+    assert!(restored.current(&rt).is_none());
+    fs::remove_dir(dir.join("restored")).unwrap();
     assert_eq!(
         first.order(&events[1].rows, false, false).unwrap(),
         [0, 2, 1]

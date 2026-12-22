@@ -3058,6 +3058,61 @@
     transform: translateY(0) scale(1);
   }
 
+  .sheet-box.backup-sheet {
+    width: 424px;
+    max-height: calc(100vh - 64px);
+    background: var(--bg-card);
+    padding: 20px 22px;
+    gap: 14px;
+    overflow: hidden;
+  }
+  .backup-sheet .snippet-sheet-head { justify-content: flex-start; }
+  .backup-list { overflow-y: auto; min-height: 0; }
+  .backup-item, .backup-history {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 39px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+    color: var(--text-primary);
+    transition: background 120ms ease;
+  }
+  .backup-item:hover, .backup-history:hover { background: var(--bg-hover); }
+  .backup-item input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; cursor: pointer; }
+  .backup-item:has(:checked) { font-weight: 500; }
+  .backup-history { min-height: 44px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .backup-history span:first-child {
+    border-radius: 6px;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    padding: 3px 7px;
+    min-width: 54px;
+    font-size: 12px;
+  }
+  .backup-history small { color: var(--text-secondary); margin-left: auto; font-size: 12px; }
+  .backup-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .backup-tools .btn-pill-submit { margin-left: auto; }
+  .backup-link {
+    color: var(--accent-text);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .backup-replace { font-size: 13px; color: var(--text-secondary); }
+  .backup-replace:has(:checked) { color: var(--danger); }
+  .backup-warning { color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+  .backup-sheet button:disabled { opacity: .55; cursor: default; }
+
   .sheet-box.fuzzy-sheet {
     width: 500px;
     max-height: calc(100vh - 76px);
@@ -6469,6 +6524,11 @@
   };
 
   async function mockInvoke(type, action, payload) {
+    if (action === 'backup_history') return { ok: true, data: { files: [] } };
+    if (action === 'set_auto_backup') {
+      mockDb.auto_backup = payload.enabled;
+      return { ok: true, data: { enabled: payload.enabled } };
+    }
     if (type === 'rpc' && action === 'check_for_updates') return {ok: true, status: 'empty'};
     if (type === 'file_dialog') return { ok: true, cancelled: true };
     if (action === 'get_state') return { ok: true, data: structuredClone(mockDb) };
@@ -8872,10 +8932,25 @@
             </div>
           </div>
           <div class="setting-row">
-            <div class="row-title">整机迁移包</div>
+            <div class="row-title">个人数据</div>
             <div class="row-right">
-              <button class="btn" id="btnExportBackup">导出</button>
-              <button class="btn" id="btnImportBackup">恢复</button>
+              <button type="button" class="btn" id="btnExportBackup">导出备份</button>
+              <button type="button" class="btn" id="btnImportBackup">恢复</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="row-title">每日自动备份</div>
+            <div class="row-right">
+              <button type="button" class="btn" id="btnBackupHistory">历史版本</button>
+              <button type="button" class="switch ${state.data.auto_backup ? 'on' : ''}" id="autoBackup"
+                role="switch" aria-label="每日自动备份" aria-checked="${!!state.data.auto_backup}"></button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="row-title">导出字数报表</div>
+            <div class="row-right">
+              <button type="button" class="btn" data-report="csv">CSV</button>
+              <button type="button" class="btn" data-report="json">JSON</button>
             </div>
           </div>
           <div class="setting-row">
@@ -9125,7 +9200,7 @@
       { tab: 'appearance', kw: '外观 动效 动画 横向 竖向 竖排 排列 主题 颜色 紫色 浅粉 玫红 青色 曜石灰 深色 浅色 字号 大小 候选数 5 7 9', title: '外观与候选窗', desc: `${p.vertical_candidates ? '竖向' : '横向'} · 每页 ${p.page_size} 个候选词`, action: 'goto', target: 'appearance' },
       { tab: 'appearance', kw: '拼音行 顶部 拼音 双行 歧义 高亮 主题色 上方', title: '候选窗顶部拼音行', desc: '在候选词上方显示拼音，切分歧义、纠错与混输英文段自动标为主题色', toggle: 'show_pinyin_row' },
       { tab: 'appearance', kw: '悬浮 工具栏 状态栏 浮条 中英 简繁 标点 语音 输入板 剪贴板 隐藏 显示', title: '悬浮工具栏', desc: '桌面可拖动状态胶囊，快速切换中英、简繁、标点与语音/输入板', toggle: 'show_toolbar' },
-      { tab: 'dict', kw: '个人 中心 数据 统计 打字 字数 趋势 词库 排序 导入 搜狗 scel rime 屏蔽 备份 恢复 迁移 配置目录', title: '个人中心（打字统计、个人词条与数据）', desc: `今日已输入 ${Number(state.data.typing_stats?.today_chars || 0).toLocaleString('zh-CN')} 字 · 累计 ${Number(state.data.typing_stats?.total_chars || 0).toLocaleString('zh-CN')} 字`, action: 'goto', target: 'dict' },
+      { tab: 'dict', kw: '个人 中心 数据 统计 打字 字数 趋势 词库 排序 导入 搜狗 scel rime 屏蔽 备份 自动 历史版本 恢复 迁移 导出 报表 CSV JSON 配置目录', title: '个人中心（打字统计、个人词条与数据）', desc: `今日已输入 ${Number(state.data.typing_stats?.today_chars || 0).toLocaleString('zh-CN')} 字 · 累计 ${Number(state.data.typing_stats?.total_chars || 0).toLocaleString('zh-CN')} 字`, action: 'goto', target: 'dict' },
       { tab: 'shortcuts', kw: '快捷键 翻页 减号 等号 中括号 逗号 句号 shift tab v模式 u模式 拆字', title: '快捷键与候选翻页键', desc: '配置翻页键并查看所有操作快捷键', action: 'goto', target: 'shortcuts' },
       { tab: 'updates', kw: '更新 反馈 版本 日志 wotrix 邮箱 foxmail 版权 开源 协议 许可 gpl cldr cla 用户协议 隐私政策 致谢', title: '更新和反馈', desc: formatAppVersion(state.data.build_version), action: 'goto', target: 'updates' }
     ];
@@ -10232,41 +10307,7 @@
       };
     }
 
-    const btnExport = $('#btnExportBackup');
-    if (btnExport) {
-      btnExport.onclick = async () => {
-        const res = await fileDialog('export_backup');
-        if (res.cancelled) return;
-        if (res.ok) {
-          showToast(res.data.full_bundle
-            ? `已导出整机迁移包（含配置、短语与 ${res.data.exported} 条学习词）`
-            : `已导出 ${res.data.exported} 条个人记忆词`);
-        } else {
-          showToast(res.error || '导出失败');
-        }
-      };
-    }
-
-    const btnImport = $('#btnImportBackup');
-    if (btnImport) {
-      btnImport.onclick = async () => {
-        const res = await fileDialog('import_backup');
-        if (res.cancelled) return;
-        if (res.ok) {
-          const fresh = await rpc('get_state');
-          if (fresh.ok && fresh.data) {
-            state.data = fresh.data;
-            applyThemeTokens();
-            render();
-          }
-          showToast(res.data.full_bundle
-            ? `整机配置与 ${res.data.imported} 条个人学习词已合并恢复`
-            : `已合并恢复 ${res.data.imported} 条个人记忆词`);
-        } else {
-          showToast(res.error || '恢复失败');
-        }
-      };
-    }
+    bindBackupActions(root);
 
     const btnOpenDir = $('#btnOpenConfigDir');
     if (btnOpenDir) btnOpenDir.onclick = () => rpc('open_config_folder');
@@ -10440,7 +10481,175 @@
   }
 
   /* ==================== 弹窗渲染（表情与颜文字 / 模糊音） ==================== */
+  const backupSections = {
+    prefs: '输入设置与外观',
+    app_modes: '应用中英文记忆',
+    typing_stats: '字数与输入统计',
+    userdb: '词库、调频与个人智能记忆',
+    phrases: '常用语与自定义短语',
+    clipboard_pins: '剪贴板置顶内容',
+    model: '个性化重排模型',
+  };
+
+  function backupSheet(mode, options = {}) {
+    const keys = Object.keys(backupSections).filter(key => !options.sections || options.sections.includes(key));
+    state.backup = { mode, keys, selected: new Set(keys), ...options };
+    state.activeModal = 'backup';
+    renderSheetModal();
+  }
+
+  async function runBackup(button, operation) {
+    if (state.backupBusy) return;
+    state.backupBusy = true;
+    const label = button.innerHTML;
+    button.disabled = true;
+    if (!button.classList.contains('switch')) button.textContent = '处理中…';
+    try {
+      await operation();
+    } catch (e) {
+      showToast(e.message || '操作失败，请重试');
+    } finally {
+      state.backupBusy = false;
+      if (button.isConnected) {
+        button.disabled = false;
+        button.innerHTML = label;
+      }
+    }
+  }
+
+  async function backupRpc(action, data = {}) {
+    const result = await rpc(action, data);
+    if (!result?.ok) throw new Error(result?.error || '无法连接备份服务');
+    return result.data;
+  }
+
+  async function chooseBackup(source) {
+    const info = await backupRpc('inspect_backup', source);
+    backupSheet('restore', { source, sections: info.sections, digest: info.digest, emptyModel: info.empty_model });
+  }
+
+  function bindBackupActions(root) {
+    const save = $('#btnExportBackup');
+    if (!save) return;
+    save.onclick = () => backupSheet('export');
+    const restore = $('#btnImportBackup');
+    restore.onclick = () => runBackup(restore, async () => {
+      const file = await fileDialog('import_backup');
+      if (!file.cancelled && file.path) await chooseBackup({ path: file.path });
+    });
+    const history = $('#btnBackupHistory');
+    history.onclick = () => runBackup(history, async () => {
+      const { files } = await backupRpc('backup_history');
+      backupSheet('history', { files });
+    });
+    const auto = $('#autoBackup');
+    const toggle = () => runBackup(auto, async () => {
+      const { enabled } = await backupRpc('set_auto_backup', { enabled: !state.data.auto_backup });
+      state.data.auto_backup = enabled;
+      auto.classList.toggle('on', enabled);
+      auto.setAttribute('aria-checked', String(enabled));
+      showToast(enabled ? '每日备份已开启' : '已停止自动备份，历史版本已保留');
+    });
+    auto.onclick = () => state.data.auto_backup ? toggle() :
+      openConfirm('开启每日备份？', '在本机保留最近 7 份明文备份，包含个人智能记忆和剪贴板置顶内容。', '开启', toggle);
+    root.querySelectorAll('[data-report]').forEach(button => {
+      button.onclick = () => runBackup(button, async () => {
+        const action = 'export_stats_' + button.dataset.report;
+        const file = await fileDialog(action);
+        if (file.cancelled || !file.path) return;
+        await backupRpc(action, { path: file.path });
+        showToast('字数报表已导出');
+      });
+    });
+  }
+
+  function renderBackupSheet(box) {
+    const b = state.backup;
+    const history = b.mode === 'history';
+    const restore = b.mode === 'restore';
+    const title = history ? '历史版本' : b.confirm ? '覆盖所选数据？' : restore ? '恢复备份' : '导出备份';
+    const head = `<div class="snippet-sheet-head">
+      <div class="snippet-sheet-title">${title}</div>
+      <button class="snippet-sheet-close" id="btnSheetDone" aria-label="关闭">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button></div>`;
+    if (history) {
+      const lines = b.files.map(([name, time, size], i) => {
+        const date = new Date(time).toLocaleString('zh-CN', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false });
+        const bytes = size >= 1048576 ? (size / 1048576).toFixed(1) + ' MB' : Math.ceil(size / 1024) + ' KB';
+        return `<button type="button" class="backup-history" data-version="${i}">
+          <span>${name.startsWith('daily-') ? '每日' : '恢复前'}</span>${date}<small>${bytes}　›</small></button>`;
+      }).join('');
+      box.innerHTML = head + `<div class="backup-list">${lines || '<div class="empty-state">暂无历史版本</div>'}</div>`;
+      box.querySelectorAll('[data-version]').forEach(btn => {
+        btn.onclick = () => runBackup(btn, () => chooseBackup({ history: b.files[Number(btn.dataset.version)][0] }));
+      });
+      return;
+    }
+    const label = k => {
+      if (restore && k === 'prefs') return '输入设置与外观（替换本机设置）';
+      if (restore && k === 'model' && b.emptyModel) return '个性化重排模型（空）';
+      return backupSections[k];
+    };
+    const checks = b.keys.map(k => `<label class="backup-item">
+      <input type="checkbox" value="${k}" ${b.selected.has(k) ? 'checked' : ''}>${label(k)}</label>`).join('');
+    const main = b.confirm ? `<div class="backup-warning">${[...b.selected].map(label).join('、')}<br>覆盖前会在本机保留一份副本。</div>` :
+      `<div class="backup-list">${checks}</div>`;
+    const notice = !restore ? '<div class="backup-warning">备份为明文，请妥善保管。</div>' : '';
+    box.innerHTML = head + main + notice + `<div class="backup-tools">
+      ${b.confirm ? '<button class="btn-pill-cancel" id="backupBack">返回</button>' :
+        '<button class="backup-link" id="backupAll" type="button"></button>'}
+      ${restore && !b.confirm ? `<label class="backup-item backup-replace" style="width:auto">
+        <input id="backupReplace" type="checkbox" ${b.replace ? 'checked' : ''}>覆盖所选</label>` : ''}
+      <button class="btn-pill-submit" type="button" id="backupGo"></button>
+    </div>`;
+    const go = $('#backupGo');
+    const update = () => {
+      go.disabled = b.selected.size === 0;
+      if (!b.confirm) $('#backupAll').textContent = b.selected.size === b.keys.length ? '取消全选' : '全选';
+      go.textContent = b.confirm ? '确认覆盖' : restore ? (b.replace ? '下一步' : '合并恢复') : '导出';
+      if (b.confirm) go.style.background = 'var(--danger)';
+    };
+    update();
+    if (b.confirm) {
+      $('#backupBack').onclick = () => { b.confirm = false; renderSheetModal(); };
+    } else {
+      box.querySelectorAll('.backup-list input').forEach(input => {
+        input.onchange = () => {
+          if (input.checked) b.selected.add(input.value);
+          else b.selected.delete(input.value);
+          update();
+        };
+      });
+      $('#backupAll').onclick = () => {
+        b.selected = new Set(b.selected.size === b.keys.length ? [] : b.keys);
+        renderSheetModal();
+      };
+      if (restore) $('#backupReplace').onchange = e => { b.replace = e.target.checked; update(); };
+    }
+    go.onclick = () => {
+      if (b.replace && !b.confirm) { b.confirm = true; renderSheetModal(); return; }
+      runBackup(go, async () => {
+        const sections = [...b.selected];
+        if (!restore) {
+          const file = await fileDialog('export_backup');
+          if (file.cancelled || !file.path) return;
+          await backupRpc('export_backup', {path:file.path, sections});
+        } else {
+          await backupRpc('import_backup', { ...b.source, digest:b.digest, sections, replace:!!b.replace });
+        }
+        if (state.backup === b) closeSheetModal();
+        if (restore) {
+          const fresh = await rpc('get_state');
+          if (fresh?.ok) { state.data = fresh.data; applyThemeTokens(); render(); }
+        }
+        showToast(restore ? '已恢复所选数据' : '备份已导出');
+      });
+    };
+  }
+
   function closeSheetModal() {
+    if (state.activeModal === 'backup') state.backup = null;
     state.activeModal = null;
     state.editingSnippetIdx = null;
     state.pendingFuzzyKey = null;
@@ -10466,10 +10675,19 @@
     }
 
     const p = state.data.prefs;
+    box.classList.toggle('backup-sheet', state.activeModal === 'backup');
+    if (state.activeModal === 'backup') box.className = 'sheet-box backup-sheet';
     box.classList.toggle('fuzzy-sheet', state.activeModal === 'fuzzy');
     box.classList.toggle('snippet-sheet', state.activeModal === 'snippet');
     box.classList.toggle('lex-sheet', state.activeModal === 'userwords' || state.activeModal === 'personal' || state.activeModal === 'blocked' || state.activeModal === 'voice_history' || state.activeModal === 'voice_vocab');
 
+    if (state.activeModal === 'backup') {
+      renderBackupSheet(box);
+      $('#btnSheetDone').onclick = closeSheetModal;
+      mask.onclick = e => { if (e.target === mask) closeSheetModal(); };
+      mask.classList.add('open');
+      return;
+    }
     if (state.activeModal === 'voice_vocab') {
       const rawLines = (state.voiceVocabText || '')
         .split(/\r?\n/)
@@ -11395,7 +11613,10 @@
           </div>
           <div>
             <div class="doc-section-h">2. 本机数据与剪贴板保护</div>
-            <div>全部配置、学习词库与剪贴板记录仅保存于本机 %APPDATA%\\Tongjia\\ 目录，可随时查看、导出或删除。剪贴板历史会自动跳过带有 Windows 隐私标记（如密码管理器）的敏感内容。</div>
+            <div>设置、词库和输入统计保存在 %APPDATA%\\Tongjia\\，个性化重排数据保存在 %LOCALAPPDATA%\\Tongjia\\reranker\\。剪贴板历史会自动跳过带有 Windows 隐私标记（如密码管理器）的敏感内容。</div>
+          </div>
+          <div>
+            <div>备份为明文，可能含个人记忆和剪贴板置顶内容。每日备份默认关闭，开启后保留最近 7 份。恢复前另存所选数据，保留最近 3 份。清除原数据后，仍需单独删除数据目录下 backups 中的副本及自行导出的文件。</div>
           </div>
           <div>
             <div class="doc-section-h">3. 麦克风与语音识别</div>

@@ -3,6 +3,8 @@
 //! - 平时打字 `tj-win-svc.exe` 零 WebView2 加载、保持 ~1.7 MB 极简常驻内存
 //! - 用户关闭设置窗口时 `tj-settings.exe` 立即退出，100% 释放全部 WebView 内存
 
+pub(crate) mod backup;
+
 use crate::{
     clip_image, current_panel_anchor_and_target, inject_text_to_target_window,
     is_system_light_theme, open_file_in_notepad, open_snippets_file, resolve_light_theme, to_wide,
@@ -887,6 +889,7 @@ struct FullStateDto {
     personal_categories: Vec<String>,
     clipboard_count: usize,
     clipboard_categories: Vec<String>,
+    auto_backup: bool,
     typing_stats: crate::typing_stats::TypingStatsDto,
     voice: crate::voice::VoiceStatusDto,
 }
@@ -1005,6 +1008,7 @@ fn build_full_state(core: &ServiceCore) -> FullStateDto {
         personal_categories,
         clipboard_count,
         clipboard_categories: clip_meta.categories,
+        auto_backup: backup::enabled(core),
         typing_stats,
         voice,
     }
@@ -1052,7 +1056,7 @@ fn write_snippets_list(core: &ServiceCore, items: Vec<String>) -> Result<Vec<Str
     if let Some(parent) = core.snippets_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    std::fs::write(&core.snippets_path, content).map_err(|e| format!("写入常用语失败：{e}"))?;
+    crate::backup_file::write_atomic(&core.snippets_path, content.as_bytes()).map_err(|e| format!("写入常用语失败：{e}"))?;
     Ok(core.reload_snippets())
 }
 
@@ -1086,7 +1090,7 @@ fn write_custom_phrases_list(
         content.push_str(&format!("{word}\t{code}\t{rank}\n"));
         clean.push(CustomPhraseDto { word, code, rank });
     }
-    std::fs::write(&path, content).map_err(|e| format!("写入自定义短语失败：{e}"))?;
+    crate::backup_file::write_atomic(&path, content.as_bytes()).map_err(|e| format!("写入自定义短语失败：{e}"))?;
     core.userdb
         .write()
         .unwrap()
@@ -1262,170 +1266,9 @@ pub fn handle_settings_rpc(core: &Arc<ServiceCore>, action: &str, payload: &str)
             }
         }
 
-        "export_backup" => {
-            #[derive(Deserialize)]
-            struct Req {
-                path: String,
-            }
-            match serde_json::from_str::<Req>(payload) {
-                Ok(req) => {
-                    let tmp_path = std::env::temp_dir().join(format!(
-                        "tongjia_udb_export_{}.json",
-                        std::process::id()
-                    ));
-                    let exported = match core.userdb.read().unwrap().export_backup(&tmp_path) {
-                        Ok(n) => n,
-                        Err(e) => {
-                            let _ = std::fs::remove_file(&tmp_path);
-                            return err_json(format!("导出个人词库失败：{e}"));
-                        }
-                    };
-                    let udb_val: serde_json::Value = match std::fs::read_to_string(&tmp_path)
-                        .ok()
-                        .and_then(|s| serde_json::from_str(&s).ok())
-                    {
-                        Some(v) => v,
-                        None => {
-                            let _ = std::fs::remove_file(&tmp_path);
-                            return err_json("读取临时词库备份失败");
-                        }
-                    };
-                    let _ = std::fs::remove_file(&tmp_path);
-
-                    let prefs = PrefsDto::from(&core.snapshot_prefs());
-                    let snippets = core.reload_snippets();
-                    let custom_phrases = read_custom_phrases_file(core);
-                    let clipboard_pins = core.snapshot_clipboard_pins();
-                    let bundle = serde_json::json!({
-                        "format": "tongjia_migration_v2",
-                        "version": 2,
-                        "prefs": prefs,
-                        "snippets": snippets,
-                        "custom_phrases": custom_phrases,
-                        "clipboard_pins": clipboard_pins,
-                        "userdb": udb_val,
-                    });
-                    match serde_json::to_string_pretty(&bundle)
-                        .map_err(|e| format!("序列化迁移包失败：{e}"))
-                        .and_then(|text| {
-                            std::fs::write(&req.path, text)
-                                .map_err(|e| format!("写入迁移包失败：{e}"))
-                        }) {
-                        Ok(_) => ok_json(&serde_json::json!({
-                            "exported": exported,
-                            "full_bundle": true,
-                            "snippets": snippets.len(),
-                            "custom_phrases": custom_phrases.len(),
-                            "clipboard_pins": clipboard_pins.len(),
-                        })),
-                        Err(e) => err_json(e),
-                    }
-                }
-                Err(e) => err_json(format!("路径参数无效：{e}")),
-            }
-        }
-
-        "import_backup" => {
-            #[derive(Deserialize)]
-            struct Req {
-                path: String,
-            }
-            match serde_json::from_str::<Req>(payload) {
-                Ok(req) => {
-                    let raw = match std::fs::read_to_string(&req.path) {
-                        Ok(s) => s,
-                        Err(e) => return err_json(format!("读取备份文件失败：{e}")),
-                    };
-                    let val: serde_json::Value = match serde_json::from_str(&raw) {
-                        Ok(v) => v,
-                        Err(e) => return err_json(format!("备份文件不是有效 JSON：{e}")),
-                    };
-                    if val.get("format").and_then(|v| v.as_str()) == Some("tongjia_migration_v2") {
-                        // 1. 恢复全部偏好开关、双拼、模糊音与主题色
-                        if let Some(p_val) = val.get("prefs") {
-                            if let Ok(dto) = serde_json::from_value::<PrefsDto>(p_val.clone()) {
-                                core.apply_prefs(dto.into_user_prefs());
-                            }
-                        }
-                        // 2. 合并常用语（保留本机已有并追加包内新条目）
-                        if let Some(s_val) = val.get("snippets") {
-                            if let Ok(incoming) = serde_json::from_value::<Vec<String>>(s_val.clone()) {
-                                let mut merged = core.reload_snippets();
-                                for line in incoming {
-                                    let t = line.replace(['\r', '\n'], " ").trim().to_string();
-                                    if !t.is_empty() && !merged.iter().any(|x| x == &t) {
-                                        merged.push(t);
-                                    }
-                                }
-                                let _ = write_snippets_list(core, merged);
-                            }
-                        }
-                        // 3. 合并自定义短语（按编码+内容去重）
-                        if let Some(cp_val) = val.get("custom_phrases") {
-                            if let Ok(incoming) =
-                                serde_json::from_value::<Vec<CustomPhraseDto>>(cp_val.clone())
-                            {
-                                let mut merged = read_custom_phrases_file(core);
-                                for item in incoming {
-                                    let dup = merged
-                                        .iter()
-                                        .any(|x| x.code == item.code && x.word == item.word);
-                                    if !dup {
-                                        merged.push(item);
-                                    }
-                                }
-                                let _ = write_custom_phrases_list(core, merged);
-                            }
-                        }
-                        // 4. 合并置顶剪贴板
-                        if let Some(pins_val) = val.get("clipboard_pins") {
-                            if let Ok(pins) =
-                                serde_json::from_value::<Vec<String>>(pins_val.clone())
-                            {
-                                let _ = core.merge_clipboard_pins(pins);
-                            }
-                        }
-                        // 5. 合并恢复个人学习词库与屏蔽词
-                        let mut imported = 0usize;
-                        if let Some(udb_val) = val.get("userdb") {
-                            let tmp_path = std::env::temp_dir().join(format!(
-                                "tongjia_udb_import_{}.json",
-                                std::process::id()
-                            ));
-                            if let Ok(text) = serde_json::to_string(udb_val) {
-                                if std::fs::write(&tmp_path, text).is_ok() {
-                                    imported = core
-                                        .userdb
-                                        .write()
-                                        .unwrap()
-                                        .import_backup(&tmp_path)
-                                        .unwrap_or(0);
-                                }
-                            }
-                            let _ = std::fs::remove_file(&tmp_path);
-                        }
-                        ok_json(&serde_json::json!({
-                            "imported": imported,
-                            "full_bundle": true
-                        }))
-                    } else {
-                        // 向下兼容旧版纯个人词库 JSON 备份
-                        match core
-                            .userdb
-                            .write()
-                            .unwrap()
-                            .import_backup(PathBuf::from(&req.path))
-                        {
-                            Ok(n) => ok_json(&serde_json::json!({
-                                "imported": n,
-                                "full_bundle": false
-                            })),
-                            Err(e) => err_json(format!("恢复备份失败：{e}")),
-                        }
-                    }
-                }
-                Err(e) => err_json(format!("路径参数无效：{e}")),
-            }
+        "export_backup" | "inspect_backup" | "import_backup" | "backup_history"
+        | "set_auto_backup" | "export_stats_csv" | "export_stats_json" => {
+            backup::handle(core, action, payload)
         }
 
         "open_clipboard" => {
