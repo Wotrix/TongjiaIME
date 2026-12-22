@@ -164,4 +164,4 @@ if __name__ == "__main__":
     elif args.compile:
         compile_package(args.compile.resolve(), args.iscc, args.edition)
     else:
-        stage(args.edition or "full")
+        stage(args.edition or "keyboard")

@@ -22,7 +22,7 @@
 | 中英混输和专名大小写 | [mixed_cn_en.tsv](data/eval/mixed_cn_en.tsv) | `--gate-mixed` |
 | 生硬拼接、无关候选 | [cleanliness_redteam.tsv](data/eval/cleanliness_redteam.tsv) | `--gate-cleanliness` |
 
-备齐[词库和模型](DEVELOPMENT.md#模型)后，在仓库根目录运行 `cargo run --release --locked -p tj-eval -- --eval-context`。测试其他项目时，将末尾的 `--eval-context` 换成表中对应参数。
+新克隆的仓库可按[独立构建](DEVELOPMENT.md#独立构建)运行上下文评测。备齐发布版[词库和模型](DEVELOPMENT.md#模型)后，在仓库根目录运行 `cargo run --release --locked -p tj-eval -- --eval-context`。测试其他项目时，将末尾的 `--eval-context` 换成表中对应参数。
 
 ## 提交改动
 

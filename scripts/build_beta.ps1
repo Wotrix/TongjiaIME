@@ -4,7 +4,7 @@
 param(
     [switch]$Hosts,
     [ValidateRange(1,32)][int]$Jobs=2,
-    [ValidateSet('full','keyboard')][string]$Edition='full'
+    [ValidateSet('full','keyboard')][string]$Edition='keyboard'
 )
 $Edition=$Edition.ToLowerInvariant()
 $ErrorActionPreference='Stop'

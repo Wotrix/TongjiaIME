@@ -47,7 +47,7 @@
 
 - **中文输入**　全拼、六种双拼、小鹤音形、五笔和仓颉，共 14 套方案。支持简繁切换、拆字输入和拼音纠错。
 - **中英混输**　拼音和英文可以连着打。新应用默认中文，桐家会记住每个应用上次选用的语言。
-- **上下文联想**　同样打 `ys`，「要下雨了记得带」后推荐「雨伞」，「出门记得带」后推荐「钥匙」。按 `Tab` 预览续词。
+- **上下文联想**　同样打 `ys`，「要下雨了记得带」后推荐「雨伞」，「出门记得带」后推荐「钥匙」。按 `Tab` 展开续词或当前候选。
 - **个人词库**　智能调频、自定义短语、候选置顶与屏蔽。[个性化重排](docs/architecture/local-learning.md)（Beta）在本机运行，默认关闭。
 - **语音输入**　按住右 `Alt` 说话，松开上屏。支持中英文离线识别，也可接入云端语音服务。
 - **常用工具**　成对标点补全、离线翻译、计算与换算。`Alt + V` 打开符号和常用语，`Alt + W` 查看剪贴板历史。
@@ -61,9 +61,9 @@
 | `Shift` 或 `Ctrl + 空格` | 切换中英文 |
 | `Ctrl + Shift + F` | 切换简繁 |
 | `-` / `=` | 候选翻页 |
-| `Tab` | 预览续词，再按切换，空格确认，`Esc` 取消 |
+| `Tab` | 组词时展开候选板，再按选下一项，`Shift + Tab` 选上一项，空格确认，`Esc` 收起 |
 | `Ctrl + Shift + 空格` | 上屏后 10 秒内重新选词 |
-| `Shift + 空格` | 免切换模式下转换已输入的拼音 |
+| `Shift + 空格` | 开启免切换后，在英文模式下转换已输入的拼音 |
 | `Alt + V` | 打开符号、表情和常用语面板 |
 | `Alt + W` | 打开剪贴板历史 |
 | 右 `Alt` | 短按免提口述，长按说话，松开上屏 |
@@ -74,7 +74,9 @@
 
 **Windows 安装包暂未发布。** 源码见 [GitHub](https://github.com/Wotrix/TongjiaIME) 和 [CNB](https://cnb.cool/NTZ-333/TongjiaIME)。
 
-键盘重排、长上下文和离线语音模型可从 [CNB](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/models-v1) 或 [GitHub](https://github.com/Wotrix/TongjiaIME/releases/tag/models-v1) 分包下载。模型包不含主词库和运行库，所需资源见[开发指南](DEVELOPMENT.md#模型)。
+默认键盘版可离线打字。需要离线语音时，在「设置 → 语音输入 → 本地」下载约 131 MB 的模型。完整版含离线语音和长上下文模型。
+
+开发用模型可从 [CNB](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/models-v1) 或 [GitHub](https://github.com/Wotrix/TongjiaIME/releases/tag/models-v1) 分包下载。模型包不含主词库和运行库，所需资源见[开发指南](DEVELOPMENT.md#模型)。
 
 ## 参与贡献
 

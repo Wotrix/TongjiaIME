@@ -731,6 +731,16 @@ impl SessionSlot {
         self.scroll_row = self.scroll_row.min(max_scroll);
     }
 
+    fn cycle_panel(&mut self, backwards: bool) {
+        let count = self.session.candidates().len().max(1);
+        let step = if backwards { count - 1 } else { 1 };
+        self.selected_index = (self.selected_index + step) % count;
+        if self.view == PopupView::ExpandedList {
+            let rows = build_expanded_rows(self.session.candidates());
+            self.ensure_selected_row_visible(&rows);
+        }
+    }
+
     /// 切入 5×6 展开面板：绝不一次性加载全词典，仅当当前已加载行数偏少时按需预拉 1 批（60 项）
     fn enter_expanded_list(&mut self) -> bool {
         self.view = PopupView::ExpandedList;
@@ -746,7 +756,7 @@ impl SessionSlot {
 
     /// 5×6 展开列表动态流式触底预加载：距离底部 ≤ 4 行时按需动态续拉下一批（60 项 ≈ 10 行）
     fn maybe_load_more_for_scroll(&mut self) -> bool {
-        if !self.session.has_more_candidates() {
+        if self.session.is_continuing() || self.session.is_reselecting() || !self.session.has_more_candidates() {
             return false;
         }
         let rows = build_expanded_rows(self.session.candidates());
@@ -3052,7 +3062,7 @@ impl TypingModels {
         if neural_disabled || std::env::var("TJ_DISABLE_NNLM").as_deref() == Ok("1") {
             self.nnlm = None;
         } else if self.nnlm.is_none() {
-            self.nnlm = NnlmModel::try_open_from_data_dir(&self.lm_dir, 2).map(Arc::new);
+            self.nnlm = NnlmModel::lazy_from_data_dir(&self.lm_dir, 2).map(Arc::new);
         }
         if !prefs.shuangpin.uses_table_bundle() {
             self.wubi = None;
@@ -4521,7 +4531,7 @@ impl ServiceCore {
                 let literal_commit = slot.view.commits_literal_text();
 
                 if slot.session.is_continuing() && !matches!(action,
-                    SpecialAction::TabToggleExpand | SpecialAction::Left | SpecialAction::Right
+                    SpecialAction::TabToggleExpand | SpecialAction::GridPrevOrCollapse | SpecialAction::Left | SpecialAction::Right
                     | SpecialAction::Up | SpecialAction::Down | SpecialAction::PageUp
                     | SpecialAction::PageDown | SpecialAction::Enter | SpecialAction::Escape
                     | SpecialAction::Backspace)
@@ -4630,7 +4640,10 @@ impl ServiceCore {
                         }
                     }
                     SpecialAction::Escape => {
-                        if let Some(index) = slot.session.cancel_continuation() {
+                        if slot.session.is_reselecting() {
+                            slot.reset_all_ui();
+                            slot.session.handle_escape()
+                        } else if let Some(index) = slot.session.cancel_continuation() {
                             slot.reset_all_ui();
                             slot.selected_index = index;
                             KeyOutcome::Consumed
@@ -4947,12 +4960,17 @@ impl ServiceCore {
                             // 符号面板中再按 Tab 顺次切换下一个分类（常用/Emoji/颜文字/标点/数学/序号/箭头/希腊）
                             slot.switch_symbol_cat(slot.symbol_cat + 1);
                             KeyOutcome::Consumed
-                        } else if slot.session.is_continuing() || slot.session.is_reselecting() {
-                            slot.selected_index = (slot.selected_index + 1) % snap_before.candidates.len().max(1);
+                        } else if slot.session.is_continuing() || slot.session.is_reselecting()
+                            || slot.view == PopupView::ExpandedList {
+                            slot.cycle_panel(false);
                             KeyOutcome::Consumed
                         } else if slot.session.is_composing() && !slot.view.is_overlay_panel() {
+                            // 首次 Tab 展开。没有可信续词时保持当前拼音和原候选。
                             if slot.session.begin_continuation(slot.selected_index) {
                                 slot.reset_all_ui();
+                                slot.view = PopupView::ExpandedList;
+                            } else {
+                                slot.enter_expanded_list();
                             }
                             KeyOutcome::Consumed
                         } else if slot.view.is_overlay_panel() {
@@ -5028,7 +5046,11 @@ impl ServiceCore {
                         }
                     }
                     SpecialAction::PageUp | SpecialAction::GridPrevOrCollapse => {
-                        if action == SpecialAction::GridPrevOrCollapse && slot.session.is_composing()
+                        if action == SpecialAction::GridPrevOrCollapse && (slot.view == PopupView::ExpandedList
+                            || slot.session.is_continuing() || slot.session.is_reselecting()) {
+                            slot.cycle_panel(true);
+                            KeyOutcome::Consumed
+                        } else if action == SpecialAction::GridPrevOrCollapse && slot.session.is_composing()
                             && !slot.session.is_reselecting() && !slot.view.is_overlay_panel()
                         {
                             slot.view = PopupView::SymbolPicker;
@@ -5277,6 +5299,7 @@ impl ServiceCore {
                 slot.input_rev = slot.input_rev.wrapping_add(1);
                 slot.update_input_target(host_hwnd, 0);
                 slot.reset_all_ui();
+                slot.view = PopupView::ExpandedList;
                 let snap = slot.session.snapshot();
                 let mut resp = self.attach_ui_less_candidates(
                     build_response(&snap, KeyOutcome::Consumed), &snap, slot);
@@ -11172,8 +11195,14 @@ fn spawn_neural_idle_worker(core: Arc<ServiceCore>) {
         .spawn(move || {
             while RUNNING.load(Ordering::SeqCst) {
                 thread::sleep(std::time::Duration::from_secs(15));
-                let model = core.models.read().unwrap().neural.clone();
-                if let Some(model) = model {
+                let (neural, nnlm) = {
+                    let models = core.models.read().unwrap();
+                    (models.neural.clone(), models.nnlm.clone())
+                };
+                if let Some(model) = nnlm {
+                    model.release_if_idle(std::time::Duration::from_secs(120));
+                }
+                if let Some(model) = neural {
                     model.release_if_idle(std::time::Duration::from_secs(300));
                 }
             }

@@ -1,4 +1,5 @@
 mod ndict;
+mod public;
 mod rime_yaml;
 
 use anyhow::{Context, Result};
@@ -854,6 +855,11 @@ fn run_calibrate_dict(
 fn main() -> Result<()> {
     let t0 = Instant::now();
     let args: Vec<String> = std::env::args().collect();
+
+    if args.get(1).is_some_and(|arg| arg == "--public") {
+        anyhow::ensure!(args.len() == 5, "usage: --public <rime-inputs> <data> <output>");
+        return public::compile(Path::new(&args[2]), Path::new(&args[3]), Path::new(&args[4]));
+    }
 
     if args.len() >= 6 && args[1] == "--calibrate-dict" {
         return run_calibrate_dict(

@@ -1,0 +1,43 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keyboard:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RUST_TEST_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Model and package checks
+        run: |
+          python scripts/test_fetch_models.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/installer/test-audit.py
+      - name: Build keyboard edition from public data
+        run: python scripts/build_dev.py
+      - name: Check context ranking and latency
+        run: python scripts/check_dev.py
+      - name: Shift, Tab and settings
+        run: |
+          $folder = Get-Content -Raw -Encoding utf8 target/dev-path.txt
+          $env:TJ_DATA_DIR = Join-Path $folder data
+          $env:ORT_DYLIB_PATH = Join-Path $folder onnxruntime.dll
+          cargo test --release --locked -p tj-win-tsf -p tj-settings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --release --locked -p tj-win-svc -- tab_

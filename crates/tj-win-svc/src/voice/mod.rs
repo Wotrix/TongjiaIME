@@ -202,6 +202,9 @@ impl VoiceController {
             candidates.push(PathBuf::from(env_dir));
         }
         candidates.push(self.data_dir.join("asr").join("x-asr"));
+        if let Some(dir) = tj_ipc::voice_package_dir() {
+            candidates.push(dir.join("x-asr"));
+        }
         if let Some(parent) = self.data_dir.parent() {
             candidates.push(parent.join("data").join("asr").join("x-asr"));
             if let Some(grand) = parent.parent() {

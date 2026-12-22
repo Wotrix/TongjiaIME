@@ -998,3 +998,9 @@ mod tests {
         server.join().unwrap();
     }
 }
+
+/// Writable model location shared by Settings and the per-user input service.
+pub fn voice_package_dir() -> Option<std::path::PathBuf> {
+    let root = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    root.is_absolute().then(|| root.join("Tongjia").join("models").join("voice-v1"))
+}

@@ -391,6 +391,43 @@ unsafe fn press_key(keys: &ITfKeyEventSink, ctx: &ITfContext, vk: usize, shift: 
 }
 
 #[test]
+fn deferred_mode_keeps_chinese_candidates_and_shift_switches_to_english() -> Result<()> {
+    with_game(|_, _, ctx, tid| unsafe {
+        let tip = TongjiaTextService::create();
+        let service = tip.cast_object_ref::<TongjiaTextService>()?;
+        let keys: ITfKeyEventSink = tip.cast()?;
+        let (pipe, worker) = fake_service();
+        {
+            let mut st = service.state.borrow_mut();
+            st.client_id = tid;
+            st.pipe = Some(pipe);
+            st.deferred_mode = true;
+            st.chinese_mode = true;
+            st.game_mode_guard = false;
+        }
+        windows::Win32::UI::Input::KeyboardAndMouse::SetKeyboardState(&[0; 256])?;
+        let test = |vk| keys.OnTestKeyDown(ctx, WPARAM(vk), LPARAM(0)).map(|b| b.as_bool());
+        assert!(test(0x4e)?);
+        assert!(service.state.borrow().deferred_buf.is_empty());
+        assert!(!test(0x10)?);
+        assert!(super::THREAD_SHIFT_HOOK.with(|h| h.borrow().shift_down));
+        let mut kb = [0; 256];
+        kb[0x10] = 0x80;
+        windows::Win32::UI::Input::KeyboardAndMouse::SetKeyboardState(&kb)?;
+        assert!(!test(0x41)?);
+        assert!(!super::THREAD_SHIFT_HOOK.with(|h| h.borrow().shift_down));
+        windows::Win32::UI::Input::KeyboardAndMouse::SetKeyboardState(&[0; 256])?;
+        super::handle_async_shift_tap(&service.state, &service.composition);
+        assert!(!service.state.borrow().chinese_mode);
+        assert!(!test(0x4e)?);
+        assert!(!test(9)?);
+        service.state.borrow_mut().pipe.take();
+        worker.join().unwrap();
+        Ok(())
+    })
+}
+
+#[test]
 fn tab_continuation_only_writes_to_the_verified_range() -> Result<()> {
     with_game(|chat, _, ctx, tid| unsafe {
         let tip = TongjiaTextService::create();
@@ -408,6 +445,11 @@ fn tab_continuation_only_writes_to_the_verified_range() -> Result<()> {
         });
         commit();
         press_key(&keys, ctx, 9, false)?;
+        assert!(keys.OnTestKeyDown(ctx, WPARAM(9), LPARAM(1<<30))?.as_bool());
+        assert!(keys.OnKeyDown(ctx, WPARAM(9), LPARAM(1<<30))?.as_bool());
+        assert!(keys.OnTestKeyUp(ctx, WPARAM(9), LPARAM(0))?.as_bool());
+        assert!(keys.OnKeyUp(ctx, WPARAM(9), LPARAM(0))?.as_bool());
+        assert!(!service.state.borrow().tab_owned);
         assert_position(chat, "今天", 2);
         press_key(&keys, ctx, 0x1b, false)?;
         assert_position(chat, "今天", 2);
@@ -438,7 +480,8 @@ fn tab_continuation_direct_pinyin_requires_unchanged_text() -> Result<()> {
                 let mut st = service.state.borrow_mut();
                 st.client_id = tid;
                 st.pipe = Some(pipe);
-                st.deferred_mode = true;
+                st.chinese_mode = false;
+            st.deferred_mode = true;
                 st.deferred_buf = "jintian".into();
                 st.deferred_last_key_at = Some(std::time::Instant::now());
             }
@@ -532,6 +575,7 @@ fn deferred_shift_space_keeps_caps_native_and_retries_guarded_writes() -> Result
         {
             let mut st = service.state.borrow_mut();
             st.client_id = tid;
+            st.chinese_mode = false;
             st.deferred_mode = true;
         }
         let (pipe, worker) = fake_service();
@@ -975,6 +1019,7 @@ fn fake_service() -> (PipeClient, std::thread::JoinHandle<Vec<bool>>) {
                     reply.kind = OutcomeKind::Commit;
                     reply.replace_expected = suffix_base.take();
                     reply.deferred_mode = reply.replace_expected.as_deref() == Some("jintian");
+                    reply.chinese_mode = !reply.deferred_mode;
                     reply.commit_text = Some(match reply.replace_expected.as_deref() {
                         Some("下午") => "下午一起",
                         Some("今天下午") => "今天下午一起",
@@ -991,7 +1036,7 @@ fn fake_service() -> (PipeClient, std::thread::JoinHandle<Vec<bool>>) {
                 }
                 IpcRequest::HandleSpecial {
                     action: tj_ipc::SpecialAction::CapsLockChanged { .. }, ..
-                } => reply.deferred_mode = true,
+                } => { reply.deferred_mode = true; reply.chinese_mode = false; },
                 IpcRequest::SetUiLess { ui_less, .. } => switches.push(ui_less),
                 IpcRequest::PollPendingCommit { .. } => {
                     reply.kind = OutcomeKind::Commit;

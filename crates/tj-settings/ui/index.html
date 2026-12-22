@@ -7640,11 +7640,16 @@
       </div>
 
       ${!isCloud && v.model_installed === false ? `
-      <div class="voice-conflict-banner">
-        <div class="voice-conflict-text">
-          <div class="voice-conflict-title">未检测到本地语音组件</div>
+      <div class="section-group">
+        <div class="card">
+          <div class="setting-row">
+            <div class="row-title">离线语音模型</div>
+            <div class="row-right">
+              <button type="button" class="btn btn-primary" id="btnDownloadVoice" aria-live="polite"
+                ${state.voiceDownload ? 'disabled' : ''}>${state.voiceDownload || '下载 · 131 MB'}</button>
+            </div>
+          </div>
         </div>
-        <button type="button" class="btn" id="btnRefreshVoiceStatus">刷新</button>
       </div>
       ` : ''}
 
@@ -9110,7 +9115,7 @@
       { tab: 'input', kw: '分号 引号 快选 第2 第3 候选 ; \'', title: '分号 / 引号快选 2、3 位', desc: '按 ; 选第 2 候选，按 \' 选第 3 候选', toggle: 'quick_select_semicolon' },
       { tab: 'input', kw: '空格 中英混排 盘古之白 留白', title: '中英文混排自动留白', desc: '中英文之间自动插入半角空格', toggle: 'auto_space' },
       { tab: 'input', kw: '繁体 简繁 通用繁体', title: '通用繁体输出', desc: '自动输出通用繁体中文', toggle: 'traditional_mode' },
-      { tab: 'input', kw: '免切换 延迟转换 shift 空格 space 右alt 直通英文 原地转换', title: '免切换延迟转换', desc: p.deferred_mode ? `已开启 · 触发键：${p.deferred_trigger_key === 'right_alt' ? '右 Alt' : 'Shift + 空格'}` : '默认直通英文，按触发键原地转中文', toggle: 'deferred_mode' },
+      { tab: 'input', kw: '免切换 延迟转换 shift 空格 space 右alt 直通英文 原地转换', title: '免切换延迟转换', desc: p.deferred_mode ? `已开启 · 触发键：${p.deferred_trigger_key === 'right_alt' ? '右 Alt' : 'Shift + 空格'}` : '英文模式下按触发键转中文', toggle: 'deferred_mode' },
       { tab: 'input', kw: '应用记忆 中英记忆 软件 进程 默认中文 英文 切换 共享 记住各应用的中英文状态 app', title: '应用中英记忆', desc: '', toggle: 'app_aware_mode' },
       { tab: 'input', kw: '游戏 全屏 防误触 shift wasd ctrl space uiless 延迟', title: '全屏游戏防误触保护', desc: '全屏游戏默认英文，禁单按 Shift 误切，支持 Ctrl+Space 切中英', toggle: 'game_mode_guard' },
       { tab: 'input', kw: '英文释义 单词 翻译', title: '英文单词候选释义', desc: '输入英文单词时附带简明中文释义', toggle: 'enable_en_gloss' },
@@ -9652,15 +9657,38 @@
       };
     }
 
-    // 刷新本地模型状态
-    const btnRefreshVoice = $('#btnRefreshVoiceStatus');
-    if (btnRefreshVoice) {
-      btnRefreshVoice.onclick = async () => {
-        const res = await rpc('voice_status', {});
-        if (res && res.ok && res.data) {
-          state.data.voice = res.data;
-          showToast(res.data.model_installed ? '已检测到本地语音模型' : '尚未检测到本地语音模型');
-          render();
+    const downloadVoice = $('#btnDownloadVoice');
+    if (downloadVoice) {
+      downloadVoice.onclick = async () => {
+        if (state.voiceDownload) return;
+        const update = label => {
+          state.voiceDownload = label;
+          const btn = $('#btnDownloadVoice');
+          if (btn) {
+            btn.disabled = Boolean(label);
+            btn.textContent = label || '下载 · 131 MB';
+          }
+        };
+        update('正在连接…');
+        const timer = setInterval(async () => {
+          const res = await rpc('update_progress').catch(() => null);
+          if (state.voiceDownload && res?.percent > 0) {
+            update(res.percent === 99 ? '正在校验…' : '下载中 ' + res.percent + '%');
+          }
+        }, 800);
+        try {
+          const result = await rpc('download_voice_model');
+          if (!result?.ok) throw new Error();
+          const status = await rpc('voice_status');
+          if (!status?.ok || !status.data?.model_installed) throw new Error();
+          state.data.voice = status.data;
+          showToast('离线语音已就绪');
+        } catch {
+          showToast('语音模型未就绪，请检查网络和磁盘空间后重试');
+        } finally {
+          clearInterval(timer);
+          update('');
+          if ($('#btnDownloadVoice')) render();
         }
       };
     }

@@ -638,11 +638,17 @@ fn pretokenize_byte_bpe(text: &str) -> Vec<String> {
     pieces
 }
 
+struct CachedSession {
+    model: Option<crate::ModelSession>,
+    last_use: std::time::Instant,
+    failed: bool,
+}
+
 pub struct NnlmModel {
     meta: NnlmMeta,
     tokenizer: NnlmTokenizer,
     intra: usize,
-    session: Mutex<crate::ModelSession>,
+    session: Mutex<CachedSession>,
     graph_path: PathBuf,
     source_path: PathBuf,
 }
@@ -659,12 +665,21 @@ impl NnlmModel {
     /// Env `TJ_NNLM_DIR` overrides the package ladder; `TJ_DISABLE_NNLM=1` disables entirely.
     /// Default order: `data_dir/neural/tons`, `data_dir/tons`, legacy `data_dir/neural`.
     pub fn try_open_from_data_dir(data_dir: &Path, threads: usize) -> Option<Self> {
+        Self::discover(data_dir, threads, false)
+    }
+
+    /// The desktop worker opens the graph on its first actual scoring request.
+    pub fn lazy_from_data_dir(data_dir: &Path, threads: usize) -> Option<Self> {
+        Self::discover(data_dir, threads, true)
+    }
+
+    fn discover(data_dir: &Path, threads: usize, lazy: bool) -> Option<Self> {
         if std::env::var("TJ_DISABLE_NNLM").ok().as_deref() == Some("1") {
             return None;
         }
         if let Some(env_dir) = std::env::var_os("TJ_NNLM_DIR") {
             let p = PathBuf::from(env_dir);
-            if let Some(m) = Self::try_open_dir(&p, threads) {
+            if let Some(m) = Self::from_dir(&p, threads, lazy).ok() {
                 return Some(m);
             }
         }
@@ -673,7 +688,7 @@ impl NnlmModel {
             data_dir.join("tons"),
             data_dir.join("neural"),
         ] {
-            if let Some(m) = Self::try_open_dir(dir, threads) {
+            if let Some(m) = Self::from_dir(&dir, threads, lazy).ok() {
                 return Some(m);
             }
         }
@@ -681,7 +696,10 @@ impl NnlmModel {
     }
 
     pub fn open_dir<P: AsRef<Path>>(dir: P, threads: usize) -> Result<Self, LmError> {
-        let dir = dir.as_ref();
+        Self::from_dir(dir.as_ref(), threads, false)
+    }
+
+    fn from_dir(dir: &Path, threads: usize, lazy: bool) -> Result<Self, LmError> {
         let meta_path = dir.join(NNLM_META_FILE);
         let meta_txt = std::fs::read_to_string(&meta_path)?;
         let mut meta: NnlmMeta = serde_json::from_str(&meta_txt)
@@ -741,7 +759,6 @@ impl NnlmModel {
             graph_path = source_path.clone();
         }
 
-        let env = crate::neural::ensure_ort_env(dir)?;
         let env_threads = std::env::var("TJ_NNLM_THREADS")
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
@@ -749,31 +766,17 @@ impl NnlmModel {
         let intra = env_threads
             .unwrap_or_else(|| threads.clamp(1, 2))
             .clamp(1, 8);
-        let builder = Session::builder(env)
-            .map_err(|e| LmError::InvalidFormat(format!("ort builder error: {e}")))?
-            .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(true).build()])
-            .map_err(|e| LmError::InvalidFormat(format!("ort cpu allocator: {e}")))?
-            .with_intra_threads(intra)
-            .map_err(|e| LmError::InvalidFormat(format!("ort intra_threads error: {e}")))?
-            .with_inter_threads(1)
-            .map_err(|e| LmError::InvalidFormat(format!("ort inter_threads error: {e}")))?
-            .with_config_entry("session.intra_op.allow_spinning", "0")
-            .map_err(|e| LmError::InvalidFormat(format!("ort intra_op config error: {e}")))?
-            .with_config_entry("session.inter_op.allow_spinning", "0")
-            .map_err(|e| LmError::InvalidFormat(format!("ort inter_op config error: {e}")))?;
-        let session = crate::ModelSession::open(builder, &source_path, Some(&graph_path))
-            .map_err(|e| {
-                LmError::InvalidFormat(format!(
-                    "ort load {} failed: {e}",
-                    graph_path.display()
-                ))
-            })?;
+        let session = if lazy { None } else {
+            Some(Self::open_graph(&source_path, &graph_path, intra)?)
+        };
 
         Ok(Self {
             meta,
             tokenizer,
             intra,
-            session: Mutex::new(session),
+            session: Mutex::new(CachedSession {
+                model: session, last_use: std::time::Instant::now(), failed: false,
+            }),
             graph_path,
             source_path,
         })
@@ -804,8 +807,57 @@ impl NnlmModel {
         &self.source_path
     }
 
+    fn open_graph(source_path: &Path, graph_path: &Path, intra: usize) -> Result<crate::ModelSession, LmError> {
+        let dir = graph_path.parent().unwrap_or(Path::new("."));
+        let env = crate::neural::ensure_ort_env(dir)?;
+        let builder = Session::builder(env)
+            .map_err(|e| LmError::InvalidFormat(format!("ort builder error: {e}")))?
+            .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(true).build()])
+            .map_err(|e| LmError::InvalidFormat(format!("ort cpu allocator: {e}")))?
+            .with_intra_threads(intra)
+            .map_err(|e| LmError::InvalidFormat(format!("ort intra_threads error: {e}")))?
+            .with_inter_threads(1)
+            .map_err(|e| LmError::InvalidFormat(format!("ort inter_threads error: {e}")))?
+            .with_config_entry("session.intra_op.allow_spinning", "0")
+            .map_err(|e| LmError::InvalidFormat(format!("ort intra_op config error: {e}")))?
+            .with_config_entry("session.inter_op.allow_spinning", "0")
+            .map_err(|e| LmError::InvalidFormat(format!("ort inter_op config error: {e}")))?;
+        let session = crate::ModelSession::open(builder, source_path, Some(graph_path))
+            .map_err(|e| {
+                LmError::InvalidFormat(format!(
+                    "ort load {} failed: {e}",
+                    graph_path.display()
+                ))
+            })?;
+
+        Ok(session)
+    }
+
+    fn active_session(&self) -> Option<std::sync::MutexGuard<'_, CachedSession>> {
+        let mut state = self.session.lock().ok()?;
+        if state.model.is_none() {
+            if state.failed && state.last_use.elapsed() < std::time::Duration::from_secs(60) {
+                return None;
+            }
+            state.model = Self::open_graph(&self.source_path, &self.graph_path, self.intra).ok();
+            state.failed = state.model.is_none();
+        }
+        state.last_use = std::time::Instant::now();
+        state.model.as_ref()?;
+        Some(state)
+    }
+
+    /// Never wait on a running inference or hold the cache lock while freeing ORT.
+    pub fn release_if_idle(&self, idle: std::time::Duration) -> bool {
+        let Ok(mut state) = self.session.try_lock() else { return false };
+        if state.last_use.elapsed() < idle { return false }
+        let old = state.model.take();
+        drop(state);
+        old.is_some()
+    }
+
     pub fn is_mapped(&self) -> bool {
-        self.session.lock().map(|s| s.is_mapped()).unwrap_or(false)
+        self.session.lock().is_ok_and(|s| s.model.as_ref().is_some_and(|m| m.is_mapped()))
     }
 
     fn encode_text(&self, text: &str) -> Vec<u32> {
@@ -859,7 +911,8 @@ impl NnlmModel {
             return Some(results);
         }
 
-        let mut guard = self.session.lock().ok()?;
+        let mut cached = self.active_session()?;
+        let guard = cached.model.as_mut()?;
         let c_start = prefix.len() + ctx_ids.len();
         let mut start = 0usize;
         while start < items.len() {
@@ -971,7 +1024,8 @@ impl NnlmModel {
         let t_ids = Tensor::from_array((vec![1usize, seq_len], ids)).ok()?;
         let t_mask = Tensor::from_array((vec![1usize, seq_len], vec![1i64; seq_len])).ok()?;
         let t_pos = Tensor::from_array((vec![1usize, 1usize], vec![pos as i64])).ok()?;
-        let mut guard = self.session.lock().ok()?;
+        let mut cached = self.active_session()?;
+        let guard = cached.model.as_mut()?;
         let outputs = guard
             .run(ort::inputs![
                 "input_ids" => t_ids,
@@ -1182,11 +1236,24 @@ mod tests {
         assert_eq!(model.meta().name, "tons");
         assert_eq!(model.tokenizer().kind(), NnlmTokenizerKind::WordPiece);
         assert!(model.is_mapped());
+        assert!(!model.release_if_idle(std::time::Duration::from_secs(120)));
+        assert!(model.release_if_idle(std::time::Duration::ZERO));
+        assert!(!model.is_mapped());
+        let model = NnlmModel::lazy_from_data_dir(Path::new(&dir), 2).unwrap();
+        assert!(!model.is_mapped());
         let scores = model
             .score_candidates("今天天气", &["不错".to_string(), "很好".to_string()])
             .unwrap();
         assert_eq!(scores.len(), 2);
         assert!(scores.iter().all(|s| s.is_valid()));
+        assert!(model.is_mapped());
+        let busy = model.session.lock().unwrap();
+        assert!(!model.release_if_idle(std::time::Duration::ZERO));
+        drop(busy);
+        assert!(model.release_if_idle(std::time::Duration::ZERO));
+        assert!(!model.release_if_idle(std::time::Duration::ZERO));
+        assert!(model.next_logits("今天天气", 3).is_some());
+        assert!(model.is_mapped());
     }
 
     #[test]

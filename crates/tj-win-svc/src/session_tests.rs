@@ -50,10 +50,12 @@ fn personal_learning_opt_in_and_selection_snapshot() {
 
 // 使用内存词库和独立会话，不连接已安装的服务或写入用户偏好。
 pub(super) fn test_core() -> Option<Arc<ServiceCore>> {
-    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let data = std::env::var_os("TJ_DATA_DIR").map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"));
     let dict = data.join("tongjia.tjdict");
     let lm = data.join("wanxiang-lts-zh-hans.gram");
     if !dict.exists() || !lm.exists() {
+        assert!(std::env::var_os("TJ_DATA_DIR").is_none(), "missing test dictionary or LTS model");
         return None;
     }
     Some(Arc::new(ServiceCore {
@@ -189,6 +191,24 @@ fn returning_to_chat_restores_its_learning_domain() {
 }
 
 #[test]
+fn tab_without_continuation_expands_and_esc_keeps_input() {
+    let Some(core) = test_core() else { return };
+    let sid = 811;
+    let special = |action| core.handle_request(IpcRequest::HandleSpecial {
+        session_id: sid, action, caret: None, host_hwnd: 0,
+    });
+    core.handle_request(IpcRequest::HandleChar {
+        session_id: sid, ch: 'z', shift_held: false, caret: None, host_hwnd: 0,
+    });
+    let preview = special(SpecialAction::TabToggleExpand);
+    assert!(preview.is_composing && preview.commit_text.is_none());
+    assert!(core.sessions.lock().unwrap()[&sid].view == PopupView::ExpandedList);
+    let exit = special(SpecialAction::Escape);
+    assert!(exit.is_composing);
+    assert!(core.sessions.lock().unwrap()[&sid].view == PopupView::Compact);
+}
+
+#[test]
 fn tab_continuation_preserves_composition_and_checks_previous_commit() {
     let Some(core) = test_core() else { return };
     let sid = 809u64;
@@ -209,6 +229,12 @@ fn tab_continuation_preserves_composition_and_checks_previous_commit() {
     let original = words();
     let preview = special(SpecialAction::TabToggleExpand);
     assert_eq!(preview.preedit, "今天");
+    assert!(core.sessions.lock().unwrap()[&sid].view == PopupView::ExpandedList);
+    let count = words().len();
+    special(SpecialAction::TabToggleExpand);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].selected_index, 1 % count);
+    special(SpecialAction::GridPrevOrCollapse);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].selected_index, 0);
     assert!(preview.is_composing && preview.commit_text.is_none());
     assert!(words().iter().any(|w| w == "下午"), "{:?}", words());
     assert!(special(SpecialAction::Escape).is_composing);

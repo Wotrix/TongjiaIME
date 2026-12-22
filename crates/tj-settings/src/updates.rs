@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 use windows::core::PCWSTR;
 use windows::Win32::Networking::WinHttp::*;
 
+pub(super) mod voice;
+static DOWNLOAD: Mutex<()> = Mutex::new(());
 const SOURCES: &str = include_str!("../../../updates/sources.json");
 const LIMIT: usize = 32 * 1024;
 
@@ -260,14 +262,14 @@ fn stream(
             if read == 0 {
                 return (!matches!(kind, Request::Probe(_))).then_some(());
             }
-            if received == 0 && matches!(kind, Request::Probe(_)) && chunk[0] != b'M' {
-                return None;
-            }
-            received += u64::from(read);
             if let Request::Probe(n) = kind {
-                if received >= n {
+                let count = (n - received).min(u64::from(read));
+                accept(&chunk[..count as usize])?;
+                received += count;
+                if received == n {
                     return Some(());
                 }
+                continue;
             }
             accept(&chunk[..read as usize])?;
         }
@@ -314,6 +316,10 @@ struct Asset {
 
 impl Source {
     fn asset(&self, release: &Release) -> Option<Asset> {
+        self.named_asset(&format!("v{}", release.version), &release.file)
+    }
+
+    fn named_asset(&self, tag: &str, file: &str) -> Option<Asset> {
         self.endpoint()?;
         let (host, part) = match self.provider.as_str() {
             "github" => ("github.com", "releases"),
@@ -322,10 +328,7 @@ impl Source {
         };
         Some(Asset {
             host,
-            path: format!(
-                "/{}/{part}/download/v{}/{}",
-                self.repository, release.version, release.file
-            ),
+            path: format!("/{}/{part}/download/{tag}/{file}", self.repository),
         })
     }
 }
@@ -429,12 +432,13 @@ pub(super) fn check() -> String {
 }
 
 // The first complete sample wins. A server which rejects Range can still be a fallback.
-fn fastest_first(sources: &mut [Asset], sample: impl Fn(&Asset) -> bool + Copy + Send + 'static) {
+fn fastest_first(sources: &mut [Asset], sample: impl Fn(&Asset) -> bool + Clone + Send + 'static) {
     if sources.len() < 2 {
         return;
     }
     let (tx, rx) = mpsc::channel();
     for (i, source) in sources.iter().cloned().enumerate() {
+        let sample = sample.clone();
         let tx = tx.clone();
         std::thread::spawn(move || {
             if sample(&source) {
@@ -504,6 +508,9 @@ fn save(
             && format!("{:x}", hasher.finalize()) == item.sha256
             && file.sync_all().is_ok();
         drop(file);
+        if verified && item.edition == "voice" {
+            return fs::rename(tmp, dest).ok();
+        }
         if verified {
             // Preserve the Windows internet zone and never replace an existing file.
             let from = super::to_wide(tmp.to_str()?);
@@ -525,6 +532,7 @@ fn save(
 
 pub(super) fn download(payload: &str) -> String {
     let run = || -> Option<()> {
+        let _guard = DOWNLOAD.try_lock().ok()?;
         let requested: Value = serde_json::from_str(payload).ok()?;
         let mut plan = PENDING.lock().ok()?.take()?;
         if requested["version"] != plan.release.version {
@@ -533,7 +541,15 @@ pub(super) fn download(payload: &str) -> String {
         PROGRESS.store(0, Ordering::Relaxed);
         let n = SAMPLE.min(plan.release.size);
         fastest_first(&mut plan.mirrors, move |src| {
-            stream(src.host, &src.path, Request::Probe(n), |_| Some(())).is_some()
+            let mut first = true;
+            stream(src.host, &src.path, Request::Probe(n), |bytes| {
+                if first && bytes.first() != Some(&b'M') {
+                    return None;
+                }
+                first = false;
+                Some(())
+            })
+            .is_some()
         });
         save(&plan, &downloads()?, |src, write| {
             stream(src.host, &src.path, Request::File, write)

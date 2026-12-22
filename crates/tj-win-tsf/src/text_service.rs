@@ -79,6 +79,9 @@ fn note_shift_key_down(is_repeat: bool) {
     THREAD_SHIFT_HOOK.with(|cell| {
         let mut h = cell.borrow_mut();
         if !is_repeat && !h.shift_down {
+            if [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|vk| is_key_down(vk.0)) {
+                return;
+            }
             // 消费掉按下 Shift 之前的鼠标按键 bit0 历史位，确保后续只检测 Shift 按下期间的新点击
             unsafe {
                 let _ = GetAsyncKeyState(VK_LBUTTON.0 as i32);
@@ -124,7 +127,8 @@ fn try_fire_shift_tap(fallback_hwnd: isize) {
             let alt = GetAsyncKeyState(VK_MENU.0 as i32) as u16;
             let lwin = GetAsyncKeyState(VK_LWIN.0 as i32) as u16;
             let rwin = GetAsyncKeyState(VK_RWIN.0 as i32) as u16;
-            ((l | r | m | ctrl | alt | lwin | rwin) & 0x8001) != 0
+            // Ctrl 等按键的低位可能来自之前的快捷键，不能用来否决本次单按。
+            ((l | r | m) & 0x8001) != 0 || ((ctrl | alt | lwin | rwin) & 0x8000) != 0
         };
         if mouse_or_mod_used {
             return 0;
@@ -247,7 +251,7 @@ struct InnerState {
     in_password_field: bool,
     caps_on: bool,
     is_composing: bool,
-    shift_alone_candidate: bool,
+    tab_owned: bool,
     last_caret: Option<CaretRect>,
     input_attr_atom: u32,
     /// 刚上屏中文词的剩余待退格字数与 8 秒有效期（用于「误选后立刻退格删光」无感自动降权）
@@ -263,6 +267,11 @@ struct InnerState {
 }
 
 impl InnerState {
+    // 免切换只增强英文直输，中文侧仍正常组词。
+    fn deferred_active(&self) -> bool {
+        self.deferred_mode && !self.chinese_mode && !self.in_password_field
+    }
+
     fn clear_deferred(&mut self) {
         self.deferred_buf.clear();
         self.deferred_converted_text = None;
@@ -277,6 +286,14 @@ impl InnerState {
     }
 
     fn update_mode(&mut self, resp: &IpcResponse) {
+        if self.chinese_mode != resp.chinese_mode {
+            self.clear_deferred();
+            self.recent_range = Rc::default();
+            self.bare_prefix.clear();
+            self.personal_hint_suffix = None;
+            self.continuing = false;
+            self.reselecting = false;
+        }
         self.chinese_mode = resp.chinese_mode;
         self.chinese_punctuation = resp.chinese_punctuation;
         self.traditional_mode = resp.traditional_mode;
@@ -560,7 +577,7 @@ fn handle_reselect_response(
         st.reselecting = false;
         st.is_composing = false;
         let continuing = std::mem::take(&mut st.continuing);
-        if changed && st.deferred_mode {
+        if changed && st.deferred_active() {
             if continuing {
                 st.clear_deferred();
             } else {
@@ -686,7 +703,7 @@ fn handle_async_shift_tap(
     state: &Rc<RefCell<InnerState>>,
     composition: &Rc<RefCell<Option<ITfComposition>>>,
 ) {
-    if state.borrow().deferred_mode {
+    if state.borrow().in_password_field {
         return;
     }
     handle_mode_action(state, composition, SpecialAction::ShiftTap);
@@ -821,7 +838,7 @@ impl TongjiaTextService {
                 in_password_field: false,
                 caps_on: is_caps_lock_on(),
                 is_composing: false,
-                shift_alone_candidate: false,
+                tab_owned: false,
                 last_caret: None,
                 input_attr_atom: 0,
                 recent_commit_chars_left: 0,
@@ -1528,6 +1545,7 @@ impl TongjiaTextService_Impl {
         let (changed, trad, lb_handle) = {
             let mut st = self.state.borrow_mut();
             let c = st.chinese_mode != want_cn;
+            if c { st.clear_deferred(); }
             st.chinese_mode = want_cn;
             st.caps_on = caps;
             (
@@ -1690,7 +1708,15 @@ impl ITfKeyEventSink_Impl for TongjiaTextService_Impl {
         lparam: LPARAM,
     ) -> Result<BOOL> {
         guard_com("OnTestKeyDown", BOOL(0), || {
-            self.on_test_key_down_inner(pic, wparam, lparam)
+            let tab = wparam.0 as u16 == VK_TAB.0;
+            if tab && is_key_repeat(lparam) && self.state.borrow().tab_owned {
+                return Ok(BOOL(1));
+            }
+            let result = self.on_test_key_down_inner(pic, wparam, lparam)?;
+            if tab {
+                self.state.borrow_mut().tab_owned = result.as_bool();
+            }
+            Ok(result)
         })
     }
 
@@ -1701,7 +1727,11 @@ impl ITfKeyEventSink_Impl for TongjiaTextService_Impl {
         lparam: LPARAM,
     ) -> Result<BOOL> {
         guard_com("OnKeyDown", BOOL(0), || {
-            self.on_key_down_inner(pic, wparam, lparam)
+            let owned = wparam.0 as u16 == VK_TAB.0 && self.state.borrow().tab_owned;
+            if owned && is_key_repeat(lparam) { return Ok(BOOL(1)); }
+            // 已拦截的 Tab 不能因为二次范围检查失败或服务断开再切走焦点。
+            let result = self.on_key_down_inner(pic, wparam, lparam)?;
+            Ok(BOOL::from(owned || result.as_bool()))
         })
     }
 
@@ -1712,6 +1742,9 @@ impl ITfKeyEventSink_Impl for TongjiaTextService_Impl {
         lparam: LPARAM,
     ) -> Result<BOOL> {
         guard_com("OnTestKeyUp", BOOL(0), || {
+            if wparam.0 as u16 == VK_TAB.0 {
+                return Ok(BOOL::from(self.state.borrow().tab_owned));
+            }
             self.on_test_key_up_inner(pic, wparam, lparam)
         })
     }
@@ -1722,7 +1755,12 @@ impl ITfKeyEventSink_Impl for TongjiaTextService_Impl {
         _wparam: WPARAM,
         _lparam: LPARAM,
     ) -> Result<BOOL> {
-        guard_com("OnKeyUp", BOOL(0), || Ok(BOOL(0)))
+        guard_com("OnKeyUp", BOOL(0), || {
+            if _wparam.0 as u16 == VK_TAB.0 {
+                return Ok(BOOL::from(std::mem::take(&mut self.state.borrow_mut().tab_owned)));
+            }
+            Ok(BOOL(0))
+        })
     }
 
     fn OnPreservedKey(
@@ -1740,6 +1778,8 @@ impl TongjiaTextService_Impl {
         self.state.borrow_mut().auto_pair_armed = Rc::default();
         if !fforeground.as_bool() {
             let mut st = self.state.borrow_mut();
+            st.tab_owned = false;
+            st.clear_deferred();
             st.recent_range = Rc::default();
             if st.reselecting { st.is_composing = false; st.reselecting = false; st.continuing = false; }
         }
@@ -1794,12 +1834,24 @@ impl TongjiaTextService_Impl {
         let (deferred_on, trigger_key, in_pwd_now, composing_now) = {
             let st = self.state.borrow();
             (
-                st.deferred_mode,
+                st.deferred_active(),
                 st.deferred_trigger_key,
                 st.in_password_field,
                 st.is_composing,
             )
         };
+
+        if is_shift_vk(vk) {
+            let guard = self.state.borrow().game_mode_guard;
+            if in_pwd_now || (guard && is_fullscreen_game_active()) {
+                cancel_shift_alone();
+                return Ok(BOOL(0));
+            }
+            let was_down = ((lparam.0 as usize) & (1usize << 30)) != 0;
+            note_shift_key_down(was_down);
+            return Ok(BOOL(0));
+        }
+        cancel_shift_alone();
 
         // 仅在本输入法刚写入的位置试探续词。无建议时 Tab 仍交给宿主。
         if vk == VK_TAB.0 && !composing_now && !in_pwd_now
@@ -1841,15 +1893,14 @@ impl TongjiaTextService_Impl {
             }
         }
         if reselect_shortcut(vk) && !composing_now && !in_pwd_now {
-            cancel_shift_alone();
-            self.state.borrow_mut().shift_alone_candidate = false;
             return Ok(BOOL::from(pic.as_ref().is_some_and(|ctx|
                 check_mark(&self.state, &self.composition, ctx, None))));
         }
-        if !is_shift_vk(vk) && !matches!(vk, 0x11 | 0xa2 | 0xa3) {
+        if !matches!(vk, 0x11 | 0xa2 | 0xa3) {
             let preview = self.state.borrow().reselecting;
             if preview {
-                if reselect_shortcut(vk) { return Ok(BOOL(1)) }
+                if reselect_shortcut(vk) || (vk == VK_TAB.0 && !is_key_down(VK_CONTROL.0)
+                    && !is_key_down(VK_MENU.0)) { return Ok(BOOL(1)) }
                 if !is_key_down(VK_CONTROL.0) && !is_key_down(VK_MENU.0) && !is_key_down(VK_SHIFT.0)
                     && (matches!(vk, 0x31..=0x39 | 0x1b | 0x20 | 0x0d | 0x09 | 0x21..=0x22 | 0x25..=0x28)
                         || (vk == VK_BACK.0 && self.state.borrow().continuing))
@@ -1884,18 +1935,13 @@ impl TongjiaTextService_Impl {
         // 免切换延迟转换模式（UnimeType 式）：
         // 默认所有按键 100% 原生直通不弹窗；仅内存维护最近 64 字符缓冲，按触发键原地转中文 / 连按切词 / Esc 还原
         if deferred_on && !in_pwd_now && !composing_now && vk != VK_CAPITAL.0 {
-            cancel_shift_alone();
-            self.state.borrow_mut().shift_alone_candidate = false;
-
             let is_trigger = is_deferred_trigger_vk(vk, lparam, trigger_key);
             let ctrl = is_key_down(VK_CONTROL.0);
             let left_alt = is_key_down(VK_MENU.0) && !is_right_alt_vk(vk, lparam);
 
-            // Ctrl+Space / Ctrl+. / Ctrl+Shift+F 仍保留给全局功能快捷键
+            // 英文时仅接管 Ctrl+Space，保留编辑器的 Ctrl+. 和 Ctrl+Shift+F。
             let shift_now = is_key_down(VK_SHIFT.0);
-            if ctrl
-                && !left_alt
-                && ((!shift_now && vk == VK_SPACE.0) || vk == 0xBE || (shift_now && vk == 0x46))
+            if ctrl && !left_alt && !shift_now && vk == VK_SPACE.0
             {
                 let mut st = self.state.borrow_mut();
                 st.deferred_buf.clear();
@@ -1922,10 +1968,6 @@ impl TongjiaTextService_Impl {
                 return Ok(BOOL(0));
             }
 
-            // 修饰键（纯 Shift 除外）或快捷键组合 -> 立即清空缓冲区并原生放行
-            if is_shift_vk(vk) {
-                return Ok(BOOL(0));
-            }
             if ctrl || left_alt {
                 let mut st = self.state.borrow_mut();
                 st.deferred_buf.clear();
@@ -1983,21 +2025,6 @@ impl TongjiaTextService_Impl {
             }
             return Ok(BOOL(0));
         }
-
-        if is_shift_vk(vk) {
-            let guard = self.state.borrow().game_mode_guard;
-            if guard && is_fullscreen_game_active() {
-                cancel_shift_alone();
-                self.state.borrow_mut().shift_alone_candidate = false;
-                return Ok(BOOL(0));
-            }
-            let was_down = ((lparam.0 as usize) & (1usize << 30)) != 0;
-            note_shift_key_down(was_down);
-            self.state.borrow_mut().shift_alone_candidate = true;
-            return Ok(BOOL(0));
-        }
-        cancel_shift_alone();
-        self.state.borrow_mut().shift_alone_candidate = false;
 
         if vk == VK_CAPITAL.0 {
             let caps = is_caps_lock_on();
@@ -2447,7 +2474,7 @@ impl TongjiaTextService_Impl {
             let (deferred_on, trigger_key, in_pwd_now, composing_now) = {
                 let st = self.state.borrow();
                 (
-                    st.deferred_mode,
+                    st.deferred_active(),
                     st.deferred_trigger_key,
                     st.in_password_field,
                     st.is_composing,
@@ -2819,11 +2846,6 @@ impl TongjiaTextService_Impl {
         // 二级兜底通道：与线程内 WH_KEYBOARD 钩子共用去重状态，任意通道先到即异步投递 WM_APP_SHIFT_TAP，
         // 严格保证只切换 1 次，且在消息循环顶层安全提交打字态（不受 OnTestKeyUp 只读锁限制）！
         if is_shift_vk(vk) {
-            self.state.borrow_mut().shift_alone_candidate = false;
-            if self.state.borrow().deferred_mode {
-                cancel_shift_alone();
-                return Ok(BOOL(0));
-            }
             let guard = self.state.borrow().game_mode_guard;
             if guard && is_fullscreen_game_active() {
                 cancel_shift_alone();

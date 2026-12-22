@@ -4,9 +4,20 @@
 
 [贡献指南](CONTRIBUTING.md) · [输入与排序架构](ARCHITECTURE.md) · [路线图](ROADMAP.md)
 
-## 本地验证
+## 独立构建
 
-使用 Windows 10 / 11 x64、Rust MSVC 工具链、Visual Studio C++ 构建工具和 WebView2。模型下载与打包工具需要 Python 3.11 或更高版本。
+在 Windows x64 安装 Rust MSVC、Visual Studio C++ 构建工具、WebView2 和 Python 3.11+，在仓库根目录运行以下命令。
+
+```powershell
+python -X utf8 scripts/build_dev.py
+python -X utf8 scripts/check_dev.py
+```
+
+首条命令下载并校验雾凇拼音、万象 LTS、运行库和键盘模型，用 `tj-dict-compiler --public` 合并项目词表，输出到独立的 `target/dev-keyboard-*`。脚本不会注册输入法或修改 `dist`。用 `--edition full` 加入长上下文和语音，用 `--gram <文件路径>` 指定本机已有的 LTS 文件。手动指定的文件由开发者自行确认版本。缓存位于 `target/bootstrap-cache`，上游文件变化时先复核版本与摘要。
+
+第二条命令用 `target/dev-path.txt` 指向的最近一次成功构建评测上下文。公开词库与发布版词库不同。[Windows CI](.github/workflows/windows-ci.yml) 要求神经重排正常加载，三组用例合计首选命中率至少 95%，每组 P95 不超过 100 毫秒。这个上限用于筛查共享机器上的严重退化。发布版仍单独检查逐键延迟和完整排序基线。
+
+## 本地验证
 
 ```powershell
 cargo check --workspace --release --locked
@@ -14,7 +25,7 @@ cargo test --locked --release -p tj-settings
 python -X utf8 scripts/installer/test-audit.py
 ```
 
-离线打包还需 Python 3.11 及以上、Inno Setup 6、Cargo 缓存及对应模型。运行 `.\scripts\build_beta.ps1 -Edition keyboard` 或 `.\scripts\build_beta.ps1 -Edition full`。脚本只在隔离目录测试安装，不切换系统输入法。
+离线打包还需 Python 3.11 及以上、Inno Setup 6、Cargo 缓存及对应模型。默认运行 `.\scripts\build_beta.ps1` 生成键盘版，完整版加 `-Edition full`。脚本只在隔离目录测试安装，不切换系统输入法。
 
 ## 模型
 
@@ -32,7 +43,7 @@ python scripts/test_fetch_models.py
 
 [模型清单](updates/models.json) 固定发布标签、各包的大小、完整 SHA-256、前 512 KiB 的 SHA-256 和解压文件摘要。每次发布新模型使用新标签与文件名，随包保留授权、语料署名和模型元数据。先将 ZIP 和校验值上传至 CNB，在 GitHub 建立同名模型发布页并附校验值。更新清单后可在 GitHub Actions 手动运行 [Mirror model packs from CNB](.github/workflows/mirror-models.yml)，仅补齐缺少的模型 ZIP，同名附件冲突时停止。
 
-实际打包仍需单独准备 `data/tongjia.tjdict`、[万象 LTS](https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS) 的 `data/wanxiang-lts-zh-hans.gram`、ONNX Runtime、LightGBM 等资源。完整清单见 [package.py](scripts/installer/package.py)。现有词典编译器依赖旧工作区的原始数据，单独克隆本仓库无法直接重建该词典。
+发布版打包仍需单独准备 `data/tongjia.tjdict`、[万象 LTS](https://github.com/amzxyz/rime-wanxiang-data/releases/tag/LTS) 的 `data/wanxiang-lts-zh-hans.gram`、ONNX Runtime、LightGBM 等资源。完整清单见 [package.py](scripts/installer/package.py)。发布版词典使用旧工作区的校准数据。独立开发构建可直接从本仓库和公开数据生成自己的词典。
 
 ## 注册或卸载开发版
 

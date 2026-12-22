@@ -65,6 +65,7 @@ Copyright © 2026 Wotrix & Tongjia IME Contributors.\
 | :--- | :--- | :--- | :--- |
 | **[万象词库](https://github.com/amzxyz/rime-wanxiang-data/blob/main/LICENSE-SCOPE.md)** | amzxyz | CC-BY-4.0（限上游声明范围） | 词库和拼音数据 |
 | **[万象 LTS 统计语言模型](https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS)** | amzxyz | 以模型上游声明为准 | `wanxiang-lts-zh-hans.gram` 需单独准备，未纳入桐家模型包 |
+| [雾凇拼音](https://github.com/iDvel/rime-ice/tree/a324536f15d62f0f46315c4ee93f58d01d294342) 的 `8105`、`41448`、`base`、`ext` 与 `en` 词表 | iDvel 及贡献者 | GPL-3.0 | 开发构建合并去重并校准词频。许可保存在开发目录的 `rime-ice-LICENSE.txt` |
 | **雾凇拼音 `radical_pinyin`** | iDvel（Dvel） | GPL-3.0 | U 模式万字级拆字词表（`data/umode_radicals.tsv`） |
 | **CyIME 分类词库（`cell_dictionaries`）** | Cyletix | GPL-3.0 | 6 大可选垂直分类词库（`data/cell_dicts/*.dict.yaml`） |
 | **Rime 五笔 86（`rime-wubi`）** | Rime（lotem）；码表源自 `ibus-table` | LGPL-3.0 | 五笔 86 码表（`data/wubi/wubi86.dict.yaml`） |
