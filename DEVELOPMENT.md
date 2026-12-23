@@ -73,6 +73,8 @@ python scripts/test_fetch_models.py
 
 ## 更新源
 
+CNB 的 Beta 2 测试包沿用 `updates/windows-x64.json` 格式，新增独立的 `windows-x64.sig`。清单与签名必须同步发布，不能修改已签名文件的换行。Beta 2 可从设置中确认安装。以下说明针对仓库中较早的源码构建。
+
 [来源配置](updates/sources.json) 编译进设置程序。手动检查会并行读取 GitHub 与 CNB 的 [Windows x64 清单](updates/windows-x64.json)。GitHub 首选仓库 ID 接口，限流或返回无效时回退到同仓库的原始文件。只有版本、安装类型、文件名、大小和 SHA-256 一致的来源参与同一文件的测速。
 
 发布新版本时，先统一工作区版本号，再校验签名和准备发布资产。下列命令在本地根据已生成的两个目录预览清单，校验文件名、字节数和 SHA-256。它不上传文件，也不会修改在线清单。

@@ -73,9 +73,9 @@
 
 ## 下载
 
-**Windows 安装包暂未发布。** 源码见 [GitHub](https://github.com/Wotrix/TongjiaIME) 和 [CNB](https://cnb.cool/NTZ-333/TongjiaIME)。
+[Windows x64 · 1.0.1 Beta 2](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/v1.0.1-beta.2) · 在线安装，测试包未做 Windows 代码签名。 源码见 [GitHub](https://github.com/Wotrix/TongjiaIME) 和 [CNB](https://cnb.cool/NTZ-333/TongjiaIME)。
 
-默认键盘版可离线打字。需要离线语音时，在「设置 → 语音输入 → 本地」下载约 131 MB 的模型。完整版含离线语音和长上下文模型。
+完整版默认下载全部模型，键盘版默认仅下载打字资源。Beta 1 用户请在「更新和反馈」手动检查，下载后打开安装包。Beta 2 起可在打开设置时检查，点击「立即安装」更新。
 
 开发用模型可从 [CNB](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/models-v1) 或 [GitHub](https://github.com/Wotrix/TongjiaIME/releases/tag/models-v1) 分包下载。模型包不含主词库和运行库，所需资源见[开发指南](DEVELOPMENT.md#模型)。
 

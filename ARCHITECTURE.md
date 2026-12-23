@@ -4,6 +4,10 @@
 
 [输入方案与快捷键](README.md#功能) · [模型与运行依赖](DEVELOPMENT.md#模型) · [本地个性化重排](docs/architecture/local-learning.md)
 
+## Windows Beta 2 更新
+
+已发布的设置程序使用内置公钥验证版本清单，下载后再次校验安装包。在线安装器按原有选择复用校验一致的词典与模型。个人数据不参与更新分发。下文描述当前仓库源码。
+
 ## 全拼漏键复核
 
 `tj-decoder` 在限定的全拼长度内只查长一个字母的整词，并回查读音，过滤不满足单次漏键的结果。`tj-session/src/recovery.rs` 结合原拼、个人选择和候选可信度决定首屏位置。回归脚本 `scripts/ranking_stress.py` 分开统计正确输入、重键、漏键、换位、邻键和语境，独立样例只作验证。
