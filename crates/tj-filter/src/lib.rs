@@ -2,12 +2,22 @@ pub mod composer;
 pub mod engloss;
 pub mod format;
 pub mod lunar;
-mod calibration;
 mod families;
 mod quality;
+mod display_quality;
+mod compact;
+mod guesses;
+pub use compact::compact_page_size;
+pub use guesses::finalize_pinyin;
+#[doc(hidden)]
+pub mod quality_features;
+mod mixed_initials;
+mod chat_initials;
+mod compound;
 mod context;
 pub use context::supports_deferred_initials;
 mod neural;
+mod neural_policy;
 pub mod nnlm_fusion;
 mod slots;
 pub mod s2t;
@@ -15,7 +25,7 @@ pub mod umode;
 pub mod vmode;
 
 pub use composer::{CandidateComposer, ComposeContext, ComposerPolicy};
-pub use neural::NeuralRerankPolicy;
+pub use neural_policy::NeuralRerankPolicy;
 
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
@@ -1140,7 +1150,7 @@ pub(crate) fn prune_single_char_spliced_sentences(
     });
 }
 
-/// 神经重排与校准之后的后验置信度收敛（输入越长、信息熵越低、候选越精简聚焦）：
+/// 神经重排之后的后验置信度收敛（输入越长、信息熵越低、候选越精简聚焦）：
 /// - 仅针对 `input_len >= 10` 且 Top-1 为零错零简拼的高置信全覆盖长句（`>= 4` 字）触发；
 /// - 依据最终融合总分与神经原分，按长度梯度收紧分差窗口，淘汰已被模型判定明显落后的拼凑废句；
 /// - 保护置顶词、用户词、表情/动作项、英文词、前缀逃生口、分差相近（<=4.5）及高神经分备选，绝不误杀合理同音句；

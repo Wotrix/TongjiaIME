@@ -1,6 +1,103 @@
 use super::*;
 
 #[test]
+fn candidate_motion_defaults_on_and_respects_saved_off() {
+    let path = std::env::temp_dir().join(format!("tj-motion-{}.ini", std::process::id()));
+    std::fs::write(&path, "shuangpin=xiaohe\n").unwrap();
+    let mut prefs = load_prefs(&path);
+    assert_eq!(prefs.candidate_motion, "on");
+    let mut anim = PopupAnimState::new();
+    anim.show(&prefs.candidate_motion);
+    assert!(anim.needs_tick(&prefs.candidate_motion));
+    let initial = anim.reveal_t;
+    assert!(anim.step(&prefs.candidate_motion));
+    assert!(anim.reveal_t > initial);
+    let after_step = anim.reveal_t;
+    anim.show(&prefs.candidate_motion);
+    assert_eq!(anim.reveal_t, after_step);
+    for _ in 0..64 {
+        anim.step(&prefs.candidate_motion);
+    }
+    assert!(!anim.needs_tick(&prefs.candidate_motion));
+
+    let first = RECT { left: 4, top: 4, right: 68, bottom: 36 };
+    let next = RECT { left: 72, top: 4, right: 126, bottom: 36 };
+    anim.sync_pill(first, false, 0, &prefs.candidate_motion);
+    anim.sync_pill(next, false, 0, &prefs.candidate_motion);
+    assert!(anim.needs_tick(&prefs.candidate_motion));
+    anim.step(&prefs.candidate_motion);
+    assert!(anim.pill_x > 4.0 && anim.pill_x < 72.0);
+
+    prefs.candidate_motion = "off".into();
+    save_prefs(&path, &prefs);
+    let saved = load_prefs(&path);
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(saved.candidate_motion, "off");
+    anim.reset_hidden();
+    anim.show(&saved.candidate_motion);
+    assert_eq!(anim.reveal_t, 1.0);
+    assert!(!anim.needs_tick(&saved.candidate_motion));
+    anim.sync_pill(first, false, 0, &saved.candidate_motion);
+    assert_eq!(anim.sync_pill(next, false, 0, &saved.candidate_motion).0, 72.0);
+}
+
+#[test]
+fn reveal_keeps_light_and_dark_backgrounds_stable() {
+    for surface in [0xfffc_fcff, 0xff20_2024] {
+        let mut pixels = [surface, 0x0080_8080];
+        unsafe { finish_opaque_frame(pixels.as_mut_ptr(), 2, 1, Some((surface, 0.14))) }
+        assert_eq!(pixels[0], surface);
+        assert_eq!(pixels[1] >> 24, 255);
+        let value = pixels[1] & 255;
+        assert!(value > 128.min(surface & 255) && value < 128.max(surface & 255));
+        pixels[1] = 0x0080_8080;
+        unsafe { finish_opaque_frame(pixels.as_mut_ptr(), 2, 1, Some((surface, 1.0))) }
+        assert_eq!(pixels[1], 0xff80_8080);
+    }
+}
+
+#[test]
+fn fresh_windows_profile_prioritizes_typing_and_optional_features_stay_off() {
+    let p = UserPrefs::default();
+    assert_eq!(p.shuangpin.as_key(), "full");
+    assert_eq!(p.typo_level.as_key(), "standard");
+    assert!(p.auto_pair_punctuation && p.auto_number_punct && p.app_aware_mode);
+    assert!(p.enable_mixed_english && p.enable_auto_adapt && p.enable_neural_rerank);
+    assert!(p.enable_backspace_revert && p.game_mode_guard && p.enable_smart_format);
+    assert!(!p.enable_local_learning && !p.deferred_mode && !p.fuzzy_enabled);
+    assert!(p.enable_emoji_hint && p.enable_kaomoji_hint);
+    assert!(!p.enable_datetime_shortcut && !p.enable_offline_translate);
+    assert!(!p.show_toolbar && p.auto_update && !p.clipboard_history_enabled);
+    assert!(p.auto_space && !p.show_correction_pinyin);
+    assert!(!p.voice_enabled && !p.voice_other_ime_enabled && !p.voice_quick_phrases);
+    assert!(!p.voice_ai_polish && !p.voice_lookup_enabled && !p.voice_selection_rewrite);
+    assert_eq!(p.voice_engine, "local");
+}
+
+#[test]
+fn install_seeds_and_legacy_prefs_keep_their_explicit_choices() {
+    let path = std::env::temp_dir().join(format!("tj-prefs-policy-{}.ini", std::process::id()));
+    std::fs::write(&path, "shuangpin=xiaohe\nvoice_enabled=true\n").unwrap();
+    let p = load_prefs(&path);
+    assert_eq!(p.shuangpin.as_key(), "xiaohe");
+    assert!(p.voice_enabled && !p.voice_other_ime_enabled && !p.clipboard_history_enabled);
+    save_prefs(&path, &p);
+    assert!(!load_prefs(&path).clipboard_history_enabled);
+    std::fs::write(&path, concat!(
+        "clipboard_hotkey=Alt+W\nvoice_enabled=true\nvoice_other_ime_enabled=true\n",
+        "enable_emoji_hint=true\nenable_offline_translate=true\nshow_toolbar=true\n",
+    )).unwrap();
+    let mut p = load_prefs(&path);
+    assert!(p.clipboard_history_enabled && p.voice_enabled && p.voice_other_ime_enabled);
+    assert!(p.enable_emoji_hint && p.enable_offline_translate && p.show_toolbar);
+    p.clipboard_history_enabled = false;
+    save_prefs(&path, &p);
+    let next = load_prefs(&path);
+    assert!(!next.clipboard_history_enabled && next.voice_other_ime_enabled && next.show_toolbar);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn personal_learning_opt_in_and_selection_snapshot() {
     let path = std::env::temp_dir().join(format!("tj-test-personal-prefs-{}.ini", std::process::id()));
     assert!(!UserPrefs::default().enable_local_learning);
@@ -121,6 +218,29 @@ fn fuzzy_master_switch_applies_to_new_and_existing_sessions() {
 }
 
 #[test]
+fn repeated_syllable_updates_the_visible_prefix_before_space() {
+    let Some(core) = test_core() else { return };
+    for (id, raw) in ["yibanban", "yi'banban", "yi'ban'ban"].iter().enumerate() {
+        let key = |ch| core.handle_request(IpcRequest::HandleChar {
+            session_id: 730 + id as u64, ch, shift_held: false, caret: None, host_hwnd: 0,
+        });
+        let mut typed = String::new();
+        for ch in raw.chars() {
+            typed.push(ch);
+            let reply = key(ch);
+            let display = core.display.lock().unwrap();
+            let snap = display.snapshot.as_ref().unwrap();
+            assert_eq!(snap.raw_active_input, typed);
+            assert_eq!(snap.preedit_display, reply.preedit);
+            if typed == *raw {
+                assert_eq!(snap.candidates[display.selected_index].text, "一般般", "{raw}");
+            }
+        }
+        assert_eq!(key(' ').commit_text.as_deref(), Some("一般般"), "{raw}");
+    }
+}
+
+#[test]
 fn hot_typo_settings_recompute_the_visible_query_and_match_preview() {
     let Some(core) = test_core() else { return };
     let raw = "taochoule";
@@ -191,6 +311,44 @@ fn returning_to_chat_restores_its_learning_domain() {
 }
 
 #[test]
+fn compact_quality_page_matches_display_and_selection() {
+    let Some(core) = test_core() else { return };
+    for (session_id, vertical) in [(431, false), (432, true)] {
+        {
+            let mut prefs = core.prefs.write().unwrap();
+            prefs.vertical_candidates = vertical;
+            prefs.page_key_minus_eq = true;
+        }
+        let send = |ch| core.handle_request(IpcRequest::HandleChar {
+            session_id, ch, shift_held: false, caret: None, host_hwnd: 0,
+        });
+        for ch in "doubaosrf".chars() {
+            send(ch);
+        }
+        let (size, next) = {
+            let display = core.display.lock().unwrap();
+            let candidates = &display.snapshot.as_ref().unwrap().candidates;
+            assert_eq!(candidates[0].text, "豆包输入法");
+            assert!((1..=3).contains(&display.page_size));
+            (display.page_size, candidates[display.page_size].text.clone())
+        };
+        let hidden = char::from_digit((size + 1) as u32, 10).unwrap();
+        assert!(send(hidden).commit_text.is_none());
+        {
+            let slots = core.sessions.lock().unwrap();
+            let snap = slots[&session_id].session.snapshot();
+            assert!(snap.confirmed_prefix.is_empty());
+            assert_eq!(snap.raw_active_input, "doubaosrf");
+        }
+        send('=');
+        assert_eq!(core.sessions.lock().unwrap()[&session_id].selected_index, size);
+        send('1');
+        let slots = core.sessions.lock().unwrap();
+        assert_eq!(slots[&session_id].session.snapshot().confirmed_prefix, next);
+    }
+}
+
+#[test]
 fn tab_without_continuation_expands_and_esc_keeps_input() {
     let Some(core) = test_core() else { return };
     let sid = 811;
@@ -209,6 +367,61 @@ fn tab_without_continuation_expands_and_esc_keeps_input() {
 }
 
 #[test]
+fn cursor_continuation_works_without_highlighted_candidate_or_recent_commit() {
+    let Some(core) = test_core() else { return };
+    let sid = 812u64;
+    let at_cursor = |text: &str, force_in_code: bool, probe: bool| {
+        core.handle_request(IpcRequest::ContinueAfterCommit {
+            session_id: sid,
+            text: text.to_owned(),
+            typed_before: None,
+            at_cursor: true,
+            force_in_code,
+            probe,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+    // 即使从未在该会话里打过字，只要光标在非代码编辑器的已有中文句尾，也能触发续词/标点预览
+    let _ = at_cursor("今天下午一起喝咖啡吧", true, true);
+    core.sessions
+        .lock()
+        .unwrap()
+        .get_mut(&sid)
+        .unwrap()
+        .session
+        .set_app_domain(tj_core::AppDomain::Chat);
+    let probe = at_cursor("今天下午一起喝咖啡吧", false, true);
+    assert_eq!(probe.kind, OutcomeKind::Consumed);
+    let open = at_cursor("今天下午一起喝咖啡吧", false, false);
+    assert!(open.is_composing);
+    assert_eq!(open.replace_expected.as_deref(), Some(""));
+    let cands: Vec<String> = core.sessions.lock().unwrap()[&sid]
+        .session
+        .candidates()
+        .iter()
+        .map(|c| c.text.clone())
+        .collect();
+    assert!(cands.iter().any(|w| w == "，我请客"), "{cands:?}");
+    assert!(cands.iter().any(|w| w == "？" || w == "~"), "{cands:?}");
+    let first = cands[0].clone();
+    let committed = core.handle_request(IpcRequest::HandleChar {
+        session_id: sid,
+        ch: ' ',
+        shift_held: false,
+        caret: None,
+        host_hwnd: 0,
+    });
+    assert_eq!(committed.commit_text.as_deref(), Some(first.as_str()));
+    assert_eq!(committed.replace_expected.as_deref(), Some(""));
+
+    // 代码编辑器下裸 Tab 不抢缩进，但显式 Alt+/（force_in_code=true）仍可触发
+    core.sessions.lock().unwrap().get_mut(&sid).unwrap().session.set_app_domain(tj_core::AppDomain::Code);
+    assert_eq!(at_cursor("今天下午一起喝咖啡吧", false, true).kind, OutcomeKind::PassThrough);
+    assert_eq!(at_cursor("今天下午一起喝咖啡吧", true, true).kind, OutcomeKind::Consumed);
+}
+
+#[test]
 fn tab_continuation_preserves_composition_and_checks_previous_commit() {
     let Some(core) = test_core() else { return };
     let sid = 809u64;
@@ -219,7 +432,14 @@ fn tab_continuation_preserves_composition_and_checks_previous_commit() {
         session_id: sid, action, caret: None, host_hwnd: 0,
     });
     let after = |text: &str, probe| core.handle_request(IpcRequest::ContinueAfterCommit {
-        session_id: sid, text: text.to_owned(), typed_before: None, probe, caret: None, host_hwnd: 0,
+        session_id: sid,
+        text: text.to_owned(),
+        typed_before: None,
+        at_cursor: false,
+        force_in_code: false,
+        probe,
+        caret: None,
+        host_hwnd: 0,
     });
     let words = || core.sessions.lock().unwrap()[&sid].session.candidates()
         .iter().map(|c| c.text.clone()).collect::<Vec<_>>();
@@ -453,6 +673,19 @@ fn pipe_session_ownership_and_sandbox_isolation_enforced() {
 #[test]
 fn shortcuts_stay_second_and_space_commits_text_after_reranking() {
     let Some(core) = test_core() else { return };
+    // 未启用时，常用简拼不应被日期、时间菜单占位。
+    for ch in "sj".chars() {
+        core.handle_request(IpcRequest::HandleChar {
+            session_id: 99, ch, shift_held: false, caret: None, host_hwnd: 0,
+        });
+    }
+    {
+        let sessions = core.sessions.lock().unwrap();
+        let list = sessions[&99].session.candidates();
+        assert!(!list.is_empty());
+        assert!(list.iter().all(|c| tj_filter::vmode::parse_action_tag(c.comment.as_deref()).is_none()));
+    }
+    core.prefs.write().unwrap().enable_datetime_shortcut = true;
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let model = NeuralReranker::try_open_from_data_dir(&data, 2)
         .map(|m| Arc::new(m.with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded())));
@@ -906,4 +1139,18 @@ fn ranking_v3_slow_scores_are_limited_to_one_hidden_neighbor() {
         return;
     }
     panic!("no close hidden pair in test dictionary");
+}
+
+#[test]
+fn update_check_preference_survives_reopening_settings() {
+    let path = std::env::temp_dir().join(format!("tj-update-pref-{}.ini", std::process::id()));
+    let mut p = UserPrefs::default();
+    assert!(p.auto_update);
+    p.auto_update = false;
+    try_save_prefs(&path, &p).unwrap();
+    assert!(!load_prefs(&path).auto_update);
+    p.auto_update = true;
+    try_save_prefs(&path, &p).unwrap();
+    assert!(load_prefs(&path).auto_update);
+    std::fs::remove_file(path).unwrap();
 }

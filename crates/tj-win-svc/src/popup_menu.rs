@@ -4,7 +4,7 @@
 //! - Win11 原生圆角 + 纯色实底 + 柔和边框 + DirectWrite 锐利文字
 //! - 支持顶部横向快捷状态格（中/英 · 简/繁 · 标点）、右侧迷你胶囊开关 Toggle、圆端矢量图标与 5 色主题联动
 
-use crate::{apply_solid_premul_alpha, argb, dp, rgb, to_wide, Theme};
+use crate::{finish_opaque_frame, argb, dp, rgb, to_wide, Theme};
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -1414,7 +1414,7 @@ unsafe fn paint_menu(hwnd: HWND) {
     // 5. 纯色实底（全像素 Alpha=0xFF）+ Direct2D/DirectWrite 清晰绘字
     GdiFlush();
     if !dib_bits.is_null() {
-        apply_solid_premul_alpha(dib_bits as *mut u32, w, h, 1.0);
+        finish_opaque_frame(dib_bits as *mut u32, w, h, None);
     }
     let d2d_ok = MENU_D2D.with(|cell| {
         let mut slot = cell.borrow_mut();
@@ -1454,7 +1454,7 @@ unsafe fn paint_menu(hwnd: HWND) {
         }
         GdiFlush();
         if !dib_bits.is_null() {
-            apply_solid_premul_alpha(dib_bits as *mut u32, w, h, 1.0);
+            finish_opaque_frame(dib_bits as *mut u32, w, h, None);
         }
     }
 

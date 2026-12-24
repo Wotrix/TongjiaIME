@@ -362,9 +362,6 @@ pub struct PathEvidence {
     /// 端侧 NNLM 长度归一化对数概率（log_prob / token_count，0.0 表示未参与）。
     #[serde(default)]
     pub nnlm_score: f32,
-    /// 双向候选判别模型合理度分（0.0 表示未触发；越高越像自然中文，越低越像拼凑垃圾）。
-    #[serde(default)]
-    pub disc_score: f32,
     /// 同一纠正拼音的整词被提前展示，不改变打分。
     #[serde(default)]
     pub grouped_homophone: bool,
@@ -374,9 +371,15 @@ pub struct PathEvidence {
     /// 获准进入 #2~#5 软邻键竞争窗口的 1-edit 邻键候选（避免下游误用 rule_delta 反推而误杀强候选）。
     #[serde(default)]
     pub soft_neighbor_rival: bool,
+    /// 长句精确覆盖下经局部异常探测生成的 1-edit 恢复候选，获准以软竞争身份进入 8×448 神经终审。
+    #[serde(default)]
+    pub long_exact_rival: bool,
     /// 完整上文和去掉首字的短语均有语料支持，且单字是该短语的起始字。
     #[serde(default)]
     pub supported_single_echo: bool,
+    /// 候选整词/整句或相邻词对存在直接的用户学习记录（排除仅由单步熟词顺带沾边的多步拼接）。
+    #[serde(default)]
+    pub personal_pair: bool,
     /// 显式编辑计数向量
     pub edits: EditVector,
 }

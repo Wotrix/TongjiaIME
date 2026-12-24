@@ -75,7 +75,18 @@ fn best_neighbor_alternative(
                 return false;
             }
             if c.steps.len() == 1 {
-                c.intrinsic_score() >= best_base + if chars == 4 { -1.0 } else { 1.2 }
+                let tail_isolated_single = chars == 3
+                    && c.steps[0].freq >= 10_000
+                    && best.steps.last().is_some_and(|s| {
+                        s.word.chars().count() == 1 && !ends_with_eos_particle(&s.word)
+                    });
+                let score_ok = if tail_isolated_single {
+                    ev.lm_score >= best.evidence.lm_score + 1.2
+                        && c.intrinsic_score() >= best_base - 4.0
+                } else {
+                    c.intrinsic_score() >= best_base + if chars == 4 { -1.0 } else { 1.2 }
+                };
+                score_ok
                     && cfg.supports_word_substitution(chars, ev.lm_score, ev.lex_score, ev.edit_penalty)
                     && same_boundary_neighbor(&parts, &c.steps[0].pinyin)
             } else if chars == 3
@@ -111,15 +122,32 @@ pub fn can_challenge_exact(best: &Candidate, alternate: &Candidate, _has_context
     }
     let best_chars = best.text.chars().count();
     let alt_chars = alternate.text.chars().count();
-    if best_chars != alt_chars || alternate.text.chars().next() == best.text.chars().next() {
+    if best_chars != alt_chars {
+        return false;
+    }
+    let same_first = alternate.text.chars().next() == best.text.chars().next();
+    // 4 字共享首字保留用户正在续写的前缀（如「快递蛋糕」vs「快递单号」）；
+    // 3 字时若原首选以非语气孤立单字结尾（如「影响+扫」「可以+无」），放行高频单步整词参与公平竞争。
+    let tail_isolated_single_3 = best_chars == 3
+        && alternate.steps.len() == 1
+        && alternate.steps[0].freq >= 10_000
+        && best.steps.last().is_some_and(|s| {
+            s.word.chars().count() == 1 && !ends_with_eos_particle(&s.word)
+        });
+    if same_first && !tail_isolated_single_3 {
         return false;
     }
     if best_chars == 4 {
         ev.decoder_score() + ev.personal_delta >= best.evidence.decoder_score() - 1.0
     } else if best_chars == 3 {
-        best.evidence.lm_score <= -12.5
-            && ev.lm_score >= -10.5
-            && ev.lm_score >= best.evidence.lm_score + 3.0
+        if tail_isolated_single_3 {
+            ev.lm_score >= best.evidence.lm_score + 1.2
+                && ev.decoder_score() + ev.personal_delta >= best.evidence.decoder_score() - 4.5
+        } else {
+            best.evidence.lm_score <= -12.5
+                && ev.lm_score >= -10.5
+                && ev.lm_score >= best.evidence.lm_score + 3.0
+        }
     } else {
         false
     }
@@ -135,6 +163,7 @@ struct ExactAnchor {
     strong_word: bool,
     single_syllable: bool,
     ends_with_particle: bool,
+    eos_single_non_particle: bool,
     has_frag_singles: bool,
     /// 全拼下用户显式输入了撇号边界（如 fan'an），禁止单键漏字/MDL 错拼词反杀显式精确词。
     explicit_boundary: bool,
@@ -226,9 +255,7 @@ impl ExactAnchor {
             && cost.total_typos == 1
             && c.evidence.edits.total_edits() == 1
         {
-            let long_sentence_recovery = self.chars >= 4
-                && c.steps.len() >= 2
-                && c.text.chars().count() == self.chars
+            let same_chars_recovery = c.text.chars().count() == self.chars
                 && (self.anchor_freq < 2_500
                     || self.has_frag_singles
                     || self.lm <= -4.5 * (self.chars as f64))
@@ -238,12 +265,59 @@ impl ExactAnchor {
                         && c.steps.iter().all(|s| s.freq >= 10_000)
                         && c.evidence.lm_score >= self.lm + 1.5
                         && cand_intrinsic >= self.score + 0.5));
+            // 高证据长句尾漏/中段漏键/多按/碎片邻键放行（如 地铁闸->地铁站、一系->一下、怎么把->怎么办、汇集->回家、山屋->上午、发开->打开）：
+            // 对邻键替换（TypoSub）严格要求原句存在连续单字碎片，绝不误纠合法新词/表达（如 豆包->都好、伟大高吗->伟大好吗）。
+            let allow_high_ev_kind = c.evidence.edits.typo_sub == 0 || self.has_frag_singles;
+            let high_evidence_long = self.chars >= 5
+                && allow_high_ev_kind
+                && c.text.chars().count() == self.chars
+                && c.steps.len() <= self.steps_len
+                && (self.eos_single_non_particle
+                    || self.anchor_freq < 8_000
+                    || c.steps.len() < self.steps_len)
+                && c.steps.iter().all(|s| s.freq >= 3_000)
+                && c.evidence.lm_score >= self.lm + 4.8
+                && cand_intrinsic >= self.score + 1.5;
+            // 减 1 字合并恢复（如 zhejuahua 删孤立元音 -> 这句话、ti+na 换位 -> tian、ti+a 补韵尾 -> tian）：
+            // 仅放行 Ins/Swap/Del（排除 Sub），按词长分档校验词频（3+ 字整词天然在 1500+），需步数减少、LM 与内禀分大幅领先。
+            let shrink_merged_recovery = self.chars >= 5
+                && c.evidence.edits.typo_sub == 0
+                && c.text.chars().count() + 1 == self.chars
+                && c.steps.len() < self.steps_len
+                && c.steps.iter().all(|s| {
+                    s.freq >= if s.word.chars().count() >= 3 { 1_500 } else { 5_000 }
+                })
+                && c.evidence.lm_score >= self.lm + 5.0
+                && cand_intrinsic >= self.score + 2.0;
+            // 跨音节借韵母漏声母恢复（如 今天天求撮 5字 -> 今天天气不错 6字）：需原句有连续单字碎片且纠错句压倒性领先。
+            let split_omission_recovery = self.chars >= 5
+                && self.has_frag_singles
+                && c.text.chars().count() == self.chars + 1
+                && c.steps.iter().all(|s| s.freq >= 5_000)
+                && c.evidence.lm_score >= self.lm + 8.0
+                && cand_intrinsic >= self.score + 3.0;
+            let long_sentence_recovery = self.chars >= 4
+                && c.steps.len() >= 2
+                && (same_chars_recovery
+                    || high_evidence_long
+                    || shrink_merged_recovery
+                    || split_omission_recovery);
             let short_gibberish_recovery = self.chars <= 3
                 && self.lm <= -18.0
                 && c.steps.len() == 1
                 && c.steps[0].freq >= 10_000
                 && c.evidence.lm_score >= self.lm + 10.0
                 && cand_intrinsic >= self.score + 6.0;
+            // 已启用 8×448 神经终审的长句局部恢复（long_exact_rival）：
+            // 除非静态内禀分呈现压倒性优势（>= +12.0，原句确系彻底死拼），
+            // 否则统一控顶在精确锚点 -0.35 之下交由 8×448 全句语义终审，
+            // 彻底杜绝静态 .gram 偏好误纠正常精确句（如 晴朗 -> 清凉）。
+            if self.chars >= 5 && c.evidence.long_exact_rival && !c.steps.is_empty() {
+                if long_sentence_recovery && cand_intrinsic >= self.score + 12.0 {
+                    return (Some(f64::INFINITY), false);
+                }
+                return (Some(self.score - 0.35), false);
+            }
             if long_sentence_recovery || short_gibberish_recovery {
                 return (Some(f64::INFINITY), false);
             }
@@ -319,6 +393,9 @@ pub(super) fn adjust(
         anchor_freq: best.steps.iter().map(|s| s.freq).min().unwrap_or(0),
         single_syllable,
         ends_with_particle: ends_with_eos_particle(&best.text),
+        eos_single_non_particle: best.steps.last().is_some_and(|s| {
+            s.word.chars().count() == 1 && !ends_with_eos_particle(&s.word)
+        }),
         has_frag_singles: best
             .steps
             .windows(2)

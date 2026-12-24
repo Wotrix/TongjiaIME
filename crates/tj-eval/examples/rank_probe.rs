@@ -31,12 +31,13 @@ fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
     ensure!(
         (5..=7).contains(&args.len()),
-        "rank_probe INPUT.tsv OUTPUT.jsonl FAST_DIR|- full|uncalibrated|no-context|initials [SLOW_DIR [LIMIT]]"
+        "rank_probe INPUT.tsv OUTPUT.jsonl FAST_DIR|- full|no-mixed|no-context|initials|quality-pool|compact [SLOW_DIR [LIMIT]]"
     );
     let mut config = EngineConfig::default();
     match args[4].as_str() {
-        "uncalibrated" => config.disable_rank_calibration = true,
-        "full" | "no-context" | "initials" => {}
+        "quality-pool" => config.disable_display_quality = true,
+        "no-mixed" => config.enable_mixed_english = false,
+        "full" | "no-context" | "initials" | "compact" => {}
         _ => anyhow::bail!("unknown mode"),
     }
     let dict = Arc::new(TjDict::open("data/tongjia.tjdict", false)?);
@@ -46,7 +47,7 @@ fn main() -> Result<()> {
         None
     } else {
         let m = NeuralReranker::open_dir(&args[3], NeuralReranker::recommended_threads())?;
-        eprintln!("{} disc={}", m.dim_label(), m.has_discriminator());
+        eprintln!("{}", m.dim_label());
         Some(Arc::new(
             m.with_budget_policy(NeuralBudgetPolicy::unbounded()),
         ))
@@ -65,7 +66,7 @@ fn main() -> Result<()> {
         "slow shortlist requires at least two candidates"
     );
     let session =
-        InputSession::new(dict.clone(), lm, UserDb::in_memory(), config).with_neural(fast.clone());
+        InputSession::new(dict.clone(), lm.clone(), UserDb::in_memory(), config).with_neural(fast.clone());
     for q in [
         "nihao",
         "buyaole",
@@ -102,8 +103,41 @@ fn main() -> Result<()> {
             "id":index, "group":group, "rank":rank(&candidates,gold), "head":top(&candidates),
             "count":candidates.len(), "us":us,
             "nn":candidates.iter().any(|c| c.evidence.neural_raw != 0.0),
-            "disc":candidates.iter().any(|c| c.evidence.disc_score != 0.0),
         });
+        if args[4] == "compact" {
+            row["input"] = json!(raw);
+            row["visible"] =
+                json!(
+                    tj_filter::compact_page_size(&candidates, raw, &session.config, 7)
+                        .min(candidates.len())
+                );
+            row["items"] = json!(candidates.iter().take(9).map(|c| json!({
+                "text":c.text, "source":format!("{:?}", c.source), "score":c.score(),
+                "nn":c.evidence.neural_raw, "lm":c.evidence.lm_score,
+                "context":c.evidence.context_delta, "last":c.evidence.neural_last_lp, "min":c.evidence.neural_min_lp_nf,
+                "phrase":lm.exact_log_count(&c.text),
+                "prefix":c.steps.first().and_then(|s| lm.exact_log_count(&s.word)),
+                "suffix":c.steps.last().and_then(|s| lm.exact_log_count(&s.word)),
+                "end":c.end, "steps":c.steps.iter().map(|s| (&s.word, s.kind, s.freq)).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>());
+        }
+        if args[4] == "quality-pool" {
+            let n = raw.bytes().filter(|&b| b != b'\'').count();
+            let mut pool = Vec::new();
+            for (slot, c) in candidates.iter().take(16).enumerate() {
+                if c.source == tj_core::CandidateSource::Sentence && c.is_full_coverage(n)
+                    && c.steps.len() >= 2 && c.text.chars().all(tj_core::is_common_han)
+                {
+                    pool.push(json!({
+                        "slot":slot, "text":c.text,
+                        "x":tj_filter::quality_features::features(c, &candidates[0], n),
+                    }));
+                }
+            }
+            row["input"] = json!(raw);
+            row["target"] = json!(gold);
+            row["pool"] = json!(pool);
+        }
         if args[4] == "initials" {
             let model = fast
                 .as_ref()

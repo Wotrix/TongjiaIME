@@ -14,130 +14,12 @@ use tj_dict::TjDict;
 use tj_lm::{NeuralReranker, NeuralScoreDetail};
 use tj_userdb::UserDb;
 
-/// 神经重排参数与护栏策略表（集中收口，避免魔法常数散落于流程代码）。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct NeuralRerankPolicy {
-    // --- 学习保护与语境净增量 ---
-    /// 个人词频衰减阈值：高于此值的近期/高频已学词默认受保护，需额外前文证据才可翻盘。
-    pub learned_protect_threshold: f64,
-    /// 同音已学首选被语境翻盘所需的最低当前语境神经分差。
-    pub context_override_min_gap: f64,
-    /// 同音已学首选被语境翻盘所需的“较无前文净增分差”门槛。
-    pub context_override_min_delta_vs_prior: f64,
-
-    // --- 触发与竞争门槛 ---
-    pub rare_single_max_freq: u32,
-    pub rare_single_override_lead: f64,
-    pub oov_top1_min_lm: f64,
-    pub oov_rival_max_lm: f64,
-    pub oov_rival_lex_slack: f64,
-    pub neighbor_alt_min_lead: f64,
-    /// 模型对整批长句缺乏把握时的每字平均分下限（低于此值退回温和长句权重，防常用词挤掉专业词）。
-    pub low_conf_long_max_ns: f64,
-
-    // --- 同后缀跨词条件去偏 ---
-    pub debias_min_pref_advantage: f64,
-    pub debias_min_cand_pref_ns: f64,
-    pub debias_min_cand_tail_ns: f64,
-    pub debias_pref_penalty_coeff: f64,
-    pub debias_max_extra: f64,
-
-    // --- 拼凑死句清退与尾分对齐 ---
-    pub dead_cn_drop_hard: f64,
-    pub dead_cn_ns_drop: f64,
-    pub dead_cn_drop_soft: f64,
-    /// 任意长度的多步组合候选，若神经模型与总分同时给出足够大的落差则清退。
-    pub dead_combo_ns_drop: f64,
-    pub dead_combo_drop: f64,
-    pub dead_mixed_ns_drop: f64,
-    pub dead_mixed_drop: f64,
-    pub dead_mixed_rival_ns_drop: f64,
-    pub dead_jp_max_freq: u32,
-    pub dead_jp_ns_drop: f64,
-    pub dead_jp_drop: f64,
-    pub dead_jp_tail_max_freq: u32,
-    pub dead_jp_tail_max_lm: f64,
-    pub dead_typo_drop: f64,
-    pub dead_typo_ns_drop: f64,
-    pub tail_align_margin: f64,
-    // --- 双向候选判别器（disc_step.ort）---
-    pub disc_weight: f64,
-    pub disc_close_ns_gap: f64,
-    pub dead_disc_drop: f64,
-}
-
-impl Default for NeuralRerankPolicy {
-    fn default() -> Self {
-        Self {
-            learned_protect_threshold: 0.35,
-            context_override_min_gap: 0.5,
-            context_override_min_delta_vs_prior: 0.6,
-            rare_single_max_freq: 2_000,
-            rare_single_override_lead: 1.2,
-            oov_top1_min_lm: -9.5,
-            oov_rival_max_lm: -10.5,
-            oov_rival_lex_slack: 1.2,
-            neighbor_alt_min_lead: 1.4,
-            low_conf_long_max_ns: -7.0,
-            debias_min_pref_advantage: 0.5,
-            debias_min_cand_pref_ns: -6.5,
-            debias_min_cand_tail_ns: -7.0,
-            debias_pref_penalty_coeff: 0.25,
-            debias_max_extra: 24.0,
-            dead_cn_drop_hard: 20.0,
-            dead_cn_ns_drop: 1.6,
-            dead_cn_drop_soft: 14.0,
-            dead_combo_ns_drop: 1.5,
-            dead_combo_drop: 8.0,
-            dead_mixed_ns_drop: 0.40,
-            dead_mixed_drop: 3.5,
-            dead_mixed_rival_ns_drop: 1.2,
-            dead_jp_max_freq: 3_000,
-            dead_jp_ns_drop: 1.5,
-            dead_jp_drop: 6.5,
-            dead_jp_tail_max_freq: 2_000,
-            dead_jp_tail_max_lm: -12.2,
-            dead_typo_drop: 9.0,
-            dead_typo_ns_drop: 0.8,
-            tail_align_margin: 0.05,
-            disc_weight: 0.75,
-            disc_close_ns_gap: 0.65,
-            dead_disc_drop: 2.0,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-struct CompetitionPlan {
-    has_ctx: bool,
-    has_explicit_en_cue: bool,
-    anchor_idx: usize,
-    top1_chars: usize,
-    top1_is_clean: bool,
-    top1_is_single_clean: bool,
-    rare_single_vs_del: bool,
-    single_oov_homophone: bool,
-    top1_is_clean_mixed: bool,
-    mixed_has_pure_cn_rival: bool,
-    top1_not_clean_has_mixed_rival: bool,
-    learned: bool,
-    top1_is_shrink_ins: bool,
-    slots: SmallVec<[usize; 20]>,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct BlendProfile {
-    alpha: f64,
-    lm_damp: f64,
-    ctx_damp: f64,
-    max_neg_diff: f64,
-    local_rescore: bool,
-}
+use crate::neural_policy::{resolve_blend_profile, BlendProfile, CompetitionPlan};
+pub use crate::neural_policy::NeuralRerankPolicy;
 
 struct RankedOutcome {
-    ranked: SmallVec<[(usize, f64, f64, NeuralScoreDetail, f64); 12]>,
+    ranked: SmallVec<[(usize, f64, f64, NeuralScoreDetail); 12]>,
     max_ns: f64,
-    max_disc: f64,
 }
 
 #[inline]
@@ -283,8 +165,26 @@ fn select_competition_slots(
         && out[anchor_idx].is_full_coverage(clean_len)
         && out[anchor_idx].evidence.edits.abbrev > 0
         && out[anchor_idx].evidence.edits.total_typos() == 0;
+    // 通用半拼模式（全拼高频多字词头 + 2~3 字母连续纯简拼尾，如 quanbusc / xuanzehxc / chakanrz / shezhixx）：
+    // 严格要求后段全为纯简拼且累计至少 2 个简拼字母（排除仅末尾 1 个声母的正常打字进行态如 qunliaos），
+    // 扩大竞争槽位并越过穿插的前缀词/单字，让共享前缀树下的 8×448 做公平条件语义精排。
+    let top1_is_exact_plus_abbrev = !out[anchor_idx].evidence.edits.is_clean()
+        && out[anchor_idx].evidence.edits.total_typos() == 0
+        && out[anchor_idx].evidence.edits.incomplete_tail == 0
+        && (out[anchor_idx].evidence.edits.abbrev
+            + out[anchor_idx].evidence.edits.zh_ch_sh_abbrev)
+            >= 2
+        && out[anchor_idx].steps.len() >= 2
+        && out[anchor_idx].steps[0].kind == EdgeKind::Exact
+        && out[anchor_idx].steps[0].word.chars().count() >= 2
+        && out[anchor_idx].steps[1..]
+            .iter()
+            .all(|s| s.kind.is_abbrev())
+        && out[anchor_idx].text.chars().count() >= 4;
     let top_k = if clean_len == 2 && (has_ctx || is_two_char_jianpin) {
         out.len().min(20)
+    } else if top1_is_exact_plus_abbrev {
+        out.len().min(24)
     } else {
         out.len().min(8)
     };
@@ -387,8 +287,11 @@ fn select_competition_slots(
         && !top1_ends_with_particle
         && !rare_single_vs_del
         && (3..=4).contains(&top1_chars);
+    let allow_long_exact_rival_pool = top1_is_clean && !top1_is_single_clean && top1_chars >= 5;
     let effective_top_k = if allow_soft_neighbor_pool {
         top_k.max(12)
+    } else if allow_long_exact_rival_pool {
+        top_k.max(10)
     } else if top1_not_clean_has_mixed_rival {
         top_k.max(10)
     } else {
@@ -397,8 +300,11 @@ fn select_competition_slots(
     let mut slots: SmallVec<[usize; 20]> = SmallVec::new();
     // 长句（>=10 字母且 >=4 字）或简拼 vs 混输 PK 扫完全部候选以找回被 families::group 顺延至单字区后的全覆盖整句
     // （仍受 effective_top_k 槽位封顶，仅多遍历十余个内存条目，零推理膨胀）；
-    // 短多步软邻键竞争保持原有扫描窗口。
-    let scan_limit = if (clean_len >= 10 && top1_chars >= 4) || top1_not_clean_has_mixed_rival {
+    // 半拼模式（全拼+简拼）越过中间穿插的前缀/单字扫描前 48 项；短多步软邻键竞争保持原有扫描窗口。
+    let scan_limit = if (clean_len >= 10 && top1_chars >= 4)
+        || top1_not_clean_has_mixed_rival
+        || top1_is_exact_plus_abbrev
+    {
         out.len()
     } else if top1_is_clean_mixed {
         out.len().min(24)
@@ -408,6 +314,8 @@ fn select_competition_slots(
         out.len().min(effective_top_k + anchor_idx)
     };
     let mut soft_neighbor_deferred: SmallVec<[usize; 12]> = SmallVec::new();
+    let mut long_exact_deferred: SmallVec<[usize; 4]> = SmallVec::new();
+    let mut two_step_hp_deferred: SmallVec<[usize; 12]> = SmallVec::new();
     for (i, c) in out.iter().enumerate().take(scan_limit).skip(anchor_idx) {
         let text_ok = if rare_single_vs_del && !has_ctx {
             is_pure_cjk(&c.text) && (i == anchor_idx || c.correction_cost().is_single_del_high_freq)
@@ -461,6 +369,11 @@ fn select_competition_slots(
                 let is_soft_neighbor = allow_soft_neighbor_pool
                     && c.evidence.soft_neighbor_rival
                     && c.text.chars().count() == top1_chars;
+                let is_long_exact_rival = allow_long_exact_rival_pool
+                    && c.evidence.long_exact_rival
+                    && c.evidence.edits.total_typos() == 1
+                    && c.evidence.edits.total_edits() == 1
+                    && c.steps.len() >= 2;
                 let allow_rare_del_rival = rare_single_vs_del
                     && c.correction_cost().is_single_del_high_freq
                     && c.steps.first().is_some_and(|s| s.freq >= 30_000);
@@ -469,15 +382,34 @@ fn select_competition_slots(
                     && !mixed_has_pure_cn_rival
                     && !c.evidence.edits.is_clean()
                     && !is_soft_neighbor
+                    && !is_long_exact_rival
                     && !tj_ranker::can_challenge_exact(&out[anchor_idx], c, has_ctx)
                 {
                     continue;
                 }
-                // 软竞争池中，零错候选优先占槽，1-edit 邻键候选先暂存，避免把零错候选（如 你好笑）挤出神经重排池。
+                // 软竞争池中，零错候选优先占槽，1-edit 候选暂存，避免挤出零错精确候选。
                 if is_soft_neighbor && !c.evidence.neighbor_alternative {
                     if soft_neighbor_deferred.len() < 8 {
                         soft_neighbor_deferred.push(i);
                     }
+                    continue;
+                }
+                if is_long_exact_rival {
+                    if long_exact_deferred.len() < 2 {
+                        long_exact_deferred.push(i);
+                    }
+                    continue;
+                }
+                // 半拼扩池时跳过错拼候选、缩水短词及单字残尾拼凑，把槽位留给同等完整字数的合法半拼搭配；
+                // 当锚点本身为 2 步（如 全部+市场）时，跳过 3+ 步纯单字拆拼碎片（如 全部+是+处）。
+                if top1_is_exact_plus_abbrev
+                    && (c.evidence.edits.total_typos() > 0
+                        || c.evidence.edits.incomplete_tail > 0
+                        || c.text.chars().count() < top1_chars
+                        || (out[anchor_idx].steps.len() == 2
+                            && c.steps.len() >= 3
+                            && c.steps[1..].iter().all(|s| s.word.chars().count() == 1)))
+                {
                     continue;
                 }
                 // 跨上屏边界的词常被拆开（如「放」+「假了」）。有中文上文时
@@ -490,24 +422,61 @@ fn select_competition_slots(
                     continue;
                 }
             }
+            let top1_hp_is_two_step =
+                top1_is_exact_plus_abbrev && out[anchor_idx].steps.len() == 2;
             let clean_cap = if allow_soft_neighbor_pool {
                 6
+            } else if allow_long_exact_rival_pool {
+                8
+            } else if top1_is_exact_plus_abbrev {
+                if top1_hp_is_two_step {
+                    effective_top_k
+                } else {
+                    12
+                }
             } else {
                 effective_top_k
             };
             if slots.len() < clean_cap {
                 slots.push(i);
+            } else if top1_is_exact_plus_abbrev
+                && !top1_hp_is_two_step
+                && c.steps.len() == 2
+                && c.steps[0].kind == EdgeKind::Exact
+                && c.steps[1].kind.is_abbrev()
+                && two_step_hp_deferred.len() < 12
+            {
+                // 3 步半拼锚点（如 选择+和+消除）时，保留 12 个专属席位给 2 步整词搭配（Exact词 + 整词简拼），
+                // 避免全部席位被 3 步高频虚词笛卡尔积占满。
+                two_step_hp_deferred.push(i);
             }
             if slots.len() >= clean_cap {
-                if !allow_soft_neighbor_pool {
+                if !allow_soft_neighbor_pool
+                    && !allow_long_exact_rival_pool
+                    && !(top1_is_exact_plus_abbrev && !top1_hp_is_two_step)
+                {
                     break;
                 }
-                // 零错槽已满，继续扫完以补齐 soft_neighbor_deferred 即可退出
-                if soft_neighbor_deferred.len() >= 8 {
+                if allow_soft_neighbor_pool && soft_neighbor_deferred.len() >= 8 {
+                    break;
+                }
+                if allow_long_exact_rival_pool && long_exact_deferred.len() >= 2 {
+                    break;
+                }
+                if top1_is_exact_plus_abbrev && !top1_hp_is_two_step && two_step_hp_deferred.len() >= 12 {
                     break;
                 }
             }
         }
+    }
+    if top1_is_exact_plus_abbrev && !two_step_hp_deferred.is_empty() {
+        for idx in two_step_hp_deferred {
+            if slots.len() >= effective_top_k {
+                break;
+            }
+            slots.push(idx);
+        }
+        slots.sort_unstable();
     }
     if allow_soft_neighbor_pool && !soft_neighbor_deferred.is_empty() {
         for idx in soft_neighbor_deferred {
@@ -517,6 +486,17 @@ fn select_competition_slots(
             slots.push(idx);
         }
         // 保持 slots 下标单调递增（anchor_idx 仍在 slots[0]），确保写回重排槽位不越界不乱序。
+        slots.sort_unstable();
+    }
+    let mut has_long_exact_rival = false;
+    if allow_long_exact_rival_pool && !long_exact_deferred.is_empty() {
+        for idx in long_exact_deferred {
+            if slots.len() >= effective_top_k {
+                break;
+            }
+            slots.push(idx);
+            has_long_exact_rival = true;
+        }
         slots.sort_unstable();
     }
     if slots.len() < 2 || slots[0] != anchor_idx {
@@ -586,169 +566,11 @@ fn select_competition_slots(
         top1_is_clean_mixed,
         mixed_has_pure_cn_rival,
         top1_not_clean_has_mixed_rival,
+        top1_is_exact_plus_abbrev,
+        has_long_exact_rival,
         learned,
         top1_is_shrink_ins,
         slots,
-    })
-}
-
-/// 阶段 2：按场景声明式决定本轮神经融合参数 `(alpha, lm_damp, max_neg_diff, local_rescore)`。
-fn resolve_blend_profile(
-    out: &[Candidate],
-    clean_len: usize,
-    plan: &CompetitionPlan,
-) -> Option<BlendProfile> {
-    let top1 = &out[plan.anchor_idx];
-    let mut local_rescore = false;
-    let mut ctx_damp = 0.0;
-    let (alpha, lm_damp, max_neg_diff): (f64, f64, f64) = if plan.rare_single_vs_del && !plan.has_ctx {
-        (4.5, 0.0, -6.0)
-    } else if plan.single_oov_homophone {
-        (5.5, 0.55, -10.0)
-    } else if plan.top1_is_clean_mixed {
-        (12.0, 0.55, -12.0)
-    } else if plan.top1_not_clean_has_mixed_rival {
-        (12.0, 0.58, -12.0)
-    } else if plan.has_ctx {
-        if plan.top1_chars == 1 {
-            // 神经模型已用 128 字上文打分，适度衰减静态 .gram 短窗口单字回退断崖（+3.9 vs -4.76），
-            // 释放「她跑得 / 我给她 / 慢慢地」等语境消歧能力，同时保留 28% 静态搭配与回声保护。
-            ctx_damp = 0.72;
-            (5.0, 0.0, -6.0)
-        } else if plan.top1_is_clean
-            && plan.top1_chars >= 5
-            && plan
-                .slots
-                .iter()
-                .all(|&i| out[i].text.chars().count() == plan.top1_chars)
-        {
-            // 按字平均的神经分随句长稀释，等长全拼候选按新概率 LM 动态范围折算。
-            ((2.0 * plan.top1_chars as f64).min(20.0), 0.0, -10.0)
-        } else if plan.top1_is_clean && plan.top1_chars <= 4 {
-            // 所有具竞争力的短语同首字时，保留词典对低频后半词的区分（如“的阶乘”和“的结成”），
-            // 不因断崖落后的异首字噪声项（如 地结成 落后 >12 分）而破坏同首字温和权重。
-            let first = top1.text.chars().next();
-            let top1_score = top1.score();
-            if !plan.top1_is_single_clean
-                && plan.slots.len() >= 2
-                && out[plan.slots[1]].text.chars().next() == first
-                && plan
-                    .slots
-                    .iter()
-                    .skip(1)
-                    .filter(|&&i| out[i].score() >= top1_score - 12.0)
-                    .all(|&i| out[i].text.chars().next() == first)
-            {
-                (2.4, 0.0, -3.0)
-            } else {
-                (7.0, 0.0, -6.0)
-            }
-        } else if plan.top1_is_shrink_ins {
-            (6.0, 0.0, -8.0)
-        } else if plan.top1_chars >= 5 {
-            (8.0, 0.0, -12.0)
-        } else if clean_len == 2 {
-            (4.2, 0.0, -6.0)
-        } else {
-            (3.6, 0.0, -5.0)
-        }
-    } else if plan.top1_is_shrink_ins {
-        let a = if plan.top1_chars >= 5 { 10.0 } else { 6.0 };
-        (a, 0.0, -10.0)
-    } else if plan.top1_chars >= 3 && (plan.top1_chars >= 5 || top1.steps.len() >= 2) {
-        let all_clean_full = plan.slots.iter().all(|&i| {
-            let e = &out[i].evidence.edits;
-            let clean_or_soft_neighbor = e.is_clean()
-                || (plan.top1_is_clean
-                    && !plan.top1_is_single_clean
-                    && (3..=4).contains(&plan.top1_chars)
-                    && e.typo_sub == 1
-                    && e.total_edits() == 1);
-            clean_or_soft_neighbor && out[i].kind(clean_len) != CandidateKind::JianpinWord
-        });
-        if all_clean_full {
-            let same_len = plan
-                .slots
-                .iter()
-                .all(|&i| out[i].text.chars().count() == plan.top1_chars);
-            let head_same_len = plan.slots.len() >= 2
-                && out[plan.slots[1]].text.chars().count() == plan.top1_chars;
-            if same_len {
-                local_rescore = plan.top1_chars >= 4;
-                let (scaled_alpha, damp) = if plan.top1_chars >= 5 {
-                    ((2.0 * plan.top1_chars as f64).clamp(10.5, 20.0), 0.0)
-                } else if plan.top1_chars == 4 {
-                    (8.8, 0.0)
-                } else {
-                    (9.0, 0.35)
-                };
-                (scaled_alpha, damp, -12.0)
-            } else if plan.top1_chars == 3 && top1.steps.len() >= 2 && head_same_len {
-                (9.0, 0.35, -12.0)
-            } else if plan.top1_chars >= 5 {
-                (10.0, 0.0, -12.0)
-            } else {
-                (2.5, 0.0, -6.0)
-            }
-        } else if plan.top1_chars >= 5 {
-            (8.0, 0.0, -12.0)
-        } else if top1.steps.len() >= 2
-            && top1.evidence.edits.total_typos() > 0
-            && plan
-                .slots
-                .iter()
-                .skip(1)
-                .any(|&i| (top1.evidence.lm_score - out[i].evidence.lm_score) >= 10.0)
-        {
-            (7.5, 0.45, -10.0)
-        } else {
-            (2.5, 0.0, -6.0)
-        }
-    } else if top1.steps.len() >= 2
-        && plan.top1_chars >= 3
-        && top1.evidence.edits.total_typos() > 0
-        && plan
-            .slots
-            .iter()
-            .skip(1)
-            .any(|&i| (top1.evidence.lm_score - out[i].evidence.lm_score) >= 10.0)
-    {
-        (7.5, 0.45, -10.0)
-    } else if top1.steps.len() == 1
-        && plan.top1_chars <= 3
-        && top1.kind(clean_len) == CandidateKind::CorrectedCandidate
-        && top1.evidence.edits.total_typos() > 0
-    {
-        // ≤3字单步拼音错拼纠错词由编辑距离主导，跳过保护（仅残尾补全放行神经消歧）
-        return None;
-    } else if plan.top1_chars == 3
-        && top1.evidence.edits.total_typos() == 0
-        && top1.evidence.edits.incomplete_tail > 0
-    {
-        (9.0, 0.72, -10.0)
-    } else if clean_len == 3
-        && !plan.has_ctx
-        && top1.steps.len() == 1
-        && top1.kind(clean_len) == CandidateKind::JianpinWord
-        && top1.steps[0].freq >= 20_000
-    {
-        // 无上文 3 字母简拼若已命中高频单步词典整词（如 大模型/输入法/为什么），
-        // 温和收紧神经权重以防旧语料模型误判现代新词而被 2 步散装短语反超，同时保留对后排生僻死词的神经清理。
-        (1.2, 0.0, -6.0)
-    } else if clean_len >= 4 && top1.kind(clean_len) == CandidateKind::JianpinWord {
-        (6.0, 0.0, -8.0)
-    } else if plan.top1_chars == 2 && top1.steps.len() >= 2 && plan.top1_is_clean {
-        (4.5, 0.0, -6.0)
-    } else {
-        (2.5, 0.0, -6.0)
-    };
-
-    Some(BlendProfile {
-        alpha,
-        lm_damp,
-        ctx_damp,
-        max_neg_diff,
-        local_rescore,
     })
 }
 
@@ -949,6 +771,75 @@ fn score_and_rank(
             }
         }
     }
+    // 长句伪精确 8×448 语义终审门禁（核心护城河）：
+    // A 档（强静态证据恢复句，如连敲重键多按/句首 o->wo/大幅静态 LM 领先）：
+    //   仅需 8×448 投赞成票（ns >= -4.8 且 lead >= 0.25，对 TypoSub 需 >= 1.0），
+    //   一举否决静态偏置误纠（如 晴朗 -3.21 vs 清凉 -3.36，lead = -0.15），同时零损耗保留全部强恢复；
+    // B 档（软静态提议恢复句，静态未独自翻盘）：
+    //   严格要求原精确句存在明显语义瑕疵（best_clean_ns <= -3.6）且恢复句呈现显著语义领先（>= 0.78，TypoSub >= 1.35）。
+    if plan.top1_is_clean && plan.has_long_exact_rival {
+        let best_clean_ns = details[..plan.slots.len()]
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| out[plan.slots[*i]].evidence.edits.is_clean())
+            .map(|(_, d)| d.mean)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let anchor = &out[plan.anchor_idx];
+        let anchor_chars = anchor.text.chars().count();
+        let mut remove_positions: SmallVec<[usize; 4]> = SmallVec::new();
+        for (pos, &cand_idx) in plan.slots.iter().enumerate().skip(1) {
+            let c = &out[cand_idx];
+            if !c.evidence.long_exact_rival {
+                continue;
+            }
+            let ns = details[pos].mean;
+            let lead = ns - best_clean_ns;
+            let strong_static = (c.evidence.lm_score >= anchor.evidence.lm_score + 4.5
+                && c.intrinsic_score() >= anchor.intrinsic_score() + 0.5)
+                || (c.text.chars().count() < anchor_chars
+                    && c.steps.len() < anchor.steps.len()
+                    && c.evidence.lm_score >= anchor.evidence.lm_score + 5.0)
+                || (anchor.text.starts_with('哦')
+                    && c.text.starts_with('我')
+                    && c.evidence.lm_score >= anchor.evidence.lm_score + 2.5);
+            let passes = ns >= -4.8
+                && if strong_static {
+                    if c.evidence.edits.typo_sub > 0 {
+                        best_clean_ns <= -3.6 && lead >= 1.0
+                    } else {
+                        lead >= 0.25
+                    }
+                } else {
+                    best_clean_ns <= -3.6
+                        && if c.evidence.edits.typo_sub > 0 {
+                            lead >= 1.35
+                        } else {
+                            lead >= 0.78 || (best_clean_ns <= -4.5 && lead >= 0.65)
+                        }
+                };
+            if !passes {
+                remove_positions.push(pos);
+            }
+        }
+        if !remove_positions.is_empty() {
+            for &pos in remove_positions.iter().rev() {
+                plan.slots.remove(pos);
+                details.remove(pos);
+                debias_prefix_slots.retain(|&mut (sp, _)| sp != pos);
+                for (sp, psi) in debias_prefix_slots.iter_mut() {
+                    if *sp > pos {
+                        *sp -= 1;
+                    }
+                    if *psi > pos {
+                        *psi -= 1;
+                    }
+                }
+            }
+            if plan.slots.len() < 2 {
+                return None;
+            }
+        }
+    }
     let cand_details = &details[..plan.slots.len()];
     let cand_scores: SmallVec<[f64; 20]> = cand_details.iter().map(|d| d.mean).collect();
 
@@ -978,6 +869,7 @@ fn score_and_rank(
             && !plan.top1_is_clean_mixed
             && !plan.top1_not_clean_has_mixed_rival
             && (2..=4).contains(&plan.top1_chars)
+            && !(clean_input.len() <= 3 && !plan.top1_is_clean)
             && max_ns < -5.8
             && (max_ns - cand_scores[0]) < 1.8
         {
@@ -986,86 +878,23 @@ fn score_and_rank(
             (profile.alpha, profile.lm_damp)
         };
     let mut best_prior_ns = cand_scores[0];
-    // 按需触发双向候选判别器（disc_step.ort）：
-    // 1) 绝不碰 1~2 字单步词、2 字母简拼与中英混输候选（纯中文词表判别器对英文段天然打低分，
-    //    必须排除 top1_is_clean_mixed / top1_not_clean_has_mixed_rival，防误压「这个bug怎么修」）；
-    // 2) 主模型已有干净首选时，只对有错拼或简拼痕迹的多段拼接做二次判别。
-    let mut disc_vals: SmallVec<[f64; 12]> = smallvec::smallvec![0.0; plan.slots.len()];
-    let mut max_disc = f64::NEG_INFINITY;
-    let disc_can_challenge_top1 = !plan.has_ctx
+    // 有上文 2 字母短简拼及全拼+连续简拼（半拼）轻度衰减静态 lex_score（零额外推理开销），
+    // 缓解后段简拼的单体词频垄断，让 8×448 条件语义概率主导搭配排序（如 全部删除 / 选择候选词 / 查看日志）。
+    let lex_damp = if !plan.learned
         && !plan.top1_is_clean
         && !plan.top1_is_clean_mixed
-        && !plan.top1_not_clean_has_mixed_rival;
-    if neural.has_discriminator()
-        && !plan.learned
-        && !plan.top1_is_clean_mixed
         && !plan.top1_not_clean_has_mixed_rival
-        && plan.slots.len() >= 2
-        && plan.top1_chars >= 3
-        && out[plan.slots[0]].end >= 6
+        && ((plan.has_ctx && clean_input.len() == 2) || plan.top1_is_exact_plus_abbrev)
     {
-        let eval_n = plan.slots.len().min(8);
-        let mut disc_slot_indices: SmallVec<[usize; 8]> = SmallVec::new();
-        if disc_can_challenge_top1 {
-            let has_splice_or_typo = plan.slots[..eval_n].iter().any(|&idx| {
-                let c = &out[idx];
-                is_pure_cjk(&c.text)
-                    && ((!c.evidence.edits.is_clean() && c.text.chars().count() >= 3)
-                        || (c.steps.len() >= 2 && c.text.chars().count() >= 3))
-            });
-            if has_splice_or_typo {
-                for (si, &idx) in plan.slots[..eval_n].iter().enumerate() {
-                    if is_pure_cjk(&out[idx].text) {
-                        disc_slot_indices.push(si);
-                    }
-                }
-            }
-        } else {
-            let suspect = |si: usize, idx: usize| {
-                let c = &out[idx];
-                // 多步精确切分也可能把同音字拼成生硬片段。沿用同一次判别预算。
-                let weak_split = !plan.has_ctx && plan.top1_is_clean
-                    && c.steps.iter().any(|s| s.freq < 5000)
-                    && out[plan.slots[0]].score() - c.score() >= 4.0;
-                c.steps.len() >= 2
-                    && is_pure_cjk(&c.text)
-                    && (weak_split || !c.evidence.edits.is_clean()
-                        && (max_ns - cand_scores[si]) >= 0.85)
-            };
-            if plan.slots[..eval_n].iter().enumerate().skip(1).any(|(si, &idx)| suspect(si, idx)) {
-                if is_pure_cjk(&out[plan.slots[0]].text) {
-                    disc_slot_indices.push(0);
-                }
-                for (si, &idx) in plan.slots[..eval_n].iter().enumerate().skip(1) {
-                    if suspect(si, idx) {
-                        disc_slot_indices.push(si);
-                    }
-                }
-            }
-        }
-        if disc_slot_indices.len() >= 2 {
-            let disc_texts: SmallVec<[&str; 8]> = disc_slot_indices
-                .iter()
-                .map(|&si| out[plan.slots[si]].text.as_str())
-                .collect();
-            if let Some(d_scores) = neural.score_junk_batch(&disc_texts) {
-                for (&si, ds) in disc_slot_indices.iter().zip(d_scores.iter()) {
-                    let v = ds.combined();
-                    disc_vals[si] = v;
-                    if v > max_disc {
-                        max_disc = v;
-                    }
-                }
-            }
-        }
-    }
-
-    let mut ranked: SmallVec<[(usize, f64, f64, NeuralScoreDetail, f64); 12]> = plan
+        0.28
+    } else {
+        0.0
+    };
+    let mut ranked: SmallVec<[(usize, f64, f64, NeuralScoreDetail); 12]> = plan
         .slots
         .iter()
-        .enumerate()
         .zip(cand_details.iter())
-        .map(|((slot_i, &idx), &det)| {
+        .map(|(&idx, &det)| {
             let ns = det.mean;
             // 纯小写自动混输（如 咱AMD ns=-7.12）在神经语义极不通顺且存在纯中文整词竞争时，
             // 取消 lm_damp 补贴，避免虚高补贴碾压高语义纯中文整词（咋那么多）。
@@ -1079,23 +908,18 @@ fn score_and_rank(
                 lm_damp
             };
             let lm_adj = -effective_lm_damp * out[idx].evidence.lm_score;
+            let lex_adj = if lex_damp > 0.0 && out[idx].evidence.lex_score < 0.0 {
+                -lex_damp * out[idx].evidence.lex_score
+            } else {
+                0.0
+            };
             let ctx_adj = if profile.ctx_damp > 0.0 && !out[idx].evidence.supported_single_echo {
                 -profile.ctx_damp * out[idx].evidence.context_delta
             } else {
                 0.0
             };
             let diff = (ns - max_ns).max(profile.max_neg_diff);
-            let mut delta = alpha * diff + lm_adj + ctx_adj;
-            let dv = disc_vals[slot_i];
-            if max_disc.is_finite()
-                && slot_i < 8
-                && disc_can_challenge_top1
-                && dv != 0.0
-                && is_pure_cjk(&out[idx].text)
-            {
-                let disc_diff = (dv - max_disc).clamp(-3.5, 0.0);
-                delta += policy.disc_weight * disc_diff;
-            }
+            let mut delta = alpha * diff + lm_adj + lex_adj + ctx_adj;
             // 只加强分词步数相同、句中仅一字不同且两侧都有语境的候选；
             // 若原首选已具压倒性静态搭配领先（>=9.0），要求神经模型确有明显语义优势（>=0.55）才叠加额外爆发奖励，
             // 避免高频日常词靠微弱词频先验反杀专业搭配（如「网络连接超时了」变「网络连接超市了」）。
@@ -1109,7 +933,7 @@ fn score_and_rank(
                 delta += (plan.top1_chars.min(8) as f64 * (ns - cand_scores[0])).clamp(0.0, 5.0);
             }
             best_prior_ns = best_prior_ns.max(ns);
-            (idx, out[idx].score() + delta, delta, det, dv)
+            (idx, out[idx].score() + delta, delta, det)
         })
         .collect();
 
@@ -1155,14 +979,21 @@ fn score_and_rank(
     // 仅允许它们在 #2.. 与低质零错凑词公平竞争（显式 neighbor_alternative / 已通过压倒性神经检验的 rare_single_vs_del 除外）。
     if plan.top1_is_clean && !plan.mixed_has_pure_cn_rival {
         let anchor_final = ranked[0].1;
+        let anchor_ns = ranked[0].3.mean;
+        let anchor_first = out[ranked[0].0].text.chars().next();
         let cap = anchor_final - 0.15;
         for entry in ranked.iter_mut().skip(1) {
             let c = &out[entry.0];
             let allow_del_override =
                 plan.rare_single_vs_del && c.correction_cost().is_single_del_high_freq;
+            let allow_neighbor = c.evidence.neighbor_alternative
+                && (c.text.chars().next() != anchor_first || entry.3.mean >= anchor_ns + 0.8);
+            // 已通过上方 8×448 高置信语义终审门禁的长句 1-edit 恢复候选，解除精确锚点锁帽。
+            let allow_long_exact = plan.has_long_exact_rival && c.evidence.long_exact_rival;
             if !c.evidence.edits.is_clean()
-                && !c.evidence.neighbor_alternative
+                && !allow_neighbor
                 && !allow_del_override
+                && !allow_long_exact
                 && entry.1 > cap
             {
                 let excess = entry.1 - cap;
@@ -1171,7 +1002,7 @@ fn score_and_rank(
             }
         }
     }
-    // 零错多字简拼/混拼锚点不变量（与 calibration.rs / tj-ranker 2.5b 对齐）：
+    // 零错多字简拼/混拼锚点不变量（与 tj-ranker 2.5b 对齐）：
     // 当 #1 锚点为零错 3+ 字简拼/混拼（如 yuytiao->语音条、shezye->设置页）时，
     // 禁止被排序器压下的 2 字缩水错拼词（如 一条/这也）凭短词 ns 虚高在神经重排中反杀越过 #1，
     // 但放行相邻连敲重复键去重的高频单步整词（如 womenn->我们、zhonggguo->中国）。
@@ -1195,6 +1026,25 @@ fn score_and_rank(
     }
 
     ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+
+    // 同分附近优先能解释全部按键的整词，避免吞掉简拼或将词尾拆成虚词。
+    if !plan.has_ctx && !plan.learned && !plan.top1_is_clean && ranked.len() >= 2 {
+        let short = &out[ranked[0].0];
+        for i in 1..ranked.len().min(3) {
+            let gap = ranked[0].1 - ranked[i].1;
+            if gap > 1.0 {
+                break;
+            }
+            let long = &out[ranked[i].0];
+            let ns_gap = ranked[0].3.mean - ranked[i].3.mean;
+            if prefer_whole_word(short, long, gap, ns_gap) {
+                ranked[i].1 += gap + 0.01;
+                ranked[i].2 += gap + 0.01;
+                ranked[..=i].rotate_right(1);
+                break;
+            }
+        }
+    }
 
     // 仅保护已有搭配证据的静态首选。模型明确支持新首选时照常重排，
     // 不再从整个候选池捞取前文出现过的同音字强行提到第一。
@@ -1228,8 +1078,52 @@ fn score_and_rank(
     Some(RankedOutcome {
         ranked,
         max_ns,
-        max_disc,
     })
+}
+
+fn prefer_whole_word(short: &Candidate, long: &Candidate, gap: f64, ns_gap: f64) -> bool {
+    let [word] = long.steps.as_slice() else {
+        return false;
+    };
+    let edits = long.evidence.edits;
+    if edits.total_typos() != 0
+        || edits.fuzzy != 0
+        || edits.english_segments != 0
+        || !(word.kind.is_abbrev() || word.kind == EdgeKind::IncompleteTail)
+    {
+        return false;
+    }
+    match short.steps.as_slice() {
+        [s] if s.kind == EdgeKind::TypoIns => {
+            gap <= 0.25
+                && ns_gap <= 0.15
+                && word.freq >= 5_000
+                && edits.incomplete_tail == 0
+                && long
+                    .text
+                    .strip_prefix(&short.text)
+                    .is_some_and(|tail| tail.chars().count() == 1)
+        }
+        [stem, tail]
+            if tail.kind == EdgeKind::IncompleteTail
+                && tail.word.chars().count() == 1
+                && stem.word.chars().count() >= 2
+                && long.text.starts_with(&stem.word) =>
+        {
+            // 近分时「时间表」优于「时间不」。吞键的「模型是」也不应压过「模型参数」。
+            if stem.kind == EdgeKind::TypoIns {
+                return word.freq >= 400
+                    && ns_gap < 0.0
+                    && word.kind.is_abbrev()
+                    && long.text.chars().count() == short.text.chars().count() + 1;
+            }
+            stem.kind == EdgeKind::Exact
+                && word.freq >= 600
+                && short.text.chars().count() == long.text.chars().count()
+                && (ns_gap <= 0.0 || (word.freq >= 5_000 && gap < 0.5 && ns_gap <= 0.4))
+        }
+        _ => false,
+    }
 }
 
 /// 判定重排区内非首位候选是否属于被神经模型与总分双重否定的拼凑垃圾。
@@ -1242,7 +1136,6 @@ fn classify_dead_junk(
     winner_is_clean_mixed: bool,
     drop: f64,
     ns_drop: f64,
-    disc_drop: f64,
     policy: &NeuralRerankPolicy,
 ) -> (bool, bool) {
     if pos == 0 || c.flags.contains(WordFlags::PINNED) || c.flags.contains(WordFlags::USER) {
@@ -1280,18 +1173,11 @@ fn classify_dead_junk(
         && drop >= policy.dead_typo_drop
         && ns_drop >= policy.dead_typo_ns_drop;
 
-    let is_dead_disc_junk = is_multi_step
-        && pos >= 2
-        && disc_drop >= policy.dead_disc_drop
-        && ns_drop >= 0.85
-        && drop >= 8.0;
-
     let is_dead = is_dead_cn_junk
         || is_dead_combo_junk
         || is_dead_mixed_junk
         || is_dead_jianpin_obscure
-        || is_dead_typo_junk
-        || is_dead_disc_junk;
+        || is_dead_typo_junk;
     (is_dead, is_dead_jianpin_obscure)
 }
 
@@ -1339,7 +1225,6 @@ fn commit_order_and_prune_tail(
     let RankedOutcome {
         mut ranked,
         max_ns,
-        max_disc,
     } = outcome;
     let top_final_score = ranked[0].1;
     let winner = &out[ranked[0].0];
@@ -1366,7 +1251,7 @@ fn commit_order_and_prune_tail(
 
     // 每个允许重排的槽位只和另一允许槽位交换，跳过的置顶、英文和符号保持原位。
     for pos in 0..ranked.len() {
-        let (src, final_sc, delta, det, dv) = ranked[pos];
+        let (src, final_sc, delta, det) = ranked[pos];
         let ns = det.mean;
         let dst = plan.slots[pos];
         if src != dst {
@@ -1383,13 +1268,7 @@ fn commit_order_and_prune_tail(
         c.evidence.neural_min_lp_nf = det.min_lp_nf as f32;
         c.evidence.neural_last_lp = det.last_lp as f32;
         c.evidence.neural_max_drop = det.max_drop as f32;
-        c.evidence.disc_score = dv as f32;
         c.evidence.add_neural(delta);
-        let disc_drop = if max_disc.is_finite() && dv != 0.0 {
-            (max_disc - dv).max(0.0)
-        } else {
-            0.0
-        };
         let (is_dead, is_jp_obscure) = classify_dead_junk(
             c,
             pos,
@@ -1398,7 +1277,6 @@ fn commit_order_and_prune_tail(
             winner_is_clean_mixed,
             top_final_score - final_sc,
             max_ns - ns,
-            disc_drop,
             policy,
         );
         if is_jp_obscure {
@@ -1817,15 +1695,18 @@ mod tests {
         let pinned = make_cand("拼凑句", "pin'cou'ju", 8, 10, -30.0, -10.0, WordFlags::PINNED, 2);
         let user = make_cand("拼凑句", "pin'cou'ju", 8, 10, -30.0, -10.0, WordFlags::USER, 2);
         let common = make_cand("拼凑句", "pin'cou'ju", 8, 10, -30.0, -10.0, WordFlags::COMMON, 2);
-        assert!(!classify_dead_junk(&pinned, 1, 8, true, false, 30.0, 4.0, 5.0, &policy).0);
-        assert!(!classify_dead_junk(&user, 1, 8, true, false, 30.0, 4.0, 5.0, &policy).0);
-        assert!(!classify_dead_junk(&common, 0, 8, true, false, 30.0, 4.0, 5.0, &policy).0);
-        assert!(classify_dead_junk(&common, 1, 8, true, false, 30.0, 4.0, 0.0, &policy).0);
-        assert!(classify_dead_junk(&common, 2, 6, false, false, 9.0, 1.0, 2.5, &policy).0);
+        assert!(!classify_dead_junk(&pinned, 1, 8, true, false, 30.0, 4.0, &policy).0);
+        assert!(!classify_dead_junk(&user, 1, 8, true, false, 30.0, 4.0, &policy).0);
+        assert!(!classify_dead_junk(&common, 0, 8, true, false, 30.0, 4.0, &policy).0);
+        assert!(classify_dead_junk(&common, 1, 8, true, false, 30.0, 4.0, &policy).0);
+        assert!(!classify_dead_junk(&common, 2, 6, false, false, 9.0, 1.0, &policy).0);
+        let mut typo = common.clone();
+        typo.evidence.edits.typo_del = 1;
+        assert!(classify_dead_junk(&typo, 2, 6, false, false, 9.0, 1.0, &policy).0);
         // 任意长度的多步组合在神经分与总分双重落后时清退，但分差不足时保留。
-        assert!(classify_dead_junk(&common, 1, 4, false, false, 8.0, 1.5, 0.0, &policy).0);
-        assert!(!classify_dead_junk(&common, 1, 4, false, false, 7.9, 1.5, 0.0, &policy).0);
-        assert!(!classify_dead_junk(&common, 1, 4, false, false, 8.0, 1.49, 0.0, &policy).0);
+        assert!(classify_dead_junk(&common, 1, 4, false, false, 8.0, 1.5, &policy).0);
+        assert!(!classify_dead_junk(&common, 1, 4, false, false, 7.9, 1.5, &policy).0);
+        assert!(!classify_dead_junk(&common, 1, 4, false, false, 8.0, 1.49, &policy).0);
     }
 
     #[test]

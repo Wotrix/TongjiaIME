@@ -3582,3 +3582,472 @@ fn learning_v2_host_context_allows_more_history_and_rejects_fragments() {
         assert!(!sess.userdb().has_user_word(&format!("{left}{right}")));
     }
 }
+
+#[test]
+fn test_short_code_skip_feedback_uses_typed_key_not_full_pinyin() {
+    let Some(mut sess) = make_real_session() else { return };
+    let baseline = sess.query_once("shib", "");
+    let base_pen = baseline
+        .iter()
+        .find(|c| c.text == "是不")
+        .expect("是不 should be a candidate of shib")
+        .evidence
+        .personal_delta;
+    assert!(base_pen.abs() < 1e-9, "empty userdb should not alter 是不: {base_pen}");
+
+    // 用户敲短码 shib 时跳过前排「是不」改选「识别」→ 负反馈记在键入码 shib 名下。
+    sess.userdb_mut().observe_selection_feedback(
+        "shib",
+        "识别",
+        false,
+        &[("是不", false)],
+        false,
+    );
+    let after = sess.query_once("shib", "");
+    let after_pen = after
+        .iter()
+        .find(|c| c.text == "是不")
+        .expect("是不 should still be a candidate of shib")
+        .evidence
+        .personal_delta;
+    assert!(
+        after_pen < base_pen - 0.2,
+        "short-code skip penalty must hit 是不 on typed key shib: before={base_pen} after={after_pen}"
+    );
+
+    // 完整全拼 shibu 的「是不」不应被 shib 的跳过记录误伤。
+    let full = sess.query_once("shibu", "");
+    let full_pen = full
+        .iter()
+        .find(|c| c.text == "是不")
+        .expect("是不 should be a candidate of shibu")
+        .evidence
+        .personal_delta;
+    assert!(
+        full_pen.abs() < 1e-9,
+        "typed key shib must not penalize full-pinyin shibu: {full_pen}"
+    );
+}
+
+#[test]
+fn test_short_code_single_pick_sticks() {
+    for (py, want) in [("yuy", "语音"), ("beij", "背景")] {
+        let Some(mut sess) = make_real_session() else { return };
+        let before = sess.query_once(py, "");
+        let before_top = before.first().map(|c| c.text.as_str()).unwrap_or_default();
+        assert_ne!(before_top, want, "cold-start {py} top1 should not already be {want}");
+
+        for ch in py.chars() {
+            assert_eq!(sess.handle_char(ch, false), KeyOutcome::Consumed);
+        }
+        let snap = sess.snapshot();
+        let idx = snap
+            .candidates
+            .iter()
+            .position(|c| c.text == want)
+            .unwrap_or_else(|| panic!("{want} missing from cold-start {py} candidates"));
+        assert_eq!(
+            sess.select_candidate(idx),
+            KeyOutcome::Commit(want.to_string()),
+            "selecting {want} for {py} should commit"
+        );
+
+        let after = sess.query_once(py, "");
+        let after_top = after.first().map(|c| c.text.as_str()).unwrap_or_default();
+        assert_eq!(
+            after_top, want,
+            "after one selection, short code {py} should rank {want} first (got {after_top})"
+        );
+        assert!(
+            after.first().is_some_and(|c| c.evidence.personal_delta > 0.0),
+            "the learned pick must carry a personal boost immediately"
+        );
+    }
+}
+
+#[test]
+fn short_repeated_word_is_not_lost_to_an_incomplete_split() {
+    let Some(session) = make_real_session() else { return };
+    for (py, expected) in [("yibanb", "一般般"), ("yibanban", "一般般"), ("yibanbu", "一般不")] {
+        let items = session.query_once(py, "");
+        assert_eq!(items[0].text, expected, "{py}");
+    }
+}
+
+#[test]
+fn mixed_initials_keep_lexical_terms_and_a_selectable_prefix() {
+    let Some(mut session) = make_real_session() else { return };
+    for (raw, term, prefix) in [
+        ("doubaosrf", "豆包输入法", "豆包"),
+        ("dou'bao's'r'f", "豆包输入法", "豆包"),
+        ("doubaoshurf", "豆包输入法", "豆包"),
+        ("weixinsrf", "微信输入法", "微信"),
+        ("weixinpyq", "微信朋友圈", "微信"),
+        ("zhinengsrf", "智能输入法", "智能"),
+        ("tongjiasrf", "桐家输入法", "桐家"),
+        ("baidusrf", "百度输入法", "百度"),
+    ] {
+        let n = raw.bytes().filter(|&b| b != b'\'').count();
+        for list in [session.query_once(raw, ""), session.query_once_cached(raw, "")] {
+            let head: Vec<_> = list.iter().take(8).map(|c| c.text.as_str()).collect();
+            assert_eq!(head[0], term, "{raw}: {head:?}");
+            assert_eq!(head[1], prefix, "{raw}: {head:?}");
+            assert!(!list.iter().skip(1).any(|c| c.is_full_coverage(n)
+                && c.source == tj_core::CandidateSource::Sentence && c.steps.len() >= 2),
+                "{raw}: {head:?}");
+        }
+    }
+    for ch in "doubaosrf".chars() {
+        assert_eq!(session.handle_char(ch, false), KeyOutcome::Consumed);
+    }
+    assert_eq!(session.snapshot().candidates[1].text, "豆包");
+    assert_eq!(session.select_candidate(1), KeyOutcome::Consumed);
+    let snap = session.snapshot();
+    assert_eq!(snap.confirmed_prefix, "豆包");
+    assert_eq!(snap.raw_active_input, "srf");
+    assert_eq!(snap.candidates[0].text, "输入法");
+    assert_eq!(session.handle_char(' ', false), KeyOutcome::Commit("豆包输入法".into()));
+}
+
+#[test]
+fn mixed_initials_respect_explicit_choices_and_pure_initials() {
+    let Some(mut session) = make_real_session() else { return };
+    // 两个声母存在多种解，不强制只有一种完整读法。
+    let voice = session.query_once("yuyinsr", "");
+    assert_eq!(voice[0].text, "语音输入");
+    assert!(voice.iter().take(3).any(|c| c.text == "语音"));
+    assert!(!voice.iter().any(|c| c.text == "语音虽然"));
+    session.userdb_mut().block_word("weixin", "微信");
+    let blocked = session.query_once("weixinsrf", "");
+    assert!(!blocked.iter().any(|c| c.text == "微信"));
+    session.userdb_mut().pin_word("weixinsrf", "微信虽然发", 1);
+    let list = session.query_once("weixinsrf", "");
+    assert_eq!(list[1].text, "微信虽然发");
+    let initials = session.query_once("srf", "");
+    for word in ["输入法", "杀人犯", "双人房"] {
+        assert!(initials.iter().any(|c| c.text == word));
+    }
+    assert_eq!(session.query_once("doubaoshurufa", "")[0].text, "豆包输入法");
+    assert_eq!(session.query_once("codeup", "")[0].text.to_lowercase(), "codeup");
+}
+
+#[test]
+fn mixed_initials_recover_compounds_and_respect_boundaries() {
+    let Some(mut session) = make_real_session() else { return };
+    for (raw, word, prefix) in [
+        ("beijingtq", "北京天气", "北京"),
+        ("bei'jing't'q", "北京天气", "北京"),
+        ("shurufahxc", "输入法候选词", "输入法"),
+        ("shu'ru'fa'h'x'c", "输入法候选词", "输入法"),
+        ("pinyinhxc", "拼音候选词", "拼音"),
+        ("ruanjiangx", "软件更新", "软件"),
+        ("beijingtqyb", "北京天气预报", "北京"),
+    ] {
+        for list in [session.query_once(raw, ""), session.query_once_cached(raw, "")] {
+            let head: Vec<_> = list.iter().take(8).map(|c| c.text.as_str()).collect();
+            assert_eq!(head[0], word, "{raw}: {head:?}");
+            assert!(head.contains(&prefix), "{raw}: {head:?}");
+            assert_eq!(list.iter().filter(|c| c.text == word).count(), 1);
+            assert!(!head.iter().any(|w| matches!(*w, "输入法和现场" | "输入法会形成"
+                | "输入法和行程" | "输入法和宣传" | "北京提前" | "背景提前")), "{head:?}");
+        }
+    }
+    assert!(session.query_once("beijingtq", "").iter().take(5).any(|c| c.text == "北京天桥"));
+    for (key, other) in [("shanghaidt", "上海滩"), ("mingtiantq", "明天踢球"), ("bushihn", "不是很")] {
+        assert!(session.query_once(key, "").iter().take(5).any(|c| c.text == other), "{key}");
+    }
+    assert_eq!(session.query_once("beijingqiang", "")[0].text, "背景墙");
+    assert_eq!(session.query_once("beijingtianqiao", "")[0].text, "北京天桥");
+    assert!(!session.query_once("b'eijingtq", "").iter().any(|c| c.text == "北京天气"));
+}
+
+#[test]
+fn mixed_initials_confirm_prefix_then_commit_tail() {
+    for (raw, prefix, rest, tail) in [
+        ("shurufahxc", "输入法", "hxc", "候选词"),
+        ("shu'ru'fa'h'x'c", "输入法", "h'x'c", "候选词"),
+        ("beijingtq", "北京", "tq", "天气"),
+        ("pinyinhxc", "拼音", "hxc", "候选词"),
+    ] {
+        let Some(mut session) = make_real_session() else { return };
+        for ch in raw.chars() {
+            assert_eq!(session.handle_char(ch, false), KeyOutcome::Consumed);
+        }
+        let snap = session.snapshot();
+        let i = snap.candidates.iter().position(|c| c.text == prefix).unwrap();
+        assert_eq!(session.select_candidate(i), KeyOutcome::Consumed, "{raw}");
+        let snap = session.snapshot();
+        assert_eq!(snap.confirmed_prefix, prefix);
+        assert_eq!(snap.raw_active_input, rest);
+        assert_eq!(snap.candidates[0].text, tail, "{raw}");
+        assert_eq!(session.handle_char(' ', false), KeyOutcome::Commit(format!("{prefix}{tail}")));
+    }
+}
+
+#[test]
+fn mixed_initials_domain_context_pins_and_blocks() {
+    let Some(mut session) = make_real_session() else { return };
+    assert_eq!(session.query_once("hxc", "输入法")[0].text, "候选词");
+    assert_eq!(session.query_once("zhinengjc", "输入法")[0].text, "智能纠错");
+    assert_eq!(session.query_once("gexinghuacp", "候选词的")[0].text, "个性化重排");
+    session.userdb_mut().pin_word("beijingtq", "北京天桥", 0);
+    assert_eq!(session.query_once("beijingtq", "")[0].text, "北京天桥");
+    session.userdb_mut().block_word("houxuanci", "候选词");
+    assert!(!session.query_once("shurufahxc", "").iter().any(|c| c.text == "输入法候选词"));
+    assert!(!session.query_once("hxc", "输入法").iter().any(|c| c.text == "候选词"));
+    session.userdb_mut().block_word("shurufalianxiangci", "输入法联想词");
+    assert!(!session.query_once("shurufalxc", "").iter().any(|c| c.text == "输入法联想词"));
+}
+
+#[test]
+fn mixed_initials_chat_and_technical_terms() {
+    let Some(mut session) = make_real_session() else {
+        return;
+    };
+    for (key, expected) in [
+        ("wdyx", "我等一下"),
+        ("wxyx", "我想一下"),
+        ("w'd'y'x", "我等一下"),
+        ("mtwmj", "明天我们见"),
+        ("jtdkh", "今天得开会"),
+        ("msd", "马上到"),
+        ("ruanjianazb", "软件安装包"),
+        ("zhuomiankjj", "桌面快捷键"),
+        ("shurufs", "输入方式"),
+        ("chuangkoudh", "窗口动画"),
+        ("houxuancpx", "候选词排序"),
+        ("sougoupysrf", "搜狗拼音输入法"),
+    ] {
+        let direct = session.query_once(key, "");
+        let cached = session.query_once_cached(key, "");
+        for words in [direct, cached] {
+            assert!(
+                words.iter().take(2).any(|c| c.text == expected),
+                "{key} {:?}",
+                words.iter().take(3).map(|c| &c.text).collect::<Vec<_>>()
+            );
+            assert_eq!(words.iter().filter(|c| c.text == expected).count(), 1);
+        }
+    }
+    session.userdb_mut().block_word("wodengyixia", "我等一下");
+    assert!(!session
+        .query_once("wdyx", "")
+        .iter()
+        .any(|c| c.text == "我等一下"));
+    session.userdb_mut().pin_word("wxyx", "微信营销", 0);
+    assert_eq!(session.query_once("wxyx", "")[0].text, "微信营销");
+    session
+        .userdb_mut()
+        .block_word("mingtianwomenjian", "明天我们见");
+    assert!(!session
+        .query_once("mtwmj", "")
+        .iter()
+        .any(|c| c.text == "明天我们见"));
+}
+
+#[test]
+fn compact_does_not_drop_selectable_candidates() {
+    let Some(mut sess) = make_real_session() else {
+        return;
+    };
+    for ch in "doubaosrf".chars() {
+        assert_eq!(sess.handle_char(ch, false), KeyOutcome::Consumed);
+    }
+    let snap = sess.snapshot();
+    let visible = sess.compact_page_size(7);
+    assert_eq!(snap.candidates[0].text, "豆包输入法");
+    assert!(
+        visible <= 3 && visible < snap.candidates.len(),
+        "{visible} / {:?}",
+        snap.candidates
+    );
+    // Tab 展开和翻页仍可按原始下标选择紧凑窗外的单字。
+    let hidden = snap.candidates[visible].text.clone();
+    assert_eq!(sess.select_candidate(visible), KeyOutcome::Consumed);
+    assert_eq!(sess.snapshot().confirmed_prefix, hidden);
+}
+
+#[test]
+fn mixed_terms_need_evidence_and_respect_the_switch() {
+    let Some(mut sess) = make_real_session() else {
+        return;
+    };
+    assert!(sess.config.enable_mixed_english);
+    for (raw, expected) in [
+        ("tazuijinzhuangta", "他最近状态"),
+        ("wobuxiaoxinno", "我不小心弄"),
+        ("ai", "爱"),
+        ("aini", "爱你"),
+        ("aishurufa", "AI输入法"),
+        ("aiyuyinsrf", "AI语音输入法"),
+        ("fagezipgeiwo", "发个zip给我"),
+        ("zhegeprxuyaoxiugai", "这个PR需要修改"),
+    ] {
+        let candidates = sess.query_once(raw, "");
+        assert_eq!(candidates[0].text, expected, "{raw}");
+    }
+    sess.config.enable_mixed_english = false;
+    for raw in [
+        "aishurufa",
+        "aiyuyinsrf",
+        "fagezipgeiwo",
+        "zhegeprxuyaoxiugai",
+    ] {
+        let candidates = sess.query_once(raw, "");
+        assert!(
+            !candidates
+                .iter()
+                .take(5)
+                .any(|c| c.text.bytes().any(|b| b.is_ascii_alphabetic())),
+            "{raw}"
+        );
+    }
+}
+
+#[test]
+fn speculative_tails_stay_off_the_page_even_without_fast_scores() {
+    let Some(mut session) = make_real_session() else {
+        return;
+    };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/neural");
+    for fast in [false, true] {
+        if fast {
+            if !tj_lm::NeuralReranker::model_present(&dir) {
+                continue;
+            }
+            let model = tj_lm::NeuralReranker::open_dir(&dir, 2)
+                .unwrap()
+                .with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded());
+            session.set_neural(Some(Arc::new(model)));
+        }
+        for (raw, good, bad) in [
+            ("jinwanc", "今晚吃", "进晚餐"),
+            ("yiqiquc", "一起去吃", "一起去次"),
+            ("suoyous", "所有", "所有所"),
+            ("renwul", "任务栏", "人无论"),
+        ] {
+            let list = session.query_once_cached(raw, "");
+            for limit in [5, 7, 9] {
+                let size = tj_filter::compact_page_size(&list, raw, &session.config, limit);
+                let page: Vec<_> = list.iter().take(size).map(|c| c.text.as_str()).collect();
+                assert!(page.contains(&good), "{raw}, fast={fast}: {page:?}");
+                assert!(!page.contains(&bad), "{raw}, fast={fast}: {page:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn short_guesses_respect_selection_and_do_not_refill_on_expansion() {
+    let Some(mut session) = make_real_session() else {
+        return;
+    };
+    for (raw, good, bad) in [
+        ("shoujisr", "手机输入", "手机虽然"),
+        ("zhongwensr", "中文输入", "中文虽然"),
+        ("yonghufk", "用户反馈", "用户疯狂"),
+        ("pingmujt", "屏幕截图", "屏幕今天"),
+        ("gongsidz", "公司地址", "公司的在"),
+    ] {
+        for ch in raw.chars() {
+            session.handle_char(ch, false);
+        }
+        assert_eq!(session.candidates()[0].text, good, "{raw}");
+        session.load_more_candidates(60);
+        assert!(!session.candidates().iter().any(|c| c.text == bad), "{raw}");
+        session.handle_escape();
+    }
+    for (raw, expected) in [("jingdongwl", "京东物流"), ("moxingxl", "模型训练")] {
+        assert_eq!(session.query_once(raw, "")[0].text, expected);
+    }
+    session.userdb_mut().pin_word("zhongwensr", "中文虽然", 0);
+    assert_eq!(session.query_once("zhongwensr", "")[0].text, "中文虽然");
+    session.userdb_mut().block_word("gongsidz", "公司地址");
+    assert!(!session
+        .query_once("gongsidz", "")
+        .iter()
+        .any(|c| c.text == "公司地址"));
+}
+
+#[test]
+fn context_cannot_justify_only_the_first_word_of_a_guess() {
+    let Some(mut session) = make_real_session() else {
+        return;
+    };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/neural");
+    if !tj_lm::NeuralReranker::model_present(&dir) {
+        return;
+    }
+    let model = tj_lm::NeuralReranker::open_dir(&dir, 2)
+        .unwrap()
+        .with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded());
+    session.set_neural(Some(Arc::new(model)));
+    for (ctx, raw, expected) in [
+        ("今天", "qunliaos", "群聊时"),
+        ("刚才说的", "tianqiyn", "天气呢"),
+        ("我想", "wenbenk", "文本框"),
+        ("今天", "moxingxl", "模型训练"),
+        ("。", "ruanjiangx", "软件更新"),
+    ] {
+        let list = session.query_once(raw, ctx);
+        assert_eq!(list[0].text, expected, "{ctx} + {raw}");
+    }
+    session.userdb_mut().pin_word("qunliaos", "群聊啥", 0);
+    assert_eq!(session.query_once("qunliaos", "今天")[0].text, "群聊啥");
+}
+
+#[test]
+fn learned_words_keep_compact_and_quality_filtering_active() {
+    let Some(mut session) = make_real_session() else {
+        return;
+    };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/neural");
+    if !tj_lm::NeuralReranker::model_present(&dir) {
+        return;
+    }
+    let model = tj_lm::NeuralReranker::open_dir(&dir, 2)
+        .unwrap()
+        .with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded());
+    session.set_neural(Some(Arc::new(model)));
+
+    // 模拟真实用户长期日常打字后的个人词库：多次上屏过常用词与“设置 -> 页”搭配
+    let step = |py: &str, word: &str| tj_core::PathStep {
+        start: 0,
+        end: py.len() as u16,
+        pinyin: py.to_string(),
+        word: word.to_string(),
+        kind: tj_core::EdgeKind::Exact,
+        freq: 10_000,
+    };
+    let s_hyg = [step("hai'ying'gai", "还应该")];
+    let s_yg = [step("ying'gai", "应该")];
+    let s_sz = [step("she'zhi", "设置")];
+    let s_ye = [step("ye", "页")];
+    let s_szy = [step("she'zhi'ye", "设置页")];
+    for _ in 0..5 {
+        session.userdb_mut().observe_commit(None, "还应该", &s_hyg);
+        session.userdb_mut().observe_commit(None, "应该", &s_yg);
+        session.userdb_mut().observe_commit(None, "设置", &s_sz);
+        session.userdb_mut().observe_commit(Some("设置"), "页", &s_ye);
+        session.userdb_mut().observe_commit(None, "设置页", &s_szy);
+    }
+
+    let hyg = session.query_once("haiyingg", "");
+    let hyg_vis = tj_filter::compact_page_size(&hyg, "haiyingg", &session.config, 9);
+    let hyg_page: Vec<_> = hyg.iter().take(hyg_vis).map(|c| c.text.as_str()).collect();
+    eprintln!("haiyingg learned page (vis={hyg_vis}): {hyg_page:?}");
+    assert_eq!(hyg_page.first().copied(), Some("还应该"), "haiyingg={hyg_page:?}");
+    assert!(hyg_page.contains(&"还应"), "haiyingg={hyg_page:?}");
+    for bad in ["还挺", "海应该", "孩应该", "还挺高"] {
+        assert!(!hyg_page.contains(&bad), "haiyingg leaked {bad}: {hyg_page:?}");
+    }
+
+    let szy = session.query_once("shezye", "");
+    let szy_vis = tj_filter::compact_page_size(&szy, "shezye", &session.config, 9);
+    let szy_page: Vec<_> = szy.iter().take(szy_vis).map(|c| c.text.as_str()).collect();
+    eprintln!("shezye learned page (vis={szy_vis}): {szy_page:?}");
+    assert!(szy_page.contains(&"设置页") || szy_page.contains(&"设置也"), "shezye={szy_page:?}");
+    for bad in ["设置爷", "这也", "设专业", "射专业", "射主页"] {
+        assert!(!szy_page.contains(&bad), "shezye leaked {bad}: {szy_page:?}");
+    }
+}

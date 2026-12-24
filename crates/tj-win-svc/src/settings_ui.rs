@@ -429,12 +429,13 @@ struct PrefsDto {
     #[serde(default = "default_deferred_trigger_key")]
     deferred_trigger_key: String,
     enable_en_gloss: bool,
+    #[serde(default = "default_true_dto")]
     enable_emoji_hint: bool,
     #[serde(default = "default_true_dto")]
     enable_kaomoji_hint: bool,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     enable_datetime_shortcut: bool,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     enable_offline_translate: bool,
     #[serde(default = "default_true_dto")]
     enable_v_mode: bool,
@@ -474,6 +475,8 @@ struct PrefsDto {
     panel_hotkey: String,
     #[serde(default = "default_clipboard_hotkey")]
     clipboard_hotkey: String,
+    #[serde(default)]
+    clipboard_history_enabled: bool,
     typo_level: String,
     shuangpin: String,
     #[serde(default = "default_true_dto")]
@@ -483,7 +486,7 @@ struct PrefsDto {
     #[serde(default)]
     fuzzy_enabled: bool,
     fuzzy: FuzzyDto,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     voice_enabled: bool,
     #[serde(default = "default_voice_engine")]
     voice_engine: String,
@@ -497,11 +500,11 @@ struct PrefsDto {
     voice_floating_bar: bool,
     #[serde(default = "default_voice_bar_mode")]
     voice_bar_mode: String,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     voice_quick_phrases: bool,
     #[serde(default = "default_voice_mic_id")]
     voice_mic_id: String,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     voice_other_ime_enabled: bool,
     #[serde(default = "default_voice_cloud_base_url")]
     voice_cloud_base_url: String,
@@ -523,15 +526,15 @@ struct PrefsDto {
     voice_ai_custom_prompt: String,
     #[serde(default = "default_voice_translate_target")]
     voice_translate_target: String,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     voice_lookup_enabled: bool,
     #[serde(default = "default_voice_lookup_target")]
     voice_lookup_target: String,
     #[serde(default)]
     voice_selection_rewrite: bool,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     auto_update: bool,
-    #[serde(default = "default_true_dto")]
+    #[serde(default)]
     show_toolbar: bool,
     #[serde(default)]
     toolbar_x: Option<i32>,
@@ -584,6 +587,7 @@ impl From<&UserPrefs> for PrefsDto {
             panel_emoji_skin: p.panel_emoji_skin.clone(),
             panel_hotkey: p.panel_hotkey.clone(),
             clipboard_hotkey: p.clipboard_hotkey.clone(),
+            clipboard_history_enabled: p.clipboard_history_enabled,
             typo_level: p.typo_level.as_key().to_string(),
             shuangpin: p.shuangpin.as_key().to_string(),
             wubi_pinyin_mix: p.wubi_pinyin_mix,
@@ -709,6 +713,7 @@ impl PrefsDto {
         };
         p.panel_hotkey = self.panel_hotkey;
         p.clipboard_hotkey = self.clipboard_hotkey;
+        p.clipboard_history_enabled = self.clipboard_history_enabled;
         p.typo_level = TypoLevel::from_key(&self.typo_level);
         p.shuangpin = ShuangpinScheme::from_key(&self.shuangpin);
         p.wubi_pinyin_mix = self.wubi_pinyin_mix;
@@ -1116,6 +1121,57 @@ fn app_aware_mode_settings_round_trip() {
     assert!(!read(json.clone()).app_aware_mode);
     json.as_object_mut().unwrap().remove("app_aware_mode");
     assert!(read(json).app_aware_mode);
+}
+
+
+#[test]
+fn settings_round_trip_respects_opt_ins_and_missing_fields() {
+    let p = UserPrefs::default();
+    let mut json = serde_json::to_value(PrefsDto::from(&p)).unwrap();
+    let optional = [
+        "clipboard_history_enabled",
+        "enable_datetime_shortcut", "enable_offline_translate", "voice_enabled",
+        "voice_other_ime_enabled", "voice_lookup_enabled", "voice_quick_phrases",
+        "show_toolbar",
+    ];
+    let default_on_hints = ["enable_emoji_hint", "enable_kaomoji_hint"];
+    let round_trip = |value| {
+        let p = serde_json::from_value::<PrefsDto>(value).unwrap().into_user_prefs();
+        serde_json::to_value(PrefsDto::from(&p)).unwrap()
+    };
+    // Fresh profiles check on opening Settings. Emoji/kaomoji hints default on,
+    // while explicit opt-out is preserved and other optional features stay off.
+    for key in default_on_hints {
+        assert_eq!(json[key], true, "{key}");
+        json[key] = false.into();
+        assert_eq!(round_trip(json.clone())[key], false, "{key}");
+        json.as_object_mut().unwrap().remove(key);
+        assert_eq!(round_trip(json.clone())[key], true, "{key}");
+    }
+    assert_eq!(json["auto_update"], true);
+    assert_eq!(round_trip(json.clone())["auto_update"], true);
+    json["auto_update"] = serde_json::json!(false);
+    assert_eq!(round_trip(json.clone())["auto_update"], false);
+    json.as_object_mut().unwrap().remove("auto_update");
+    assert_eq!(round_trip(json.clone())["auto_update"], false);
+    for key in optional {
+        assert_eq!(json[key], false, "{key}");
+        json[key] = true.into();
+    }
+    assert_eq!(json["candidate_motion"], "on");
+    json["candidate_motion"] = "off".into();
+    let on = round_trip(json.clone());
+    assert_eq!(on["candidate_motion"], "off");
+    json.as_object_mut().unwrap().remove("candidate_motion");
+    for key in optional {
+        assert_eq!(on[key], true, "{key}");
+        json.as_object_mut().unwrap().remove(key);
+    }
+    let fallback = round_trip(json);
+    assert_eq!(fallback["candidate_motion"], "on");
+    for key in optional {
+        assert_eq!(fallback[key], false, "{key}");
+    }
 }
 
 /// 处理来自独立设置进程 `tj-settings.exe` 的 JSON-RPC 请求
@@ -1692,6 +1748,18 @@ pub fn handle_settings_rpc(core: &Arc<ServiceCore>, action: &str, payload: &str)
             }
         }
 
+        "panel_enable_clipboard_history" => {
+            let mut next = core.snapshot_prefs();
+            if !next.clipboard_history_enabled {
+                next.clipboard_history_enabled = true;
+                if core.apply_prefs_checked(next).is_err() {
+                    return err_json("无法保存剪贴板设置");
+                }
+                broadcast_panel_prefs_sync();
+            }
+            ok_json(&true)
+        }
+
         "panel_get_state" => {
             let prefs = core.snapshot_prefs();
             let light = resolve_light_theme(&prefs.theme_mode);
@@ -1776,6 +1844,7 @@ pub fn handle_settings_rpc(core: &Arc<ServiceCore>, action: &str, payload: &str)
                 "panel_emoji_skin": prefs.panel_emoji_skin,
                 "panel_hotkey": prefs.panel_hotkey,
                 "clipboard_hotkey": prefs.clipboard_hotkey,
+                "clipboard_history_enabled": prefs.clipboard_history_enabled,
                 "clipboard": items,
                 "clipboard_categories": clip_meta.categories,
                 "snippets": snippets,

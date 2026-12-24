@@ -10,7 +10,7 @@ use tj_userdb::UserDb;
 pub(super) const MAX_INPUT: usize = 48;
 const MAX_ADDED: usize = 24;
 
-fn completions(raw: &str) -> &'static [SyllableId] {
+pub(super) fn completions(raw: &str) -> &'static [SyllableId] {
     static INDEX: OnceLock<FxHashMap<String, Vec<SyllableId>>> = OnceLock::new();
     let index = INDEX.get_or_init(|| {
         let mut map = FxHashMap::<String, Vec<SyllableId>>::default();

@@ -1,0 +1,50 @@
+# 定向评测，不表示整体准确率。每行依次为分组、上文、输入、期望词。
+hybrid		doubaosrf	豆包输入法
+hybrid		weixinsrf	微信输入法
+hybrid		sougousrf	搜狗输入法
+hybrid		baidusrf	百度输入法
+hybrid		tongjiasrf	桐家输入法
+hybrid		shoujisrf	手机输入法
+hybrid		zhongwensrf	中文输入法
+hybrid		pinyinsrf	拼音输入法
+hybrid		zhinengsrf	智能输入法
+hybrid		wubisrf	五笔输入法
+hybrid		gugesrf	谷歌输入法
+hybrid		aiyuyinsrf	AI语音输入法
+full		doubaoshurufa	豆包输入法
+full		weixinshurufa	微信输入法
+full		yibanban	一般般
+hybrid		doubaoshurf	豆包输入法
+hybrid		doubaosrfa	豆包输入法
+hybrid		weixinpyq	微信朋友圈
+hybrid		zhinengjc	智能纠错
+hybrid		gexinghuacp	个性化重排
+hybrid		shurufasz	输入法设置
+hybrid		jisuanjikex	计算机科学
+hybrid		shurufahxc	输入法候选词
+hybrid		beijingdx	北京大学
+hybrid		beijingtq	北京天气
+hybrid		shanghaidt	上海地铁
+hybrid		meituanwm	美团外卖
+hybrid		yuyinsr	语音输入
+hybrid		dazihenk	打字很快
+hybrid		chengxuy	程序员
+hybrid		gongzuos	工作室
+context	我用的是	doubaosrf	豆包输入法
+context	这是	doubaosrf	豆包输入法
+context	我喜欢用	weixinsrf	微信输入法
+compound		bei'jing't'q	北京天气
+compound		beijingtqyb	北京天气预报
+compound		xiantq	西安天气
+compound		shenzhentq	深圳天气
+compound		beijingdt	北京地铁
+compound		ruanjiangx	软件更新
+compound		xitonggx	系统更新
+compound		pinyinhxc	拼音候选词
+compound		shu'ru'fa'h'x'c	输入法候选词
+compound		shurufalxc	输入法联想词
+compound		shurufaqh	输入法切换
+compound		weixinltjl	微信聊天记录
+compound_ctx	输入法	hxc	候选词
+compound_ctx	输入法	zhinengjc	智能纠错
+compound_ctx	候选词的	gexinghuacp	个性化重排

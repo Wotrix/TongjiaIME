@@ -30,7 +30,19 @@ pub(super) fn options(words: Vec<String>, len: usize) -> Vec<Candidate> {
         .collect()
 }
 
-// 从已有的日常用词中补查确实和上文共同出现过的词，不生成任意字符组合。
+// 从已有的日常用词与通用高频续接词中补查确实和上文共同出现过的词，不生成任意字符组合。
+const EXTRA_CONTINUATION_WORDS: &[&str] = &[
+    "了吗", "好不好", "怎么样", "没问题", "可以吗", "行不行", "方便吗", "有空吗",
+    "一起去", "看一下", "等一下", "聊一下", "试一下", "问一下", "查一下", "改一下",
+    "发给你", "发给我", "发你了", "告诉你", "通知你", "联系我", "回复我", "叫我",
+    "太好了", "挺好的", "还不错", "真不错", "辛苦了", "没关系", "不客气", "谢谢你",
+    "不好意思", "顺便", "赶紧", "尽快", "直接", "马上", "已经", "刚才", "明天见",
+    "路上小心", "早点休息", "注意安全", "注意身体", "保重", "开心", "顺利", "加油",
+    "吃饭", "回家", "睡觉", "上班", "下班", "开会", "加班", "出差", "旅行", "散步",
+    "咖啡", "奶茶", "午饭", "晚饭", "早饭", "夜宵", "周末", "今天", "明天", "晚上",
+    "代码", "测试", "上线", "部署", "文档", "需求", "方案", "接口", "日志", "版本",
+];
+
 fn common_words() -> &'static [&'static str] {
     static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
     WORDS.get_or_init(|| {
@@ -39,13 +51,45 @@ fn common_words() -> &'static [&'static str] {
             words.push(key);
             words.extend_from_slice(next);
         }
+        words.extend_from_slice(EXTRA_CONTINUATION_WORDS);
         words.retain(|w| {
-            (2..=3).contains(&w.chars().count()) && w.chars().all(tj_core::is_common_han)
+            (2..=4).contains(&w.chars().count()) && w.chars().all(tj_core::is_common_han)
         });
         words.sort_unstable();
         words.dedup();
         words
     })
+}
+
+#[inline]
+fn is_continuation_punct(s: &str) -> bool {
+    matches!(s, "~" | "？" | "！" | "。")
+}
+
+/// 根据上文句末语法语气给出克制的句末标点候选（交由 8×448 与文字续写同台打分）。
+fn context_punct_candidates(context: &str) -> &'static [&'static str] {
+    let chars_len = context.chars().count();
+    if chars_len < 3 {
+        return &[];
+    }
+    let last = context.chars().last();
+    let is_question = matches!(last, Some('吗' | '呢' | '嘛'))
+        || ["怎么", "什么", "哪里", "哪儿", "几点", "多少", "是否", "能否", "能不能", "有没有", "好不好", "行不行", "可以吗", "方便吗", "有空吗", "了吗"]
+            .iter()
+            .any(|q| context.contains(q));
+    if is_question {
+        return &["？", "~"];
+    }
+    if matches!(last, Some('吧' | '呀' | '啊' | '啦' | '哦' | '哇')) {
+        return &["~", "？", "！", "。"];
+    }
+    if chars_len >= 4 && matches!(last, Some('了' | '好' | '棒' | '赞' | '到' | '完')) {
+        return &["！", "。", "~"];
+    }
+    if chars_len >= 5 {
+        return &["。", "！", "？"];
+    }
+    &[]
 }
 
 impl InputSession {
@@ -70,22 +114,39 @@ impl InputSession {
         let context = simplified.as_str();
         let db = self.userdb();
         let mut words = assoc::continuation_candidates(context, &self.lm, &db, 16);
+        let base_static_count = words.len();
         let tail = last_n_chars(context, 2);
-        // 只有缺少明确搭配时才回退。不能为凑数把「晚上好」切成「上好」。
-        let evidence = last_n_chars(context, 4);
-        if words.is_empty() && evidence.chars().count() >= 2
-            && evidence.chars().all(tj_core::is_common_han)
-        {
-            let mut key = String::with_capacity(24);
-            key.push_str(evidence);
-            let mut extra = Vec::new();
-            for &word in common_words() {
-                key.truncate(evidence.len());
-                key.push_str(word);
-                if let Some(f) = self.lm.exact_log_count(&key) {
-                    if f >= 4.0 && self.lm.has_collocation(evidence, word) {
-                        extra.push((word, f));
+        // 静态表未命中时（任意自由中文句），按 4/3/2 字递进窗口用 9500 万语料 `.gram` 实证检索真实共现续写词；
+        // 若静态表已有明确短语命中（如「晚上好」「请帮我」），保留其语义边界，不再拆尾凑数。
+        if words.is_empty() {
+            let mut key = String::with_capacity(28);
+            let mut extra: Vec<(&str, f64)> = Vec::new();
+            let mut extra_seen: HashSet<&str> = HashSet::new();
+            for win in [4usize, 3, 2] {
+                let evidence = last_n_chars(context, win);
+                if evidence.chars().count() < 2
+                    || !evidence.chars().all(tj_core::is_common_han)
+                {
+                    continue;
+                }
+                let win_bonus = (win as f64) * 0.6;
+                key.clear();
+                key.push_str(evidence);
+                for &word in common_words() {
+                    if !extra_seen.insert(word) {
+                        continue;
                     }
+                    key.truncate(evidence.len());
+                    key.push_str(word);
+                    if let Some(f) = self.lm.exact_log_count(&key) {
+                        let min_f = if win >= 3 { 3.5 } else { 5.2 };
+                        if f >= min_f && self.lm.has_collocation(evidence, word) {
+                            extra.push((word, f + win_bonus));
+                        }
+                    }
+                }
+                if extra.len() >= 8 {
+                    break;
                 }
             }
             extra.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -100,31 +161,93 @@ impl InputSession {
                 && !(in_schedule && word == "好")
                 && !context.ends_with(word)
                 && !word.chars().any(|c| c.is_control() || c.is_whitespace())
-                && (word.chars().any(tj_core::is_common_han)
-                    || matches!(word.as_str(), "？" | "！"))
+                && (word.chars().any(tj_core::is_common_han) || is_continuation_punct(word))
                 && !db.is_blocked("*", word)
                 && !db.is_blocked(tail, word)
                 && seen.insert(word.clone())
         });
+        // 仅当静态短语表未自带完整问候标点时，按句末语法语气补入智能标点候选：
+        // - 自由句（base_static_count == 0）只要有续写或明确问句/语气助词就补自然标点；
+        // - 静态短语命中时仅在自带标点不足且末尾为语气助词时补齐，避免破坏「晚上好」等礼貌完整回复。
+        let puncts = context_punct_candidates(context);
+        let static_has_greeting_punct = base_static_count > 0
+            && words.iter().all(|w| w.starts_with('，') || is_continuation_punct(w));
+        let allow_punct_fill = !static_has_greeting_punct
+            && ((base_static_count == 0
+                && (!words.is_empty()
+                    || matches!(
+                        context.chars().last(),
+                        Some('吧' | '呀' | '啊' | '啦' | '吗' | '呢' | '嘛')
+                    )
+                    || puncts.first() == Some(&"？")))
+                || (words.len() < 5
+                    && matches!(
+                        context.chars().last(),
+                        Some('吧' | '呀' | '啊' | '啦' | '吗' | '呢' | '嘛')
+                    )));
+        if allow_punct_fill {
+            for &p in puncts {
+                if !db.is_blocked("*", p) && seen.insert(p.to_owned()) {
+                    words.push(p.to_owned());
+                }
+            }
+        }
         drop(db);
         if !probe && self.config.enable_neural_rerank && words.len() > 1 {
             if let Some(model) = self.neural.as_ref() {
                 let texts: Vec<_> = words.iter().map(String::as_str).collect();
-                if let Some(scores) = model
-                    .score_candidates(context, &texts)
-                    .filter(|s| s.len() == words.len() && s.iter().all(|v| v.is_finite()))
+                if let Some((scores, priors)) = model
+                    .score_with_prior(context, &texts)
+                    .filter(|(s, p)| {
+                        s.len() == words.len()
+                            && p.len() == words.len()
+                            && s.iter().all(|v| v.is_finite())
+                            && p.iter().all(|v| v.is_finite())
+                    })
                 {
-                    // 只在用户按 Tab 时打分，保留个人搭配和具体短语的先验顺序。
+                    // 条件概率 + 温和 PMI 净增益协同精排：
+                    // 保留个人搭配与具体短语的位置先验，同时让 8×448 依据上下文语境自然提拔高契合短语与贴合标点。
                     let mut ranked: Vec<_> = words
                         .into_iter()
                         .enumerate()
                         .map(|(i, w)| {
-                            let prior = 0.32 * i as f64;
-                            (w, scores[i].clamp(-8.0, -1.0) * 0.45 - prior)
+                            let is_p = is_continuation_punct(&w);
+                            let prior_decay = if i < base_static_count {
+                                0.30 * i as f64
+                            } else if is_p {
+                                0.30 * base_static_count.min(4) as f64 + 0.12 * (i - base_static_count) as f64
+                            } else {
+                                0.30 * i as f64
+                            };
+                            let pmi = (scores[i] - priors[i]).clamp(-2.0, 3.0);
+                            let s = if is_p {
+                                scores[i].clamp(-4.5, -1.0)
+                            } else {
+                                scores[i].clamp(-8.0, -1.0) + 0.18 * pmi
+                            };
+                            (w, is_p, s * 0.45 - prior_decay)
                         })
                         .collect();
-                    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-                    words = ranked.into_iter().map(|(w, _)| w).collect();
+                    ranked.sort_by(|a, b| b.2.total_cmp(&a.2));
+                    // 标点克制护栏：非纯标点池下最多展示 2 个最贴合语气的标点（若静态短语表本就给了多标点如 喝咖啡吧 则放宽至 3 个）
+                    let max_puncts = if base_static_count >= 5 { 3 } else { 2 };
+                    let has_text = ranked.iter().any(|(_, is_p, _)| !*is_p);
+                    let mut kept_puncts = 0usize;
+                    words = ranked
+                        .into_iter()
+                        .filter(|(_, is_p, _)| {
+                            if !*is_p || !has_text {
+                                return true;
+                            }
+                            if kept_puncts < max_puncts {
+                                kept_puncts += 1;
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                        .map(|(w, _, _)| w)
+                        .collect();
                 }
             }
         }

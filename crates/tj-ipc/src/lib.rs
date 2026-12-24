@@ -85,6 +85,8 @@ pub enum SpecialAction {
     Up,
     Down,
     TabToggleExpand,
+    /// 对当前高亮候选触发续词/标点预览（Compact 与 ExpandedList 任意高亮项均适用）
+    ContinueHighlighted,
     ShiftTap,
     TogglePunct,
     GridExpandOrNext,
@@ -160,11 +162,16 @@ pub enum IpcRequest {
         host_hwnd: usize,
     },
     /// 已上屏的原文由 TSF 在打开前和写入前各核对一次。试探阶段不打开候选窗。
+    /// `at_cursor == true` 时无需刚提交记录，直接按光标前已有中文做纯追加续词预览。
     ContinueAfterCommit {
         session_id: u64,
         text: String,
         #[serde(default)]
         typed_before: Option<String>,
+        #[serde(default)]
+        at_cursor: bool,
+        #[serde(default)]
+        force_in_code: bool,
         probe: bool,
         caret: Option<CaretRect>,
         host_hwnd: usize,
@@ -663,8 +670,11 @@ unsafe fn finish_overlapped(
         }
         WAIT_TIMEOUT => {
             let _ = CancelIoEx(handle, ov);
-            let mut ignored = 0u32;
-            let _ = GetOverlappedResult(handle, ov, &mut ignored, 1);
+            // Completion can win the cancellation race. Preserve bytes already
+            // removed from the pipe, including a partial length prefix.
+            if GetOverlappedResult(handle, ov, &mut transferred, 1) != 0 {
+                return Ok(transferred);
+            }
             Err(IpcError::Timeout(timeout_ms))
         }
         _ => {
@@ -709,6 +719,32 @@ fn write_all_overlapped(
     Ok(())
 }
 
+fn read_some_overlapped(
+    handle: HANDLE,
+    event: HANDLE,
+    buf: &mut [u8],
+    deadline: Instant,
+    timeout_ms: u32,
+) -> Result<usize, IpcError> {
+    let read = unsafe {
+        let _ = ResetEvent(event);
+        let mut ov: OVERLAPPED = std::mem::zeroed();
+        ov.hEvent = event;
+        let ok = ReadFile(
+            handle,
+            buf.as_mut_ptr(),
+            buf.len() as u32,
+            null_mut(),
+            &mut ov,
+        );
+        finish_overlapped(handle, event, &mut ov, ok, deadline, timeout_ms)?
+    };
+    if read == 0 {
+        return Err(IpcError::Protocol("unexpected EOF".into()));
+    }
+    Ok(read as usize)
+}
+
 fn read_exact_overlapped(
     handle: HANDLE,
     event: HANDLE,
@@ -720,23 +756,8 @@ fn read_exact_overlapped(
         if Instant::now() >= deadline {
             return Err(IpcError::Timeout(timeout_ms));
         }
-        let read = unsafe {
-            let _ = ResetEvent(event);
-            let mut ov: OVERLAPPED = std::mem::zeroed();
-            ov.hEvent = event;
-            let ok = ReadFile(
-                handle,
-                buf.as_mut_ptr(),
-                buf.len() as u32,
-                null_mut(),
-                &mut ov,
-            );
-            finish_overlapped(handle, event, &mut ov, ok, deadline, timeout_ms)?
-        };
-        if read == 0 {
-            return Err(IpcError::Protocol("unexpected EOF".into()));
-        }
-        buf = &mut buf[read as usize..];
+        let read = read_some_overlapped(handle, event, buf, deadline, timeout_ms)?;
+        buf = &mut buf[read..];
     }
     Ok(())
 }
@@ -781,6 +802,7 @@ pub struct PipeClient {
     handle: HANDLE,
     io_event: HANDLE,
     poisoned: bool,
+    pending: Option<(Vec<u8>, usize)>,
 }
 
 impl PipeClient {
@@ -811,6 +833,7 @@ impl PipeClient {
                     handle: h,
                     io_event: ev,
                     poisoned: false,
+                    pending: None,
                 });
             }
             let err = unsafe { GetLastError() };
@@ -825,6 +848,52 @@ impl PipeClient {
         Err(IpcError::Win32(ERROR_PIPE_BUSY))
     }
 
+    /// Send exactly once. No other request can share the pipe until the
+    /// matching response has been completely read or the client is dropped.
+    pub fn start_key(&mut self, req: &IpcRequest, budget_ms: u32) -> Result<(), IpcError> {
+        if self.poisoned || self.pending.is_some() {
+            return Err(IpcError::Protocol("pipe unavailable".into()));
+        }
+        let deadline = Instant::now() + Duration::from_millis(budget_ms as u64);
+        self.poisoned = true;
+        write_frame_overlapped(self.handle, self.io_event, req, deadline, budget_ms)?;
+        self.pending = Some((vec![0; 4], 0));
+        self.poisoned = false;
+        Ok(())
+    }
+
+    /// Yield to the application's message loop on a soft deadline. Never leave
+    /// a kernel read outstanding across calls. Keep partial frames in order.
+    pub fn poll_key(&mut self, budget_ms: u32) -> Result<Option<IpcResponse>, IpcError> {
+        let (mut frame, mut pos) = self.pending.take()
+            .ok_or_else(|| IpcError::Protocol("no pending key".into()))?;
+        self.poisoned = true;
+        let deadline = Instant::now() + Duration::from_millis(budget_ms as u64);
+        loop {
+            if pos == 4 && frame.len() == 4 {
+                let len = u32::from_le_bytes(frame[..4].try_into().unwrap()) as usize;
+                if len == 0 || len > MAX_FRAME_BYTES {
+                    return Err(IpcError::Protocol(format!("invalid frame length {len}")));
+                }
+                frame.resize(len + 4, 0);
+            }
+            if pos == frame.len() {
+                let reply = serde_json::from_slice(&frame[4..])?;
+                self.poisoned = false;
+                return Ok(Some(reply));
+            }
+            match read_some_overlapped(self.handle, self.io_event, &mut frame[pos..], deadline, budget_ms) {
+                Ok(n) => pos += n,
+                Err(IpcError::Timeout(_)) => {
+                    self.pending = Some((frame, pos));
+                    self.poisoned = false;
+                    return Ok(None);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     pub fn call(&mut self, req: &IpcRequest) -> Result<IpcResponse, IpcError> {
         self.call_with_timeout(req, DEFAULT_CALL_TIMEOUT_MS)
     }
@@ -835,7 +904,7 @@ impl PipeClient {
         req: &IpcRequest,
         timeout_ms: u32,
     ) -> Result<IpcResponse, IpcError> {
-        if self.poisoned {
+        if self.poisoned || self.pending.is_some() {
             return Err(IpcError::Protocol("pipe connection poisoned".into()));
         }
         let budget = timeout_ms.max(1);
@@ -953,6 +1022,40 @@ mod tests {
         let resp = client.call(&IpcRequest::Ping).unwrap();
         assert_eq!(resp.kind, OutcomeKind::Pong);
         server.join().unwrap();
+    }
+
+    #[test]
+    fn slow_key_keeps_partial_header_and_body_without_replaying() {
+        let name = r"\\.\pipe\TongjiaInputPartialReplyTest";
+        let pipe = create_server_pipe(name).unwrap() as usize;
+        let (send, recv) = std::sync::mpsc::channel();
+        let worker = thread::spawn(move || {
+            let h = pipe as HANDLE;
+            accept_client(h).unwrap();
+            assert!(matches!(read_frame(h).unwrap(), IpcRequest::Ping));
+            let reply = IpcResponse { preedit: "yi'ban'ban".into(), ..Default::default() };
+            let body = serde_json::to_vec(&reply).unwrap();
+            let size = (body.len() as u32).to_le_bytes();
+            write_all(h, &size[..2]).unwrap();
+            recv.recv().unwrap();
+            write_all(h, &size[2..]).unwrap();
+            write_all(h, &body[..7]).unwrap();
+            recv.recv().unwrap();
+            write_all(h, &body[7..]).unwrap();
+            assert!(matches!(read_frame(h).unwrap(), IpcRequest::Shutdown));
+            write_frame(h, &reply).unwrap();
+            close_server_pipe(h);
+        });
+        let mut c = PipeClient::connect(name, 500).unwrap();
+        c.start_key(&IpcRequest::Ping, 100).unwrap();
+        for _ in 0..2 {
+            assert!(c.poll_key(15).unwrap().is_none());
+            assert!(c.call(&IpcRequest::Ping).is_err());
+            send.send(()).unwrap();
+        }
+        assert_eq!(c.poll_key(1000).unwrap().unwrap().preedit, "yi'ban'ban");
+        assert_eq!(c.call(&IpcRequest::Shutdown).unwrap().preedit, "yi'ban'ban");
+        worker.join().unwrap();
     }
 
     #[test]

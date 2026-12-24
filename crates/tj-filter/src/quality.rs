@@ -36,7 +36,6 @@ fn inferred_tail(c: &Candidate, boundary: u16) -> bool {
 }
 
 // 区分整词、拆词与猜测，风险分只用于比较完整中文路径。
-// 判别器未运行时没有分数，不把缺失信号当作差评。
 fn splice_risk(head: &Candidate, c: &Candidate, gap: f64) -> u8 {
     if c.source != CandidateSource::Sentence
         || c.steps.len() < 2
@@ -100,9 +99,6 @@ fn splice_risk(head: &Candidate, c: &Candidate, gap: f64) -> u8 {
     if a.neural_raw < 0.0 && b.neural_raw < a.neural_raw - 1.2 {
         risk += 1;
     }
-    if a.disc_score != 0.0 && b.disc_score != 0.0 && b.disc_score < a.disc_score - 2.0 {
-        risk += 1;
-    }
     risk
 }
 
@@ -128,7 +124,7 @@ fn unreliable(c: &Candidate) -> bool {
 }
 
 // 稳定地原地过滤，首选只借用一次，不在每个按键时复制整条路径。
-fn retain_alternatives(out: &mut Vec<Candidate>, keep: impl Fn(&Candidate, &Candidate) -> bool) {
+pub(super) fn retain_alternatives(out: &mut Vec<Candidate>, mut keep: impl FnMut(&Candidate, &Candidate) -> bool) {
     let mut write = 1;
     for i in 1..out.len() {
         if keep(&out[0], &out[i]) {
@@ -293,6 +289,20 @@ pub(super) fn prune(
         {
             return keep(c);
         }
+        // 单键连敲重键已恢复出高置信单步整词（如 zaaiyouxizhong -> 在游戏中）时，
+        // 清理远远落后的多步零错乱码死拼（如 杂癌游戏中 gap=34, lm=-39），保留分段前缀与单字。
+        if whole
+            && head.evidence.edits.typo_ins == 1
+            && key.as_bytes().windows(2).any(|w| w[0] == w[1])
+            && edits.english_segments == 0
+            && edits.total_typos() == 0
+            && c.steps.len() >= 3
+            && gap >= 20.0
+            && c.evidence.lm_score <= -25.0
+            && (c.evidence.neural_raw == 0.0 || c.evidence.neural_raw < -6.0)
+        {
+            return keep(c);
+        }
         if whole
             && edits.english_segments > 0
             && gap >= 6.0
@@ -382,17 +392,19 @@ pub(super) fn prune(
             || keep(c)
     });
     if term && out.len() < initial_len && !cfg.traditional_mode {
-        offer_prefixes(out, key, db);
+        offer_prefixes(out, key, db, false);
     }
 }
 
 // 整句候选收窄时，只提供首选中确有分词边界的中文前缀。不能跨过英文或纠错边界。
-fn offer_prefixes(out: &mut Vec<Candidate>, key: &str, db: &UserDb) {
+pub(super) fn offer_prefixes(out: &mut Vec<Candidate>, key: &str, db: &UserDb, allow_shorter: bool) {
     if out
         .iter()
         .skip(1)
         .take(4)
-        .any(|c| c.source != CandidateSource::SingleChar)
+        .any(|c| c.source != CandidateSource::SingleChar
+            && !(allow_shorter && c.source == CandidateSource::PrefixPhrase
+                && c.end < out[0].steps[0].end && out[0].steps[0].word.starts_with(&c.text)))
     {
         return;
     }
@@ -444,4 +456,85 @@ fn offer_prefixes(out: &mut Vec<Candidate>, key: &str, db: &UserDb) {
         out.insert(at, candidate);
         at += 1;
     }
+}
+
+// 一个词头反复猜末字时，给不同的整词或可分段确认的词头留一个位置。
+// 只在前五中较弱的备选和紧邻的三项之间交换，不改首选、不删除候选。
+pub(super) fn diversify(
+    out: &mut [Candidate],
+    ctx: &ComposeContext<'_>,
+    cfg: &EngineConfig,
+    db: &UserDb,
+) {
+    let key = ctx.clean_input;
+    if out.len() < 6
+        || !(5..=15).contains(&key.len())
+        || cfg.traditional_mode
+        || cfg.shuangpin != ShuangpinScheme::Full
+        || ctx.shuangpin_expanded
+        || ctx.has_exact_full_cover
+        || !ctx.context_before.is_empty()
+        || key != ctx.raw_user_input
+        || !key.bytes().all(|b| b.is_ascii_lowercase())
+    {
+        return;
+    }
+    let weak = (1..5).rev().find(|&i| {
+        let c = &out[i];
+        let [a, b] = c.steps.as_slice() else {
+            return false;
+        };
+        c.evidence.neural_raw < -5.8
+            && a.kind == EdgeKind::Exact
+            && a.word.chars().count() >= 2
+            && b.word.chars().count() == 1
+            && (b.kind.is_abbrev() || b.kind == EdgeKind::IncompleteTail)
+            && !tj_lm::EOS_PARTICLES.contains(&b.word.as_str())
+            && b.word != "么"
+            && out[..5]
+                .iter()
+                .filter(|w| w.text.starts_with(&a.word))
+                .count()
+                >= 3
+    });
+    let Some(i) = weak else { return };
+    let weak_candidate = &out[i];
+    let stem = &weak_candidate.steps[0];
+    let Some((j, _)) = out.iter().enumerate().take(8).skip(5).find(|(_, c)| {
+        if !c.text.chars().all(tj_core::is_common_han) || c.score() < weak_candidate.score() - 5.0 {
+            return false;
+        }
+        match c.steps.as_slice() {
+            [s] if s.kind == EdgeKind::Exact && c.source == CandidateSource::PrefixPhrase => {
+                s.end == stem.end && s.freq >= 5_000 && s.word != stem.word
+            }
+            [s] if c.source == CandidateSource::Sentence && s.kind == EdgeKind::TypoSub => {
+                s.freq >= 5_000
+                    && c.evidence.decoder_score() >= weak_candidate.evidence.decoder_score() - 1.0
+                    && c.evidence.neural_raw < 0.0
+                    && c.evidence.neural_raw > weak_candidate.evidence.neural_raw
+            }
+            [a, b] if a.kind == EdgeKind::Exact && b.kind == EdgeKind::IncompleteTail => {
+                (a.word != stem.word && a.end == stem.end && b.word == "的")
+                    || (c.text.starts_with(&stem.word)
+                        && c.text.chars().count() > weak_candidate.text.chars().count()
+                        && c.evidence.neural_raw < 0.0
+                        && c.evidence.neural_raw >= weak_candidate.evidence.neural_raw + 1.0)
+            }
+            _ => false,
+        }
+    }) else {
+        return;
+    };
+    if !db.pins_for(key).is_empty()
+        || out[..=j].iter().any(|c| {
+            crate::nnlm_fusion::is_protected_candidate(c)
+                || crate::context::is_action(c)
+                || c.source == CandidateSource::English
+                || db.unigram_boost(key, &c.text) > 0.0
+        })
+    {
+        return;
+    }
+    out.swap(i, j);
 }

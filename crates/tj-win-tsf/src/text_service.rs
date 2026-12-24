@@ -52,6 +52,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows_core::{implement, BOOL, GUID, IUnknownImpl, Interface, PCWSTR, Ref, Result};
 
+#[path = "input_queue.rs"]
+mod input_queue;
+
 #[cfg(test)]
 #[path = "game_tests.rs"]
 mod game_tests;
@@ -229,6 +232,7 @@ struct InnerState {
     session_id: u64,
     pipe: Option<PipeClient>,
     pipe_retry_after: Option<Instant>,
+    pending_keys: Option<input_queue::Pending>,
     chinese_mode: bool,
     chinese_punctuation: bool,
     traditional_mode: bool,
@@ -252,6 +256,8 @@ struct InnerState {
     caps_on: bool,
     is_composing: bool,
     tab_owned: bool,
+    /// 空闲态按 Tab / Alt+/ 探查到光标前已有中文续词时暂存 `(context_before, force_in_code)`
+    pending_cursor_continue: Option<(String, bool)>,
     last_caret: Option<CaretRect>,
     input_attr_atom: u32,
     /// 刚上屏中文词的剩余待退格字数与 8 秒有效期（用于「误选后立刻退格删光」无感自动降权）
@@ -320,6 +326,14 @@ unsafe extern "system" fn notify_wnd_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     guard_value("notify_wnd_proc", LRESULT(0), || {
+        if msg == windows::Win32::UI::WindowsAndMessaging::WM_TIMER && wparam.0 == input_queue::TIMER {
+            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const SyncCallbackCtx;
+            if !ptr.is_null() {
+                let state = (*ptr).state.clone();
+                input_queue::tick(&state);
+            }
+            return LRESULT(0);
+        }
         if msg == tj_ipc::WM_APP_TSF_VOICE_TARGET {
             let unavailable = LRESULT(u32::MAX as isize);
             let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const SyncCallbackCtx;
@@ -336,7 +350,9 @@ unsafe extern "system" fn notify_wnd_proc(
             let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const SyncCallbackCtx;
             if !ptr.is_null() {
                 let cb = &*ptr;
-                handle_async_mouse_sync(&cb.state, &cb.composition);
+                if !input_queue::defer_notice(&cb.state, msg) {
+                    handle_async_mouse_sync(&cb.state, &cb.composition);
+                }
             }
             return LRESULT(0);
         }
@@ -344,7 +360,9 @@ unsafe extern "system" fn notify_wnd_proc(
             let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const SyncCallbackCtx;
             if !ptr.is_null() {
                 let cb = &*ptr;
-                handle_async_shift_tap(&cb.state, &cb.composition);
+                if !input_queue::defer_notice(&cb.state, msg) {
+                    handle_async_shift_tap(&cb.state, &cb.composition);
+                }
             }
             return LRESULT(0);
         }
@@ -435,7 +453,9 @@ fn ipc_call_timeout_ms(req: &IpcRequest, in_game: bool) -> u32 {
                 ..
             }
     );
-    if is_panel_action {
+    if matches!(req, IpcRequest::UpdateCaret { .. }) {
+        12
+    } else if is_panel_action {
         500
     } else if in_game {
         60
@@ -444,14 +464,12 @@ fn ipc_call_timeout_ms(req: &IpcRequest, in_game: bool) -> u32 {
     }
 }
 
-fn send_ipc_with_state(state: &Rc<RefCell<InnerState>>, req: &IpcRequest) -> Option<IpcResponse> {
-    let mut st = state.borrow_mut();
-    let in_game = is_fullscreen_game_active();
+fn ensure_pipe(st: &mut InnerState, in_game: bool) {
     if st.pipe.is_none() {
         // 快速熔断：若刚连接失败过，退避期内直接跳过重试，绝不反复阻塞游戏/宿主主线程！
         if let Some(until) = st.pipe_retry_after {
             if Instant::now() < until {
-                return None;
+                return;
             }
         }
         let timeout_ms = if in_game { 40 } else { 120 };
@@ -477,6 +495,13 @@ fn send_ipc_with_state(state: &Rc<RefCell<InnerState>>, req: &IpcRequest) -> Opt
             }
         }
     }
+}
+
+fn send_ipc_with_state(state: &Rc<RefCell<InnerState>>, req: &IpcRequest) -> Option<IpcResponse> {
+    let mut st = state.borrow_mut();
+    if st.pending_keys.is_some() { return None }
+    let in_game = is_fullscreen_game_active();
+    ensure_pipe(&mut st, in_game);
     if let Some(client) = st.pipe.as_mut() {
         let call_timeout_ms = ipc_call_timeout_ms(req, in_game);
         match client.call_with_timeout(req, call_timeout_ms) {
@@ -487,7 +512,8 @@ fn send_ipc_with_state(state: &Rc<RefCell<InnerState>>, req: &IpcRequest) -> Opt
             Err(IpcError::Timeout(_)) => {
                 // 服务端正忙或阻塞：立即弃管并短暂退避，绝不二次同步重试叠高宿主线程延迟。
                 st.pipe = None;
-                st.pipe_retry_after = Some(Instant::now() + std::time::Duration::from_millis(1500));
+                // A dropped caret correction must not suppress the next typing burst.
+                st.pipe_retry_after = in_game.then(|| Instant::now() + std::time::Duration::from_millis(1500));
                 return None;
             }
             Err(_) => {
@@ -568,10 +594,41 @@ fn handle_reselect_response(
     }
     if resp.is_composing { return true }
     let text = resp.commit_text.as_ref().filter(|s| !s.is_empty());
-    let changed = resp.kind == OutcomeKind::Commit && text.is_some()
-        && state.borrow().recent_range.borrow().as_ref().is_some_and(|m|
-            Some(&m.text) == resp.replace_expected.as_ref())
-        && check_mark(state, composition, context, text.cloned());
+    let pure_append = resp.replace_expected.as_deref() == Some("");
+    let changed = if pure_append {
+        if resp.kind == OutcomeKind::Commit {
+            if let Some(t) = text {
+                let cid = state.borrow().client_id;
+                let edit = TongjiaEditSession::new(
+                    context.clone(),
+                    composition.clone(),
+                    EditAction::Commit {
+                        text: t.clone(),
+                        caret: CommitCaret::End,
+                    },
+                );
+                unsafe {
+                    context
+                        .RequestEditSession(cid, &edit, TF_ES_SYNC | TF_ES_READWRITE)
+                        .is_ok()
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    } else {
+        resp.kind == OutcomeKind::Commit
+            && text.is_some()
+            && state
+                .borrow()
+                .recent_range
+                .borrow()
+                .as_ref()
+                .is_some_and(|m| Some(&m.text) == resp.replace_expected.as_ref())
+            && check_mark(state, composition, context, text.cloned())
+    };
     let (sid, hh) = {
         let mut st = state.borrow_mut();
         st.reselecting = false;
@@ -817,6 +874,7 @@ impl TongjiaTextService {
                     | u64::from(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed)),
                 pipe: None,
                 pipe_retry_after: None,
+                pending_keys: None,
                 chinese_mode: true,
                 chinese_punctuation: true,
                 traditional_mode: false,
@@ -839,6 +897,7 @@ impl TongjiaTextService {
                 caps_on: is_caps_lock_on(),
                 is_composing: false,
                 tab_owned: false,
+                pending_cursor_continue: None,
                 last_caret: None,
                 input_attr_atom: 0,
                 recent_commit_chars_left: 0,
@@ -1280,6 +1339,7 @@ impl ITfTextInputProcessor_Impl for TongjiaTextService_Impl {
 
 impl TongjiaTextService_Impl {
     fn deactivate_inner(&self) -> Result<()> {
+        self.state.borrow_mut().abandon_keys();
         end_ui_less_session(&self.state);
         let (tm, cookie, conv_comp, conv_cookie, langbar_to_drop, notify_hwnd, cid, sid) = {
             let mut st = self.state.borrow_mut();
@@ -1599,6 +1659,7 @@ impl TongjiaTextService_Impl {
         pdimfocus: Ref<'_, ITfDocumentMgr>,
         _pdimprevfocus: Ref<'_, ITfDocumentMgr>,
     ) -> Result<()> {
+        self.state.borrow_mut().abandon_keys();
         end_ui_less_session(&self.state);
         let caps = is_caps_lock_on();
         let (sid, hh) = {
@@ -1676,6 +1737,7 @@ impl TongjiaTextService_Impl {
         _ecwrite: u32,
         _pcomposition: Ref<'_, ITfComposition>,
     ) -> Result<()> {
+        self.state.borrow_mut().abandon_keys();
         end_ui_less_session(&self.state);
         self.composition.borrow_mut().take();
         let (sid, hh) = {
@@ -1778,7 +1840,9 @@ impl TongjiaTextService_Impl {
         self.state.borrow_mut().auto_pair_armed = Rc::default();
         if !fforeground.as_bool() {
             let mut st = self.state.borrow_mut();
+            st.abandon_keys();
             st.tab_owned = false;
+            st.pending_cursor_continue = None;
             st.clear_deferred();
             st.recent_range = Rc::default();
             if st.reselecting { st.is_composing = false; st.reselecting = false; st.continuing = false; }
@@ -1853,41 +1917,107 @@ impl TongjiaTextService_Impl {
         }
         cancel_shift_alone();
 
-        // 仅在本输入法刚写入的位置试探续词。无建议时 Tab 仍交给宿主。
-        if vk == VK_TAB.0 && !composing_now && !in_pwd_now
-            && !is_key_down(VK_CONTROL.0) && !is_key_down(VK_SHIFT.0) && !is_key_down(VK_MENU.0)
-            && self.state.borrow().personal_hint_suffix.is_none()
+        // 打字高亮任意候选态按 Alt+/：直接触发当前高亮候选的续词/标点预览
+        const VK_OEM_2_CODE: u16 = 0xBF;
+        if vk == VK_OEM_2_CODE
+            && composing_now
+            && !in_pwd_now
+            && is_key_down(VK_MENU.0)
+            && !is_key_down(VK_CONTROL.0)
+            && !is_key_down(VK_SHIFT.0)
             && !is_key_repeat(lparam)
         {
-            // 直通模式的完整拼音尚未转成中文。只在用户请求 Tab 时取一次
-            // 光标前的精确范围，未命中时既不改写原文，也不接管宿主焦点。
-            if deferred_on && self.state.borrow().recent_range.borrow().is_none() {
-                let raw = {
-                    let mut st = self.state.borrow_mut();
-                    (st.has_deferred_input() && st.deferred_converted_text.is_none()
-                        && (4..=40).contains(&st.deferred_buf.len())
-                        && st.deferred_buf.bytes().all(|b| b.is_ascii_lowercase()))
-                        .then(|| st.deferred_buf.clone())
-                };
-                if let (Some(expected), Some(ctx)) = (raw, pic.as_ref()) {
-                    let (cid, recent) = {
-                        let st = self.state.borrow();
-                        (st.client_id, st.recent_range.clone())
+            return Ok(BOOL(1));
+        }
+        // 1) 无候选高亮态按 Tab（非代码编辑器，先查 30s 内刚上屏范围，无记录时再读光标前已有中文），
+        //    或按 Alt+/（0xBF，全应用含代码编辑器均可用）直接基于光标前已有中文触发续词/标点预览；
+        //    无可信续词时一律放行交给宿主，绝不抢正常 Tab 缩进或焦点切换。
+        let idle_tab_continue = vk == VK_TAB.0
+            && !composing_now
+            && !in_pwd_now
+            && !is_key_down(VK_CONTROL.0)
+            && !is_key_down(VK_SHIFT.0)
+            && !is_key_down(VK_MENU.0)
+            && self.state.borrow().personal_hint_suffix.is_none()
+            && !is_key_repeat(lparam);
+        let idle_alt_slash_continue = vk == VK_OEM_2_CODE
+            && !composing_now
+            && !in_pwd_now
+            && self.state.borrow().chinese_mode
+            && !is_key_down(VK_CONTROL.0)
+            && !is_key_down(VK_SHIFT.0)
+            && is_key_down(VK_MENU.0)
+            && !is_key_repeat(lparam);
+        if idle_tab_continue || idle_alt_slash_continue {
+            self.state.borrow_mut().pending_cursor_continue = None;
+            if idle_tab_continue {
+                // 直通模式的完整拼音尚未转成中文。只在用户请求 Tab 时取一次
+                // 光标前的精确范围，未命中时既不改写原文，也不接管宿主焦点。
+                if deferred_on && self.state.borrow().recent_range.borrow().is_none() {
+                    let raw = {
+                        let mut st = self.state.borrow_mut();
+                        (st.has_deferred_input() && st.deferred_converted_text.is_none()
+                            && (4..=40).contains(&st.deferred_buf.len())
+                            && st.deferred_buf.bytes().all(|b| b.is_ascii_lowercase()))
+                            .then(|| st.deferred_buf.clone())
                     };
-                    let read = TongjiaEditSession::new(ctx.clone(), self.composition.clone(),
-                        EditAction::CaptureTyped { expected, recent });
-                    unsafe { let _ = ctx.RequestEditSession(cid, &read, TF_ES_SYNC | TF_ES_READ); }
+                    if let (Some(expected), Some(ctx)) = (raw, pic.as_ref()) {
+                        let (cid, recent) = {
+                            let st = self.state.borrow();
+                            (st.client_id, st.recent_range.clone())
+                        };
+                        let read = TongjiaEditSession::new(ctx.clone(), self.composition.clone(),
+                            EditAction::CaptureTyped { expected, recent });
+                        unsafe { let _ = ctx.RequestEditSession(cid, &read, TF_ES_SYNC | TF_ES_READ); }
+                    }
+                }
+                let mark = self.state.borrow().recent_range.borrow().clone();
+                if let Some(mark) = mark.filter(|m| m.at.elapsed().as_secs() < 30) {
+                    if pic.as_ref().is_some_and(|ctx| check_mark(&self.state, &self.composition, ctx, None)) {
+                        let sid = self.state.borrow().session_id;
+                        if self.send_ipc(&IpcRequest::ContinueAfterCommit {
+                            session_id: sid,
+                            text: mark.text,
+                            typed_before: mark.typed_before,
+                            at_cursor: false,
+                            force_in_code: false,
+                            probe: true,
+                            caret: None,
+                            host_hwnd: 0,
+                        }).is_some_and(|r| r.kind == OutcomeKind::Consumed) {
+                            return Ok(BOOL(1));
+                        }
+                    }
                 }
             }
-            let mark = self.state.borrow().recent_range.borrow().clone();
-            if let Some(mark) = mark.filter(|m| m.at.elapsed().as_secs() < 10) {
-                if pic.as_ref().is_some_and(|ctx| check_mark(&self.state, &self.composition, ctx, None)) {
-                    let sid = self.state.borrow().session_id;
-                    if self.send_ipc(&IpcRequest::ContinueAfterCommit {
-                        session_id: sid, text: mark.text, typed_before: mark.typed_before,
-                        probe: true, caret: None, host_hwnd: 0,
-                    }).is_some_and(|r| r.kind == OutcomeKind::Consumed) {
-                        return Ok(BOOL(1));
+            // 无刚提交范围或超时（或显式按下 Alt+/）：读取光标前已有中文上文做只读试探
+            if self.state.borrow().chinese_mode {
+                if let Some(ctx) = pic.as_ref() {
+                    let (ctx_before, pwd_check, _) = self.query_context_and_privacy(ctx);
+                    if !pwd_check {
+                        if let Some(before) = ctx_before.filter(|s| {
+                            s.trim_end()
+                                .chars()
+                                .last()
+                                .is_some_and(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c))
+                        }) {
+                            let sid = self.state.borrow().session_id;
+                            let force_in_code = idle_alt_slash_continue;
+                            if self.send_ipc(&IpcRequest::ContinueAfterCommit {
+                                session_id: sid,
+                                text: before.clone(),
+                                typed_before: None,
+                                at_cursor: true,
+                                force_in_code,
+                                probe: true,
+                                caret: None,
+                                host_hwnd: 0,
+                            }).is_some_and(|r| r.kind == OutcomeKind::Consumed) {
+                                self.state.borrow_mut().pending_cursor_continue =
+                                    Some((before, force_in_code));
+                                return Ok(BOOL(1));
+                            }
+                        }
                     }
                 }
             }
@@ -2379,6 +2509,69 @@ impl TongjiaTextService_Impl {
 
         let cn_now_kd = self.state.borrow().chinese_mode;
         let comp_now_kd = self.state.borrow().is_composing;
+        const VK_OEM_2_CODE: u16 = 0xBF;
+        // 打字高亮任意候选态按 Alt+/：直接为当前高亮候选呼出续词/标点条
+        if comp_now_kd && vk == VK_OEM_2_CODE && alt && !ctrl && !shift {
+            if is_key_repeat(lparam) {
+                return Ok(BOOL(1));
+            }
+            let caret = self.query_current_caret(ctx);
+            if let Some(resp) = self.send_ipc(&IpcRequest::HandleSpecial {
+                session_id: sid,
+                action: SpecialAction::ContinueHighlighted,
+                caret,
+                host_hwnd: hh,
+            }) {
+                self.apply_response(ctx, &resp);
+            }
+            return Ok(BOOL(1));
+        }
+        let pending_cursor = if !comp_now_kd
+            && ((vk == VK_TAB.0 && !ctrl && !alt && !shift)
+                || (vk == VK_OEM_2_CODE && alt && !ctrl && !shift))
+        {
+            self.state.borrow_mut().pending_cursor_continue.take()
+        } else {
+            None
+        };
+        if let Some((cursor_ctx, force_in_code)) = pending_cursor {
+            if is_key_repeat(lparam) {
+                return Ok(BOOL(1));
+            }
+            let caret = self.query_current_caret(ctx);
+            let req = IpcRequest::ContinueAfterCommit {
+                session_id: sid,
+                text: cursor_ctx,
+                typed_before: None,
+                at_cursor: true,
+                force_in_code,
+                probe: false,
+                caret,
+                host_hwnd: hh,
+            };
+            let Some(resp) = self.send_ipc(&req) else {
+                return Ok(BOOL(0));
+            };
+            if !resp.is_composing || resp.replace_expected.as_deref() != Some("") {
+                if resp.is_composing {
+                    let _ = self.send_ipc(&IpcRequest::HandleSpecial {
+                        session_id: sid,
+                        action: SpecialAction::Escape,
+                        caret: None,
+                        host_hwnd: hh,
+                    });
+                }
+                return Ok(BOOL(0));
+            }
+            let mut st = self.state.borrow_mut();
+            st.is_composing = true;
+            st.reselecting = true;
+            st.continuing = true;
+            st.recent_commit_deadline = None;
+            st.recent_commit_chars_left = 0;
+            return Ok(BOOL(1));
+        }
+
         let continuation = vk == VK_TAB.0 && !comp_now_kd && !ctrl && !alt && !shift
             && self.state.borrow().personal_hint_suffix.is_none()
             && self.state.borrow().recent_range.borrow().is_some();
@@ -2390,8 +2583,14 @@ impl TongjiaTextService_Impl {
             let caret = self.query_current_caret(ctx);
             let req = if continuation {
                 IpcRequest::ContinueAfterCommit {
-                    session_id: sid, text: mark.text.clone(), typed_before: mark.typed_before.clone(),
-                    probe: false, caret, host_hwnd: hh,
+                    session_id: sid,
+                    text: mark.text.clone(),
+                    typed_before: mark.typed_before.clone(),
+                    at_cursor: false,
+                    force_in_code: false,
+                    probe: false,
+                    caret,
+                    host_hwnd: hh,
                 }
             } else {
                 IpcRequest::HandleSpecial {
@@ -2680,12 +2879,12 @@ impl TongjiaTextService_Impl {
         let mut primed_host_ui = false;
         let mut composing_key = None;
         let resp = if let Some(action) = special {
-            self.send_ipc(&IpcRequest::HandleSpecial {
+            self.send_key(ctx, IpcRequest::HandleSpecial {
                 session_id: sid,
                 action,
                 caret,
                 host_hwnd: hh,
-            })
+            }, None)
         } else if let Some(ch) = vk_to_ascii_char(vk, lparam) {
             // 非组合态：
             // 1) 有选中文字 -> 成对符号自动包裹（如 选中「测试」按 ( -> （测试），按 " -> “测试”）
@@ -2758,7 +2957,7 @@ impl TongjiaTextService_Impl {
                         bundled_ui_less = Some(true);
                     }
                 }
-                self.send_ipc(&IpcRequest::HandleCharFast {
+                self.send_key(ctx, IpcRequest::HandleCharFast {
                     session_id: sid,
                     ch,
                     shift_held: shift,
@@ -2768,9 +2967,9 @@ impl TongjiaTextService_Impl {
                     context_before: bundled_context,
                     ui_less_hint: bundled_ui_less,
                     learning_allowed,
-                })
+                }, composing_key)
             } else {
-                self.send_ipc(&IpcRequest::HandleCharFast {
+                self.send_key(ctx, IpcRequest::HandleCharFast {
                     session_id: sid,
                     ch,
                     shift_held: shift,
@@ -2780,12 +2979,15 @@ impl TongjiaTextService_Impl {
                     context_before: None,
                     ui_less_hint: None,
                     learning_allowed: false,
-                })
+                }, composing_key)
             }
         } else {
             None
         };
 
+        if resp.is_none() && self.state.borrow().pending_keys.is_some() {
+            return Ok(BOOL(1));
+        }
         if let Some(r) = &resp {
             self.apply_key_response(ctx, r, composing_key);
             if was_composing_back && !r.is_composing {

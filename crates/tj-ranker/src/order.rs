@@ -55,7 +55,9 @@ impl CandidateOrder {
     fn exact_head(&mut self, items: &[Candidate], cap: usize, allow_soft_neighbor: bool, first_chars: usize) {
         let mut used = 0;
         let mut soft_used = 0;
+        let mut long_rival_used = 0;
         let soft_cap = if allow_soft_neighbor && cap > 0 { 5 } else { 0 };
+        let long_rival_cap = if cap > 0 && first_chars >= 5 { 2 } else { 0 };
         self.defer(|pos, i| {
             let c = &items[i];
             if pos >= HEAD_SIZE || c.evidence.edits.total_typos() == 0 {
@@ -65,6 +67,10 @@ impl CandidateOrder {
                 && (c.correction_cost().is_single_del_high_freq || c.evidence.neighbor_alternative)
             {
                 used += 1;
+                return false;
+            }
+            if long_rival_used < long_rival_cap && c.evidence.long_exact_rival {
+                long_rival_used += 1;
                 return false;
             }
             if soft_used < soft_cap

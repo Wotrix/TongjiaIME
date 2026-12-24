@@ -224,7 +224,6 @@ pub struct NeuralReranker {
     intra: usize,
     budget: Mutex<CircuitBreaker>,
     model_path: PathBuf,
-    disc: Option<crate::JunkDiscriminator>,
     initials: Option<std::sync::Arc<Self>>,
     nouns: FxHashMap<String, String>,
 }
@@ -391,12 +390,6 @@ impl NeuralReranker {
         let intra = env_threads.unwrap_or(threads).clamp(1, 8);
         let loaded = Self::load_state(&ort_path, intra)?;
 
-        let disc = if std::env::var("TJ_DISABLE_DISC").ok().as_deref() == Some("1") {
-            None
-        } else {
-            crate::JunkDiscriminator::try_open_dir(dir, intra)
-        };
-
         Ok(Self {
             meta,
             char_to_id,
@@ -421,7 +414,6 @@ impl NeuralReranker {
             } else {
                 None
             },
-            disc,
         })
     }
 
@@ -493,24 +485,6 @@ impl NeuralReranker {
         if let Ok(mut b) = self.budget.lock() {
             b.set_policy(policy);
         }
-        if let Some(disc) = &self.disc {
-            let disc_policy = NeuralBudgetPolicy {
-                slow_threshold_ms: policy.slow_threshold_ms.min(10),
-                ..policy
-            };
-            disc.set_budget_policy(disc_policy);
-        }
-    }
-
-    /// 是否已加载配套的双向候选判别模型（`disc_step.ort`）。
-    #[inline]
-    pub fn has_discriminator(&self) -> bool {
-        self.disc.is_some()
-    }
-
-    /// 按需运行双向假字/拼凑垃圾词判别器（未加载或触发熔断时返回 `None`）。
-    pub fn score_junk_batch(&self, candidates: &[&str]) -> Option<Vec<crate::DiscScore>> {
-        self.disc.as_ref()?.score_candidates(candidates)
     }
 
     /// 手动重置熔断器状态（立即恢复探测）。

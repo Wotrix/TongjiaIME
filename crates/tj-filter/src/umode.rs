@@ -1,3 +1,4 @@
+use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,6 +7,16 @@ use tj_core::{Candidate, CandidateSource, EdgeKind, PathEvidence, PathStep, Word
 
 static CUSTOM_UMODE_DIR: OnceLock<PathBuf> = OnceLock::new();
 static EXT_RADICALS: OnceLock<Option<ExtRadicalTable>> = OnceLock::new();
+static AUX_INDEX: OnceLock<FxHashMap<char, Vec<AuxEntry>>> = OnceLock::new();
+
+struct AuxEntry {
+    /// 部件拼音原串（如 `mu·zi` 或 `牛牛牛`）
+    parts: String,
+    /// 各部件声母串（如 `mz`）
+    initials: String,
+    /// 部件拼音紧凑拼合（如 `muzi`）
+    compact: String,
+}
 
 struct ExtRadicalTable {
     raw: String,
@@ -396,6 +407,113 @@ pub fn eval_u_mode(query: &str, raw_len: usize) -> Vec<Candidate> {
     out
 }
 
+fn build_aux_index() -> FxHashMap<char, Vec<AuxEntry>> {
+    let mut map: FxHashMap<char, Vec<AuxEntry>> = FxHashMap::default();
+    let mut insert_entry = |ch: char, compact: &str, parts: &str, initials: String| {
+        if initials.is_empty() && compact.is_empty() {
+            return;
+        }
+        let entries = map.entry(ch).or_default();
+        if entries.iter().any(|e| e.initials == initials && e.compact == compact) {
+            return;
+        }
+        entries.push(AuxEntry {
+            parts: parts.to_owned(),
+            initials,
+            compact: compact.to_owned(),
+        });
+    };
+
+    if let Some(ext) = EXT_RADICALS.get_or_init(load_ext_radicals).as_ref() {
+        for idx in 0..ext.line_starts.len() {
+            let line = ext.line_at(idx);
+            let mut cols = line.split('\t');
+            let (Some(code), Some(han), Some(_py), Some(parts)) =
+                (cols.next(), cols.next(), cols.next(), cols.next())
+            else {
+                continue;
+            };
+            let mut chars = han.chars();
+            let (Some(ch), None) = (chars.next(), chars.next()) else {
+                continue;
+            };
+            let initials: String = parts
+                .split('·')
+                .filter_map(|p| p.bytes().next())
+                .filter(|b| b.is_ascii_alphabetic())
+                .map(|b| b.to_ascii_lowercase() as char)
+                .collect();
+            insert_entry(ch, code, parts, initials);
+        }
+    }
+
+    // 补充精选拆字表（如 犇/淼/鑫/喆 等），确保罕见叠字也能用辅助码直出
+    for entry in SPLIT_TABLE {
+        let mut chars = entry.han.chars();
+        let (Some(ch), None) = (chars.next(), chars.next()) else {
+            continue;
+        };
+        let mut initials = String::new();
+        if let Some(syls) = tj_core::SyllableTable::global().segment_min_syllables(entry.code) {
+            for s in syls {
+                if let Some(b) = s.bytes().next() {
+                    initials.push(b.to_ascii_lowercase() as char);
+                }
+            }
+        }
+        insert_entry(ch, entry.code, entry.parts, initials);
+    }
+    map
+}
+
+/// 汉字辅助码匹配：用于常规全拼/双拼末尾加反引号 `` ` `` 筛字（如 `` li`m ``、`` li`mz ``、`` ming`ry ``）。
+/// 返回 `Some((tier, parts_hint))`：
+/// - `tier = 3`：精确命中完整部件声母串（如 `mz` -> 李）或完整拆拼（如 `muzi` -> 李）
+/// - `tier = 2`：命中首部件声母或首部件拼音前缀（如 `m` / `mu` -> 李）
+/// - `tier = 1`：命中任意非首部件声母或拼音前缀（如 `z` / `zi` -> 李）
+pub fn match_aux_code(ch: char, aux: &str) -> Option<(u8, String)> {
+    if aux.is_empty() || !aux.bytes().all(|b| b.is_ascii_lowercase()) {
+        return None;
+    }
+    let idx = AUX_INDEX.get_or_init(build_aux_index);
+    let entries = idx.get(&ch)?;
+    let mut best: Option<(u8, &str)> = None;
+    for e in entries {
+        let tier = if e.initials == aux || e.compact == aux {
+            3
+        } else if e.initials.starts_with(aux)
+            || e.parts
+                .split('·')
+                .next()
+                .is_some_and(|first| first.starts_with(aux))
+        {
+            2
+        } else if e.parts
+            .split('·')
+            .skip(1)
+            .any(|part| part.starts_with(aux))
+            || (aux.len() == 1 && e.initials.as_bytes().contains(&aux.as_bytes()[0]))
+        {
+            1
+        } else {
+            0
+        };
+        if tier > 0 && best.is_none_or(|(bt, _)| tier > bt) {
+            best = Some((tier, e.parts.as_str()));
+            if tier == 3 {
+                break;
+            }
+        }
+    }
+    best.map(|(t, p)| (t, p.to_owned()))
+}
+
+/// 返回汉字的首条自然拆字部件提示（供用户刚敲下反引号 `` ` `` 时预览提示）。
+pub fn aux_hint(ch: char) -> Option<String> {
+    let idx = AUX_INDEX.get_or_init(build_aux_index);
+    idx.get(&ch)?.first().map(|e| e.parts.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,5 +534,24 @@ mod tests {
         assert!(eval_u_mode("buntu", 6).is_empty());
         assert!(eval_u_mode("rl", 3).is_empty());
         assert!(eval_u_mode("ser", 4).is_empty());
+    }
+
+    #[test]
+    fn test_aux_code_matching() {
+        // 依赖 data/umode_radicals.tsv，若测试环境存在则全量验证常见字
+        if EXT_RADICALS.get_or_init(load_ext_radicals).is_some() {
+            let (t_exact, _) = match_aux_code('李', "mz").expect("李 应命中 mz(木子)");
+            assert_eq!(t_exact, 3);
+            let (t_first, _) = match_aux_code('李', "m").expect("李 应命中首部件 m(木)");
+            assert!(t_first >= 2);
+            let (t_second, _) = match_aux_code('李', "z").expect("李 应命中次部件 z(子)");
+            assert!(t_second >= 1);
+            let (t_ming, _) = match_aux_code('明', "ry").expect("明 应命中 ry(日月)");
+            assert_eq!(t_ming, 3);
+            assert!(match_aux_code('明', "k").is_none());
+        }
+        // 内置 SPLIT_TABLE 叠字无论外部文件是否存在都应命中
+        let (t_xin, _) = match_aux_code('鑫', "jjj").expect("鑫 应命中 jjj");
+        assert_eq!(t_xin, 3);
     }
 }

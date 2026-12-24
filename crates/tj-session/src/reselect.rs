@@ -81,6 +81,21 @@ impl InputSession {
         self.open_suffix_preview(expected, self.context_before.clone(), None, probe)
     }
 
+    /// 无候选高亮、无刚提交标记时，直接依据光标前已有中文触发纯追加续词/标点预览。
+    pub fn continue_at_cursor(&mut self, context_before: &str, force_in_code: bool, probe: bool) -> bool {
+        if !self.chinese_mode
+            || self.is_composing()
+            || (!force_in_code && self.app_domain == AppDomain::Code)
+        {
+            return false;
+        }
+        let cleaned = Self::sanitize_context_before(context_before);
+        if !cleaned.chars().last().is_some_and(tj_core::is_common_han) {
+            return false;
+        }
+        self.open_suffix_preview("", cleaned, None, probe)
+    }
+
     // 仅对完整、无错拼的中文词串开放。网址、英文原词、路径和编辑器 Tab 均不参与。
     pub fn continue_typed(&mut self, raw: &str, before: &str, probe: bool) -> bool {
         if self.is_composing() || self.app_domain == AppDomain::Code
@@ -124,7 +139,12 @@ impl InputSession {
 
     pub(super) fn suffix_base(&self) -> Option<&str> {
         let r = self.last_choice.as_ref().filter(|r| r.preview && r.append)?;
-        Some(r.converted.as_deref().unwrap_or(&r.expected))
+        let base = r.converted.as_deref().unwrap_or(&r.expected);
+        if base.is_empty() {
+            Some(last_n_chars(&r.before, 8))
+        } else {
+            Some(base)
+        }
     }
 
     pub fn begin_reselect(&mut self, deferred: bool) -> Option<String> {

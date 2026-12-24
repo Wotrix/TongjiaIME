@@ -342,6 +342,66 @@ fn full_sentence_omissions_keep_raw_positions_and_exact_readings() {
 }
 
 #[test]
+fn initialisms_keep_supported_alternative_with_a_split_suffix() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    for neural in [false, true] {
+        if neural {
+            sess.set_neural(tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2).map(Arc::new));
+        }
+        let cs = sess.query_once("zgsrf", "");
+        assert_eq!(cs[0].text, "这个输入法");
+        assert!(cs.iter().take(3).any(|c| c.text == "中国输入法"));
+        assert!(!cs.iter().take(8).any(|c| matches!(c.text.as_str(),
+            "中国水溶肥" | "中国虽然发" | "这个虽然发" | "这个杀人犯" | "子公司日方")));
+    }
+}
+
+#[test]
+fn transposed_idiom_respects_boundaries_and_manual_choices() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    for neural in [false, true] {
+        if neural {
+            sess.set_neural(tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2).map(Arc::new));
+        }
+        for raw in ["yanhaiyijian", "yan'hai'yi'jian", "yanhai'yijian"] {
+            sess.reset_input_context();
+            for ctx in ["", "说话要"] {
+                let cs = sess.query_once(raw, ctx);
+                assert_eq!(cs[0].text, "言简意赅", "{raw} {ctx} neural={neural}");
+                assert!(cs[0].is_full_coverage(12));
+                assert_eq!(cs[0].evidence.edits.typo_swap, 1);
+                assert!(!cs.iter().any(|c| matches!(c.text.as_str(),
+                    "沿海一键" | "烟海一键" | "沿海意见" | "沿海一件" | "沿海一间")));
+                if raw.starts_with("yanhai") {
+                    assert!(cs.iter().any(|c| c.text == "沿海" && c.end == 6));
+                }
+            }
+            for ch in raw.chars() { sess.handle_char(ch, false); }
+            sess.handle_backspace();
+            sess.handle_char('n', false);
+            assert_eq!(sess.candidates()[0].text, "言简意赅", "retype {raw}");
+            sess.load_more_candidates(24);
+            assert!(!sess.candidates().iter().any(|c| c.text == "沿海一键"));
+            assert_eq!(sess.select_candidate(0), KeyOutcome::Commit("言简意赅".into()));
+            assert!(sess.userdb_mut().lookup_phrase(raw).is_empty());
+        }
+    }
+    let raw = "yanhaiyijian";
+    assert_eq!(sess.query_once("yanhai", "")[0].text, "沿海");
+    assert!(!sess.query_once("yanha'iyijian", "").iter().any(|c| c.text == "言简意赅"));
+    sess.config.enable_smart_typo = false;
+    assert!(!sess.query_once(raw, "").iter().any(|c| c.text == "言简意赅"));
+    sess.config.enable_smart_typo = true;
+    sess.userdb_mut().pin_word(raw, "沿海意见", 0);
+    assert_eq!(sess.query_once(raw, "")[0].text, "沿海意见");
+    sess.userdb_mut().unpin_word(raw, "沿海意见");
+    sess.userdb_mut().block_word("yanjianyigai", "言简意赅");
+    assert!(!sess.query_once(raw, "").iter().any(|c| c.text == "言简意赅"));
+}
+
+#[test]
 fn deferred_sentence_translation_and_corrected_idiom_alternatives() {
     let Some(mut sess) = make_real_session() else { return };
     for (raw, want) in [
@@ -2769,4 +2829,83 @@ fn missing_keys_restore_full_words_without_overriding_valid_spellings() {
     assert_eq!(s.query_once("duikag", "")[0].text, "我的词");
     s.config.enable_smart_typo = false;
     assert_ne!(s.query_once("zuoshene", "")[0].text, "做什么");
+}
+
+#[test]
+fn offline_continuation_and_smart_punctuation() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    sess.set_neural(tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2).map(Arc::new));
+
+    // 1. 问句上屏后能自然给出 `？` 且不霸屏，同时具备中文续写短语
+    sess.set_context_before("明天几点见面");
+    assert!(sess.continue_after_commit("明天几点见面", false));
+    let q_cands: Vec<String> = sess.candidates().iter().map(|c| c.text.clone()).collect();
+    assert!(q_cands.iter().any(|w| w == "？"), "问句续写应包含问号: {q_cands:?}");
+    sess.handle_escape();
+
+    // 2. 任意未硬编码日常句（动态 .gram + 8×448 PMI）能给出自然续写与语气标点
+    sess.set_context_before("这周末去爬山");
+    assert!(sess.continue_after_commit("这周末去爬山", false));
+    let climb: Vec<String> = sess.candidates().iter().map(|c| c.text.clone()).collect();
+    assert!(
+        climb.iter().any(|w| matches!(w.as_str(), "吗" | "吧" | "怎么样" | "，一起去")),
+        "日常句应产出自然续写: {climb:?}"
+    );
+    sess.handle_escape();
+
+    // 3. 喝咖啡吧仍保留微信式克制标点与「，我请客」前排推荐
+    sess.set_context_before("今天下午一起喝咖啡吧");
+    assert!(sess.continue_after_commit("今天下午一起喝咖啡吧", false));
+    let coffee: Vec<String> = sess.candidates().iter().map(|c| c.text.clone()).collect();
+    assert!(coffee.iter().take(4).any(|w| w == "，我请客"), "coffee={coffee:?}");
+    assert!(coffee.iter().any(|w| matches!(w.as_str(), "~" | "？")), "coffee={coffee:?}");
+    sess.handle_escape();
+}
+
+#[test]
+fn backtick_aux_code_filters_homophones_without_polluting_learning() {
+    let Some(mut sess) = make_real_session() else { return };
+
+    // 1. 全拼反引号尾辅助码：li`mz -> 李（#1），选字完整清空组合串且不把反引号写入 UserDb
+    for ch in "li`mz".chars() {
+        sess.handle_char(ch, false);
+    }
+    assert_eq!(sess.snapshot().preedit_display, "li`mz");
+    assert_eq!(
+        sess.candidates().first().map(|c| c.text.as_str()),
+        Some("李"),
+        "li`mz 应精准筛出 李，实际 top5={:?}",
+        sess.candidates().iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    let out = sess.select_candidate(0);
+    assert!(matches!(out, KeyOutcome::Commit(ref s) if s == "李"));
+    assert!(!sess.is_composing());
+    assert_eq!(sess.userdb_mut().unigram_boost("li`mz", "李"), 0.0);
+    assert!(sess.userdb_mut().unigram_boost("li", "李") > 0.0);
+
+    // 2. ming`ry -> 明（#1）
+    for ch in "ming`ry".chars() {
+        sess.handle_char(ch, false);
+    }
+    assert_eq!(
+        sess.candidates().first().map(|c| c.text.as_str()),
+        Some("明"),
+        "ming`ry 应精准筛出 明，实际 top5={:?}",
+        sess.candidates().iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    sess.handle_escape();
+
+    // 3. 小鹤双拼同样支持反引号尾辅助码（如 小鹤 mk = ming -> mk`ry -> 明）
+    sess.config.shuangpin = tj_core::ShuangpinScheme::Xiaohe;
+    for ch in "mk`ry".chars() {
+        sess.handle_char(ch, false);
+    }
+    assert_eq!(
+        sess.candidates().first().map(|c| c.text.as_str()),
+        Some("明"),
+        "小鹤双拼 mk`ry 应精准筛出 明，实际 top5={:?}",
+        sess.candidates().iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    sess.handle_escape();
 }

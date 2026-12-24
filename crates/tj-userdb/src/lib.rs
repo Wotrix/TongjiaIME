@@ -365,13 +365,20 @@ impl UserScoring<'_> {
     /// 若当前处于特定应用域（Code/Chat）且该词已在当前域显式习得，则不受其他应用域产生的全局跳过惩罚干扰。
     #[inline]
     pub fn skip_penalty(&self, pinyin_key: &str, word: &str) -> f64 {
-        if self.db.skipped_top.is_empty() || pinyin_key.is_empty() || word.is_empty() {
+        self.skip_penalty_for(pinyin_key, pinyin_key, word)
+    }
+
+    /// `typed_key` 是用户实际敲入的编码（skipped_top 的记账键，支持简拼/残尾）；
+    /// `full_pinyin_key` 是候选词完整拼音（仅用于查分应用域习得豁免）。
+    #[inline]
+    pub fn skip_penalty_for(&self, typed_key: &str, full_pinyin_key: &str, word: &str) -> f64 {
+        if self.db.skipped_top.is_empty() || typed_key.is_empty() || word.is_empty() {
             return 0.0;
         }
         if self.db.active_domain != AppDomain::General && !self.db.domain_words.is_empty() {
             let dk = (
                 self.domain.0,
-                pinyin_key.to_string(),
+                full_pinyin_key.to_string(),
                 word.to_string(),
             );
             if self.db.domain_words.contains_key(&dk) {
@@ -381,7 +388,7 @@ impl UserScoring<'_> {
         let Some(&(cnt, ts)) = self
             .db
             .skipped_top
-            .get(&(pinyin_key.to_string(), word.to_string()))
+            .get(&(typed_key.to_string(), word.to_string()))
         else {
             return 0.0;
         };

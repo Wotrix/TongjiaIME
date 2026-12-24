@@ -4434,6 +4434,27 @@
     transition: opacity 180ms cubic-bezier(0.2, 0.85, 0.25, 1), visibility 0ms linear;
   }
 
+  #updateDialog {
+    width: min(352px, calc(100vw - 56px)); box-sizing: border-box;
+    padding: 24px; margin: auto; border: 0;
+    color: var(--text-primary); background: var(--bg-card);
+    border-radius: 18px; box-shadow: var(--shadow-popover);
+  }
+  #updateDialog::backdrop { background: rgba(20,18,39,.26); }
+  #updateDialog[open] { animation: update-in .18s ease-out; }
+  @keyframes update-in { from { opacity:0; transform: translateY(6px) scale(.98); } }
+  @media (prefers-reduced-motion:reduce) { #updateDialog[open] { animation:none; } }
+  .update-heading { display:flex; align-items:center; gap:14px; }
+  .update-heading h2 { margin:0 0 4px; font-size:17px; font-weight:600; }
+  #updateMark { display:flex; color:var(--accent-fg); background:var(--accent);
+    border-radius:12px; padding:3px; flex:none; }
+  #updateDialog .modal-actions { margin-top:24px; }
+  #updateDialog .btn { min-width:86px; }
+  #updateMeter { width:100%; height:5px; accent-color:var(--accent); margin-top:18px; }
+  #updateDetail { font-size:13px; color:var(--text-secondary); }
+  .update-auto { display:flex; align-items:center; gap:10px; font-size:13px;
+    margin:16px auto 0; justify-content:center; color:var(--text-secondary); }
+
   .modal-box {
     width: 360px;
     background: var(--bg-card);
@@ -6101,6 +6122,21 @@
   </main>
 </div>
 
+<dialog id="updateDialog" aria-labelledby="updateTitle">
+  <div class="update-heading">
+    <div id="updateMark" aria-hidden="true"></div>
+    <div>
+      <h2 id="updateTitle">发现新版本</h2>
+      <div id="updateDetail" aria-live="polite"></div>
+    </div>
+  </div>
+  <progress id="updateMeter" max="100" value="0" hidden></progress>
+  <div class="modal-actions">
+    <button type="button" class="btn" id="updateLater" autofocus>稍后</button>
+    <button type="button" class="btn btn-primary" id="updateInstall">立即更新</button>
+  </div>
+</dialog>
+
 <!-- 确认弹窗 -->
 <div class="modal-mask" id="modalMask">
   <div class="modal-box" role="dialog" aria-modal="true">
@@ -6168,8 +6204,8 @@
     { key: 'ziranma', name: '自然码' },
     { key: 'microsoft', name: '微软双拼' },
     { key: 'shoudao', name: '首道双拼' },
-    { key: 'zhinengabc', name: '智能 ABC' },
-    { key: 'pinyinjiajia', name: '拼音加加' }
+    { key: 'zhineng_abc', name: '智能 ABC' },
+    { key: 'pinyin_jiajia', name: '拼音加加' }
   ];
 
   const WUBI_SCHEMES = [
@@ -6360,8 +6396,8 @@
       enable_en_gloss: false,
       enable_emoji_hint: true,
       enable_kaomoji_hint: true,
-      enable_datetime_shortcut: true,
-      enable_offline_translate: true,
+      enable_datetime_shortcut: false,
+      enable_offline_translate: false,
       enable_v_mode: true,
       enable_u_mode: true,
       enable_smart_format: true,
@@ -6370,7 +6406,7 @@
       enable_auto_adapt: true,
       enable_local_learning: false,
       enable_neural_rerank: true,
-      show_correction_pinyin: true,
+      show_correction_pinyin: false,
       accent_theme: Number(new URLSearchParams(location.search).get('accent') || 0),
       theme_mode: new URLSearchParams(location.search).get('theme') === 'dark' ? 'dark' : 'auto',
       candidate_font_size: 19,
@@ -6393,16 +6429,16 @@
         ian_iang: false, on_ong: false, uan_uang: false, un_ong: false, un_iong: false,
         hui_fei: false, huang_wang: false
       },
-      voice_enabled: true,
+      voice_enabled: false,
       voice_engine: 'local',
       voice_language: 'auto',
       voice_punctuate: true,
       voice_live_preview: false,
       voice_floating_bar: true,
       voice_bar_mode: 'always',
-      voice_quick_phrases: true,
+      voice_quick_phrases: false,
       voice_mic_id: 'default',
-      voice_other_ime_enabled: true,
+      voice_other_ime_enabled: false,
       voice_cloud_base_url: 'https://api.openai.com/v1',
       voice_cloud_model: 'whisper-1',
       voice_cloud_fallback_local: true,
@@ -6413,10 +6449,12 @@
       voice_ai_model: 'deepseek-chat',
       voice_ai_custom_prompt: '',
       voice_translate_target: 'en',
-      voice_lookup_enabled: true,
+      voice_lookup_enabled: false,
       voice_lookup_target: 'zh',
       voice_selection_rewrite: false,
-      auto_update: true
+      auto_update: true,
+      show_toolbar: false,
+      clipboard_history_enabled: false
     },
     system_light: new URLSearchParams(location.search).get('theme') !== 'dark',
     dict_entries: 2452750,
@@ -6514,13 +6552,18 @@
       ]
     },
     voice: {
-      model_installed: true,
+      model_installed: urlParams.get('voice_model') === '1',
       model_dir: 'data\\asr\\x-asr',
       model_size_mb: 167.5,
       has_cloud_api_key: false,
       conflict_with_deferred: false,
       other_ime_supported: true
     }
+  };
+
+  const mockDefaults = {
+    ...structuredClone(mockDb.prefs), accent_theme: 0, theme_mode: 'auto',
+    vertical_candidates: false, show_pinyin_row: false, fuzzy_enabled: false
   };
 
   async function mockInvoke(type, action, payload) {
@@ -6537,64 +6580,7 @@
       return { ok: true, data: structuredClone(mockDb.prefs) };
     }
     if (action === 'reset_defaults') {
-      mockDb.prefs.accent_theme = 0;
-      mockDb.prefs.theme_mode = 'auto';
-      mockDb.prefs.candidate_font_size = 19;
-      mockDb.prefs.candidate_material = 'solid';
-      mockDb.prefs.candidate_motion = 'on';
-      mockDb.prefs.vertical_candidates = false;
-      mockDb.prefs.show_pinyin_row = false;
-      mockDb.prefs.page_size = 9;
-      mockDb.prefs.shuangpin = 'full';
-      mockDb.prefs.typo_level = 'standard';
-      mockDb.prefs.app_aware_mode = true;
-      mockDb.prefs.deferred_mode = false;
-      mockDb.prefs.deferred_trigger_key = 'shift_space';
-      mockDb.prefs.enable_emoji_hint = true;
-      mockDb.prefs.enable_kaomoji_hint = true;
-      mockDb.prefs.enable_datetime_shortcut = true;
-      mockDb.prefs.enable_offline_translate = true;
-      mockDb.prefs.enable_v_mode = true;
-      mockDb.prefs.enable_u_mode = true;
-      mockDb.prefs.enable_smart_format = true;
-      mockDb.prefs.enable_neural_rerank = true;
-      mockDb.prefs.enable_mixed_english = true;
-      mockDb.prefs.enable_backspace_revert = true;
-      mockDb.prefs.enable_auto_adapt = true;
-      mockDb.prefs.enable_local_learning = false;
-      mockDb.prefs.slash_to_dunhao = false;
-      mockDb.prefs.auto_number_punct = true;
-      mockDb.prefs.quick_select_semicolon = false;
-      mockDb.prefs.page_key_minus_eq = true;
-      mockDb.prefs.page_key_brackets = false;
-      mockDb.prefs.page_key_comma_period = false;
-      mockDb.prefs.panel_hotkey = 'Alt+V';
-      mockDb.prefs.clipboard_hotkey = 'Alt+W';
-      mockDb.prefs.fuzzy_enabled = false;
-      mockDb.prefs.voice_enabled = true;
-      mockDb.prefs.voice_engine = 'local';
-      mockDb.prefs.voice_language = 'auto';
-      mockDb.prefs.voice_punctuate = true;
-      mockDb.prefs.voice_live_preview = false;
-      mockDb.prefs.voice_floating_bar = true;
-      mockDb.prefs.voice_bar_mode = 'always';
-      mockDb.prefs.voice_quick_phrases = true;
-      mockDb.prefs.voice_mic_id = 'default';
-      mockDb.prefs.voice_other_ime_enabled = true;
-      mockDb.prefs.voice_cloud_base_url = 'https://api.openai.com/v1';
-      mockDb.prefs.voice_cloud_model = 'whisper-1';
-      mockDb.prefs.voice_cloud_fallback_local = true;
-      mockDb.prefs.voice_trigger_mode = 'smart';
-      mockDb.prefs.voice_ai_polish = false;
-      mockDb.prefs.voice_ai_style = 'auto';
-      mockDb.prefs.voice_ai_base_url = 'https://api.deepseek.com/v1';
-      mockDb.prefs.voice_ai_model = 'deepseek-chat';
-      mockDb.prefs.voice_ai_custom_prompt = '';
-      mockDb.prefs.voice_translate_target = 'en';
-      mockDb.prefs.voice_lookup_enabled = true;
-      mockDb.prefs.voice_lookup_target = 'zh';
-      mockDb.prefs.voice_selection_rewrite = false;
-      mockDb.prefs.auto_update = true;
+      mockDb.prefs = structuredClone(mockDefaults);
       mockDb.voice.conflict_with_deferred = false;
       return { ok: true, data: structuredClone(mockDb.prefs) };
     }
@@ -7124,7 +7110,7 @@
 
   function emojiHintSummary(p) {
     const em = Boolean(p.enable_emoji_hint);
-    const km = p.enable_kaomoji_hint !== false;
+    const km = Boolean(p.enable_kaomoji_hint);
     if (em && km) return '全部开启';
     if (em) return '仅 Emoji';
     if (km) return '仅颜文字';
@@ -7145,7 +7131,7 @@
     const fzCount = fuzzyEnabledCount();
     const typoOn = p.typo_level !== 'off';
     const hintText = emojiHintSummary(p);
-    const hintAnyOn = Boolean(p.enable_emoji_hint) || (p.enable_kaomoji_hint !== false);
+    const hintAnyOn = Boolean(p.enable_emoji_hint) || (Boolean(p.enable_kaomoji_hint));
 
     const chevDown = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
     const dropCheck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
@@ -7331,7 +7317,7 @@
               <span class="inline-demo">rq · sj · xq</span>
             </div>
             <div class="row-right">
-              <button class="switch ${p.enable_datetime_shortcut !== false ? 'on' : ''}" data-toggle="enable_datetime_shortcut" aria-label="日期时间快捷输入"></button>
+              <button class="switch ${Boolean(p.enable_datetime_shortcut) ? 'on' : ''}" data-toggle="enable_datetime_shortcut" aria-label="日期时间快捷输入"></button>
             </div>
           </div>
 
@@ -7341,7 +7327,7 @@
               <span class="inline-demo">fy</span>
             </div>
             <div class="row-right">
-              <button class="switch ${p.enable_offline_translate !== false ? 'on' : ''}" data-toggle="enable_offline_translate" aria-label="离线快捷翻译"></button>
+              <button class="switch ${Boolean(p.enable_offline_translate) ? 'on' : ''}" data-toggle="enable_offline_translate" aria-label="离线快捷翻译"></button>
             </div>
           </div>
 
@@ -7445,7 +7431,7 @@
               </div>
             </div>
           </div>
-          ${p.voice_enabled !== false && p.deferred_trigger_key === 'right_alt' ? `
+          ${Boolean(p.voice_enabled) && p.deferred_trigger_key === 'right_alt' ? `
           <div class="voice-conflict-inline">
             <div class="voice-conflict-text">
               <div class="voice-conflict-title">右 Alt 与「语音输入」快捷键冲突</div>
@@ -7549,7 +7535,7 @@
   }
 
   function isVoiceRightAltConflict(p) {
-    return (p.voice_enabled !== false) && Boolean(p.deferred_mode) && p.deferred_trigger_key === 'right_alt';
+    return (Boolean(p.voice_enabled)) && Boolean(p.deferred_mode) && p.deferred_trigger_key === 'right_alt';
   }
 
   function renderVoicePillInner() {
@@ -7579,9 +7565,9 @@
   function renderVoiceTab() {
     const p = state.data.prefs || {};
     const v = state.data.voice || {};
-    const enabled = p.voice_enabled !== false;
+    const enabled = Boolean(p.voice_enabled);
     const isCloud = p.voice_engine === 'cloud';
-    const quickPhrases = p.voice_quick_phrases !== false;
+    const quickPhrases = Boolean(p.voice_quick_phrases);
     const micId = p.voice_mic_id || 'default';
     const mics = state.voiceMics || [];
     const defaultMicObj = mics.find(m => m.is_default) || mics[0];
@@ -7593,7 +7579,7 @@
     const aiPolish = Boolean(p.voice_ai_polish);
     const aiStyle = p.voice_ai_style || 'auto';
     const transTarget = p.voice_translate_target || 'en';
-    const lookupEnabled = p.voice_lookup_enabled !== false;
+    const lookupEnabled = Boolean(p.voice_lookup_enabled);
     const selRewrite = Boolean(p.voice_selection_rewrite);
     const aiIsLocal = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test((p.voice_ai_base_url || '').trim());
     const aiReady = Boolean(v.has_llm_api_key) || aiIsLocal;
@@ -7639,7 +7625,21 @@
         </div>
       </div>
 
-      <div class="voice-settings-body ${enabled ? '' : 'is-disabled'}">
+      ${!isCloud && v.model_installed === false ? `
+      <div class="section-group">
+        <div class="card">
+          <div class="setting-row">
+            <div class="row-title">离线语音模型</div>
+            <div class="row-right">
+              <button type="button" class="btn btn-primary" id="btnDownloadVoice" aria-live="polite"
+                ${state.voiceDownload ? 'disabled' : ''}>${state.voiceDownload || '下载 · 131 MB'}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      ` : ''}
+
+      <div class="voice-settings-body ${enabled ? '' : 'is-disabled'}" ${enabled ? '' : 'inert'}>
       <div class="section-group">
         <div class="section-label"><span>音频与触发</span></div>
         <div class="card">
@@ -7693,25 +7693,11 @@
           <div class="setting-row" data-demo="voice_other_ime">
             <div class="row-title">在其他输入法下也可用</div>
             <div class="row-right">
-              <button class="switch ${p.voice_other_ime_enabled !== false ? 'on' : ''}" data-toggle="voice_other_ime_enabled" aria-label="在其他输入法下也可用"></button>
+              <button class="switch ${Boolean(p.voice_other_ime_enabled) ? 'on' : ''}" data-toggle="voice_other_ime_enabled" aria-label="在其他输入法下也可用"></button>
             </div>
           </div>
         </div>
       </div>
-
-      ${!isCloud && v.model_installed === false ? `
-      <div class="section-group">
-        <div class="card">
-          <div class="setting-row">
-            <div class="row-title">离线语音模型</div>
-            <div class="row-right">
-              <button type="button" class="btn btn-primary" id="btnDownloadVoice" aria-live="polite"
-                ${state.voiceDownload ? 'disabled' : ''}>${state.voiceDownload || '下载 · 131 MB'}</button>
-            </div>
-          </div>
-        </div>
-      </div>
-      ` : ''}
 
       <div class="section-group">
         <div class="section-label"><span>语音识别</span></div>
@@ -8018,7 +8004,7 @@
     const caret = $('#voiceHeroCaret');
     if (!pill) return;
     const p = state.data.prefs || {};
-    const enabled = p.voice_enabled !== false;
+    const enabled = Boolean(p.voice_enabled);
     if (!enabled) {
       pill.dataset.stage = 'idle';
       if (bubble) bubble.classList.remove('is-visible');
@@ -8218,9 +8204,14 @@
         <div class="section-group">
           <div class="card">
             <div class="setting-row">
-              <div class="row-title">本地剪贴板历史</div>
+              <div class="row-title">剪贴板历史</div>
               <div class="row-right">
-                <span class="count-tag">${clipCount} 条</span>
+                <button class="switch ${p.clipboard_history_enabled ? 'on' : ''}" data-toggle="clipboard_history_enabled" aria-label="记录剪贴板历史"></button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <span class="count-tag">${clipCount} 条</span>
+              <div class="row-right">
                 <button class="btn-text-subtle" type="button" id="btnClearUnpinnedClip">清空未置顶</button>
                 <button class="btn btn-primary" type="button" id="btnOpenClipboard">打开面板</button>
               </div>
@@ -8310,7 +8301,7 @@
     const themeMode = p.theme_mode || 'auto';
     const candMotionOn = (p.candidate_motion || 'on') !== 'off';
     const candMotion = candMotionOn ? 'on' : 'off';
-    const showToolbarOn = p.show_toolbar !== false;
+    const showToolbarOn = Boolean(p.show_toolbar);
     const pinyinPreviewHtml = showPinyinRow ? `
       <div class="preview-pinyin-bar" aria-label="顶部拼音行预览">
         <span>tong</span><span class="preview-pinyin-sep">'</span><span>jia</span><span class="preview-pinyin-sep">'</span><span class="preview-pinyin-accent" title="歧义音节自动高亮">fang</span><span class="preview-pinyin-sep">'</span><span class="preview-pinyin-accent" title="歧义音节自动高亮">an</span><span class="preview-pinyin-caret" aria-hidden="true"></span>
@@ -9091,6 +9082,147 @@
     return '—';
   }
 
+  let releaseBusy = false;
+  let availableRelease = null;
+  function syncUpdateButton() {
+    const btn = $('#btnCheckUpdates');
+    if (!btn) return;
+    btn.disabled = releaseBusy;
+    btn.textContent = releaseBusy ? (availableRelease ? '正在更新…' : '正在检查…') : availableRelease ? '查看新版' : '检查更新';
+  }
+
+  async function checkRelease(automatic) {
+    if (releaseBusy || $('#updateDialog').open) return;
+    if (availableRelease) return showRelease(availableRelease);
+    releaseBusy = true;
+    syncUpdateButton();
+    try {
+      const result = await rpc('check_for_updates');
+      if (!result?.ok) throw new Error();
+      if (result.status !== 'available') {
+        if (!automatic) showToast(result.status === 'empty' ? '暂无已发布版本' : '已是最新版本');
+        return;
+      }
+      availableRelease = result;
+      if (automatic && (!state.data.prefs.auto_update || state.activeModal ||
+          $('#modalMask').classList.contains('open') || state.recordingHotkey)) return;
+      showRelease(result);
+    } catch {
+      if (!automatic) showToast('无法验证更新，请稍后重试');
+    } finally {
+      releaseBusy = false;
+      syncUpdateButton();
+    }
+  }
+
+  function showRelease(release) {
+    const dialog = $('#updateDialog'), title = $('#updateTitle'), detail = $('#updateDetail');
+    const action = $('#updateInstall'), later = $('#updateLater'), meter = $('#updateMeter');
+    $('#updateMark').innerHTML = TONGJIA_LOGO_SVG(38);
+    title.textContent = '发现新版本';
+    detail.textContent = '桐家输入法 ' + formatAppVersion(release.version).replace('-beta.', ' Beta ').replace('-rc.', ' RC ');
+    action.textContent = '立即更新';
+    later.textContent = '稍后';
+    later.onclick = () => dialog.close();
+    dialog.oncancel = e => { if (releaseBusy) e.preventDefault(); };
+    meter.hidden = true;
+    action.disabled = later.disabled = false;
+    action.onclick = async () => {
+      if (releaseBusy) return;
+      releaseBusy = action.disabled = true;
+      syncUpdateButton();
+      let active = true, polling = false, cancelRequested = false;
+      later.textContent = '取消下载';
+      later.onclick = async () => {
+        if (!active || later.disabled) return;
+        cancelRequested = true;
+        later.disabled = true;
+        later.textContent = '取消中…';
+        const stopped = await rpc('cancel_update').catch(() => null);
+        if (active && !stopped?.ok) {
+          cancelRequested = false;
+          later.disabled = false;
+          later.textContent = '取消下载';
+        }
+      };
+      meter.removeAttribute('value');
+      meter.hidden = false;
+      title.textContent = '正在下载更新';
+      detail.textContent = formatAppVersion(release.version);
+      action.textContent = '下载中…';
+      const timer = setInterval(async () => {
+        if (polling) return;
+        polling = true;
+        const p = await rpc('update_progress').catch(() => null);
+        polling = false;
+        if (!active || !p || cancelRequested) return;
+        if (p.percent === 100) {
+          title.textContent = p.installing ? '正在安装更新' : '正在启动安装程序';
+          detail.textContent = formatAppVersion(release.version);
+          action.textContent = '安装中…';
+          later.hidden = true;
+          meter.removeAttribute('value');
+        } else if (p.percent > 0) {
+          meter.value = p.percent;
+          detail.textContent = p.percent + '%';
+        }
+      }, 350);
+      let installed = false;
+      try {
+        const result = await rpc('install_update', {version: release.version});
+        installed = result?.ok && result.installed;
+        if (installed) {
+          title.textContent = '更新完成';
+          detail.textContent = formatAppVersion(release.version);
+          availableRelease = null;
+          setTimeout(() => postWindowCmd('close'), 1100);
+          return;
+        }
+        if (result?.reason === 'cancelled_download') {
+          dialog.close();
+          return;
+        }
+        const messages = {
+          busy: ['有下载正在进行', '请稍后重试'],
+          cache: ['无法保存更新', '请检查磁盘空间和目录权限'],
+          cancelled: ['已取消安装', '安装包已就绪'],
+          launch: ['未能启动安装程序', '请检查 Windows 安全提示'],
+          setup: ['安装未完成', '请检查安装程序提示后重试'],
+          activation: ['新版未能启动', '请关闭其他桐家窗口后重试'],
+          stale: ['当前版本已变更', '请重新打开设置'],
+          verify: ['安装包校验失败', '请重新下载'],
+          download: ['下载或校验失败', '请检查网络后重试']
+        };
+        [title.textContent, detail.textContent] = messages[result?.reason] || ['更新失败', '请稍后重试'];
+        action.textContent = result?.reason === 'cancelled' ? '继续安装' : '重试';
+        if (result?.reason === 'stale') {
+          availableRelease = null;
+          action.textContent = '关闭设置';
+          action.onclick = () => postWindowCmd('close');
+        }
+      } catch {
+        title.textContent = '更新失败';
+        detail.textContent = '请稍后重试';
+        action.textContent = '重试';
+      } finally {
+        active = false;
+        clearInterval(timer);
+        meter.hidden = true;
+        later.hidden = false;
+        later.textContent = '稍后';
+        later.onclick = () => dialog.close();
+        if (installed) {
+          later.hidden = true;
+          action.textContent = '已安装';
+        } else {
+          releaseBusy = action.disabled = later.disabled = false;
+        }
+        syncUpdateButton();
+      }
+    };
+    dialog.showModal();
+  }
+
   function renderUpdatesTab() {
     const appVer = formatAppVersion(state.data.build_version);
     const chev = '<svg class="chevron-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
@@ -9104,6 +9236,10 @@
           <div class="updates-app-name">桐家输入法</div>
           <div class="updates-app-ver">${escapeHtml(appVer)}</div>
           <button type="button" class="btn-check-update" id="btnCheckUpdates" aria-live="polite">检查更新</button>
+          <div class="update-auto">
+            打开设置时检查更新
+            <button type="button" role="switch" class="switch ${state.data.prefs.auto_update ? 'on' : ''}" aria-checked="${!!state.data.prefs.auto_update}" data-toggle="auto_update" aria-label="打开设置时检查更新"></button>
+          </div>
         </div>
 
         <div class="changelog-card">
@@ -9194,7 +9330,7 @@
       { tab: 'input', kw: '应用记忆 中英记忆 软件 进程 默认中文 英文 切换 共享 记住各应用的中英文状态 app', title: '应用中英记忆', desc: '', toggle: 'app_aware_mode' },
       { tab: 'input', kw: '游戏 全屏 防误触 shift wasd ctrl space uiless 延迟', title: '全屏游戏防误触保护', desc: '全屏游戏默认英文，禁单按 Shift 误切，支持 Ctrl+Space 切中英', toggle: 'game_mode_guard' },
       { tab: 'input', kw: '英文释义 单词 翻译', title: '英文单词候选释义', desc: '输入英文单词时附带简明中文释义', toggle: 'enable_en_gloss' },
-      { tab: 'voice', kw: '语音 语音输入 说话 麦克风 录音 离线 云端 api 右alt ralt 跨输入法 口令', title: '语音输入', desc: p.voice_enabled !== false ? `已开启 · ${p.voice_engine === 'cloud' ? '云端 API' : '本地离线'}` : '已关闭', action: 'goto', target: 'voice' },
+      { tab: 'voice', kw: '语音 语音输入 说话 麦克风 录音 离线 云端 api 右alt ralt 跨输入法 口令', title: '语音输入', desc: Boolean(p.voice_enabled) ? `已开启 · ${p.voice_engine === 'cloud' ? '云端 API' : '本地离线'}` : '已关闭', action: 'goto', target: 'voice' },
       { tab: 'voice', kw: '其他输入法 跨输入法 语音 全局 随处可用 右alt', title: '在其他输入法下也可用', desc: '切换至其他输入法时按右 Alt 依然可用', toggle: 'voice_other_ime_enabled' },
       { tab: 'snippets', kw: '输入板 常用语 短语 剪贴板 面板设置 毛玻璃 通透度 肤色 搜索 快捷文本 首字母 触发词 tj', title: '输入板（常用语 / 剪贴板 / 面板设置）', desc: `已配置 ${(state.data.snippets || []).length} 条常用语 · 支持毛玻璃与默认页设置`, action: 'goto', target: 'snippets' },
       { tab: 'appearance', kw: '外观 动效 动画 横向 竖向 竖排 排列 主题 颜色 紫色 浅粉 玫红 青色 曜石灰 深色 浅色 字号 大小 候选数 5 7 9', title: '外观与候选窗', desc: `${p.vertical_candidates ? '竖向' : '横向'} · 每页 ${p.page_size} 个候选词`, action: 'goto', target: 'appearance' },
@@ -9459,7 +9595,7 @@
       btn.onclick = () => {
         const trig = btn.dataset.deferredTrigger;
         if (state.data.prefs.deferred_trigger_key !== trig) {
-          const conflictHint = trig === 'right_alt' && state.data.prefs.voice_enabled !== false
+          const conflictHint = trig === 'right_alt' && Boolean(state.data.prefs.voice_enabled)
             ? '触发键已设为 右 Alt（与语音输入冲突，可随时改用 Shift + 空格）'
             : `触发键已设为 ${trig === 'right_alt' ? '右 Alt' : 'Shift + 空格'}`;
           savePrefs(p => { p.deferred_trigger_key = trig; }, conflictHint);
@@ -10360,49 +10496,8 @@
     // 更新和反馈页按钮
     const checkUpdates = $('#btnCheckUpdates');
     if (checkUpdates) {
-      let version;
-      checkUpdates.onclick = async () => {
-        checkUpdates.disabled = true;
-        const download = Boolean(version);
-        checkUpdates.textContent = download ? '正在下载…' : '正在检查…';
-        try {
-          if (download) {
-            let saved;
-            const timer = setInterval(async () => {
-              const progress = await rpc('update_progress').catch(() => null);
-              if (checkUpdates.disabled && version && progress?.percent > 0) {
-                checkUpdates.textContent = '正在下载 ' + progress.percent + '%';
-              }
-            }, 800);
-            try {
-              saved = await rpc('download_update', { version });
-            } finally {
-              clearInterval(timer);
-            }
-            if (!saved?.ok) throw new Error();
-            version = null;
-            checkUpdates.textContent = '检查更新';
-            showToast('安装包已保存到「下载」文件夹');
-            return;
-          }
-          const result = await rpc('check_for_updates');
-          if (!result?.ok) throw new Error();
-          if (result.status === 'available') {
-            version = result.version;
-            const edition = result.edition === 'keyboard' ? '键盘版' : '完整版';
-            checkUpdates.textContent = `下载${edition} v${version}`;
-          } else {
-            checkUpdates.textContent = '检查更新';
-            showToast(result.status === 'empty' ? '暂无已发布版本' : '已是最新版本');
-          }
-        } catch {
-          version = null;
-          checkUpdates.textContent = '重新检查';
-          showToast(download ? '下载或校验失败，请检查「下载」文件夹后重试' : '无法检查更新，请稍后重试');
-        } finally {
-          checkUpdates.disabled = false;
-        }
-      };
+      checkUpdates.onclick = () => checkRelease(false);
+      syncUpdateButton();
     }
     const btnExportDiag = $('#btnExportDiag');
     if (btnExportDiag) {
@@ -11013,7 +11108,7 @@
       requestAnimationFrame(() => contentEl.focus());
     } else if (state.activeModal === 'emoji') {
       const emOn = Boolean(p.enable_emoji_hint);
-      const kmOn = p.enable_kaomoji_hint !== false;
+      const kmOn = Boolean(p.enable_kaomoji_hint);
       box.innerHTML = `
         <div class="sheet-head">
           <div class="sheet-title">表情和颜文字推荐</div>
@@ -13008,6 +13103,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if ($('#updateDialog').open) return;
       demoCtrl.hideImmediate();
       if ($('#modalMask').classList.contains('open')) {
         $('#modalMask').classList.remove('open');
@@ -13043,6 +13139,9 @@
       }
       applyThemeTokens();
       render();
+      if (isHost && state.data.prefs.auto_update) {
+        setTimeout(() => { if (state.data.prefs.auto_update) checkRelease(true); }, 550);
+      }
     } else {
       $('#pageContent').innerHTML = `
         <div class="card">

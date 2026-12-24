@@ -82,6 +82,10 @@ impl EdgeScore {
         learning: Option<&mut UserScoring<'_>>,
     ) -> Self {
         let input_len = lattice.len();
+        // 跳过惩罚按“用户实际敲的编码”记账（observe_selection_feedback 的 clean_active）：
+        // 简拼/残尾候选的 clean_pinyin 是补全后的整词拼音（如 shib→识别 的 shibie），
+        // 若用 clean_pinyin 查表会永远查不到，短码被跳过的高频词将得不到任何降权。
+        let typed_key = lattice.input.clean.as_str();
         let role = match (edge.start == 0, edge.end as usize == input_len) {
             (true, true) => PositionRole::Single,
             (true, false) => PositionRole::Bos,
@@ -92,12 +96,13 @@ impl EdgeScore {
             Some(db) => {
                 let u = db.unigram_boost(&edge.clean_pinyin, &edge.word);
                 if cfg.enable_auto_adapt {
+                    let skip_key = if typed_key.is_empty() { edge.clean_pinyin.as_str() } else { typed_key };
                     let sp = if edge.flags.contains(WordFlags::PINNED)
                         || edge.flags.contains(WordFlags::USER)
                     {
                         0.0
                     } else {
-                        db.skip_penalty(&edge.clean_pinyin, &edge.word)
+                        db.skip_penalty_for(skip_key, &edge.clean_pinyin, &edge.word)
                     };
                     let relief = if (2..=6).contains(&edge.word_chars) {
                         db.fresh_vocab_oov_relief(&edge.word)

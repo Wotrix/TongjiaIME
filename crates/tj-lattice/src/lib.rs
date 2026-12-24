@@ -528,6 +528,45 @@ impl SpellingLattice {
                     let uppercase_acronym = hit.display.eq_ignore_ascii_case(slice)
                         && hit.display.bytes().all(|b| b.is_ascii_uppercase());
                     let explicit = en_end < n && input.soft_boundaries[en_end];
+                    // 拼音还未打完时，不让小写英文借用上一音节的韵尾或拆走常用的拼音尾段。
+                    // 独立英文、显式大小写、手动分音及有搭配证据的专业词仍走各自路径。
+                    if i > 0
+                        && en_end == n
+                        && !explicit_left
+                        && cfg.shuangpin == tj_core::ShuangpinScheme::Full
+                        && input.raw_no_apos[i..]
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase())
+                        && prefix_is_clean_cn_py
+                    {
+                        let borrows_final = matches!(bytes[i], b'g' | b'n')
+                            && syl_tbl.is_normal_syllable(&slice[1..])
+                            && (1..=i.min(5)).any(|len| {
+                                let stem = &input.clean[i - len..=i];
+                                !input.crosses_soft_boundary(i - len, i + 1)
+                                    && syl_tbl.is_normal_syllable(stem)
+                                    && syl_tbl.is_normal_syllable(&stem[..len])
+                            });
+                        let plain_pinyin = hit.display.bytes().all(|b| b.is_ascii_lowercase())
+                            && (len == 2 && syl_tbl.is_valid_prefix(slice)
+                                || len >= 4
+                                    && is_valid_py_seq
+                                    && hit.freq < 30_000
+                                    && i >= 6
+                                    && !matches!(
+                                        slice,
+                                        "demo"
+                                            | "menu"
+                                            | "mini"
+                                            | "wiki"
+                                            | "data"
+                                            | "java"
+                                            | "node"
+                                    ));
+                        if borrows_final || plain_pinyin {
+                            continue;
+                        }
+                    }
                     // 拦截纯小写、无显式撇号分隔的普通英文词跨音节边界「偷窃下一个汉语拼音音节的声母」：
                     // 例：senteng -> sent + eng(嗯/鞥)、benteng -> bent + eng、handan -> hand + an(安)、
                     //     tankai -> tank + ai(爱)、bankai -> bank + ai、wentan -> went + an、

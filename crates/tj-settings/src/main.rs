@@ -446,8 +446,11 @@ fn call_svc_rpc(action: &str, payload: &str) -> String {
     if action == "update_progress" {
         return updates::progress();
     }
-    if action == "download_update" {
-        return updates::download(payload);
+    if action == "cancel_update" {
+        return updates::cancel();
+    }
+    if action == "install_update" {
+        return updates::install(payload);
     }
     let backup_job = matches!(action, "export_backup" | "inspect_backup" | "import_backup"
         | "set_auto_backup" | "export_stats_csv" | "export_stats_json");
@@ -1269,6 +1272,12 @@ fn run() -> Result<(), String> {
         let _ = webview.add_WebMessageReceived(
             &WebMessageReceivedEventHandler::create(Box::new(move |wv_opt, args_opt| {
                 if let (Some(wv), Some(args)) = (wv_opt, args_opt) {
+                    // Only the local NavigateToString document owns the native bridge.
+                    let mut origin = PWSTR(null_mut());
+                    if args.Source(&mut origin).is_err()
+                        || CoTaskMemPWSTR::from(origin).to_string() != "about:blank" {
+                        return Ok(());
+                    }
                     let mut raw_msg = PWSTR(null_mut());
                     if args.WebMessageAsJson(&mut raw_msg).is_ok() {
                         let s = CoTaskMemPWSTR::from(raw_msg).to_string();

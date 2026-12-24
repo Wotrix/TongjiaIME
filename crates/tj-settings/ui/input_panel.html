@@ -4316,7 +4316,9 @@
           filtered.length === 0
             ? `<div class="ip-empty ip-view-enter">
                  <svg class="ip-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-                 <div>${q ? '未找到匹配记录' : '暂无记录'}</div>
+                 ${!q && isWebViewHost && !state.clipHistoryEnabled
+                   ? '<button type="button" class="ip-pill active" data-enable-history>开启剪贴板历史</button>'
+                   : `<div>${q ? '未找到匹配记录' : '暂无记录'}</div>`}
                </div>`
             : `<div class="clip-list ip-scroll ip-view-enter">
                  ${filtered
@@ -4390,6 +4392,19 @@
                </div>`
         }
       `;
+
+      bodyEl.querySelector('[data-enable-history]')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        const res = await callHostRpc('panel_enable_clipboard_history').catch(() => null);
+        if (res?.ok) {
+          state.clipHistoryEnabled = true;
+          renderBody();
+        } else {
+          button.disabled = false;
+          button.textContent = '开启失败，重试';
+        }
+      });
 
       bodyEl.querySelectorAll('[data-clip-filter]').forEach((btn) => {
         btn.onclick = (e) => {
@@ -5441,6 +5456,7 @@
         document.documentElement.dataset.backdrop = nextBackdrop;
         state.panelDefaultTab = d.panel_default_tab || 'last';
         state.panelAutoFocusSearch = Boolean(d.panel_auto_focus_search);
+      state.clipHistoryEnabled = Boolean(d.clipboard_history_enabled);
         if (typeof d.panel_emoji_skin === 'string' && VALID_SKIN_SET.has(d.panel_emoji_skin) && d.panel_emoji_skin !== state.emojiSkin) {
           state.emojiSkin = d.panel_emoji_skin;
           saveStorageString(STORAGE_KEYS.emojiSkin, state.emojiSkin);

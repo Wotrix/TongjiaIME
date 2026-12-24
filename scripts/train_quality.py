@@ -1,0 +1,128 @@
+"""CPU-only LightGBM training. Exports small static trees, with no text in the model."""
+import argparse
+import json
+from pathlib import Path
+
+import lightgbm as lgb
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+Q = ROOT / "target/quality"
+DIM = 25
+DEPTH = 3
+
+
+def read_pool():
+    cases = [s.split("\t") for s in (Q / "cases.tsv").read_text("utf-8").splitlines()]
+    labels = [set(c[3].split(",")) for c in cases]
+    if len({c[2] for c in cases}) != len(cases):
+        raise ValueError("duplicate input")
+    by_split = {split: set().union(*(ws for row, ws in zip(cases, labels) if row[0] == split))
+                for split in ("train", "valid")}
+    if by_split["train"] & by_split["valid"]:
+        raise ValueError("training target leakage")
+    all_good = set.union(*labels)
+    pools = {split: [] for split in ("train", "valid")}
+    for mode in ("fast", "plain"):
+        lines = (Q / f"{mode}.jsonl").read_text("utf-8").splitlines()
+        if len(cases) != len(lines):
+            raise ValueError(f"{mode}: incomplete pool")
+        for i, line in enumerate(lines):
+            r = json.loads(line)
+            if (r["id"] != i or r["group"] != cases[i][0]
+                    or r["input"] != cases[i][2] or r["target"] != cases[i][3]):
+                raise ValueError(f"stale pool at {mode} row {i}")
+            # Never infer a negative from a missing target. Downweight unlabelled alternatives.
+            for c in r["pool"]:
+                if c["slot"] >= 8:
+                    continue
+                positive = c["text"] in labels[i]
+                if not positive and (not c["slot"] or c["text"] in all_good
+                                     or not r["rank"] or r["rank"] > 5):
+                    continue
+                x = c["x"]
+                if len(x) != DIM or not np.isfinite(x).all():
+                    raise ValueError("invalid training features")
+                weight = (1.0 if c["slot"] else 0.18) if positive else 0.12
+                pools[r["group"]].append((x, int(not positive), weight, c["slot"], mode))
+    return pools
+
+
+def flatten(tree):
+    nodes = [(0, 0.0)] * 7
+    leaves = [0.0] * 8
+
+    def visit(t, i):
+        if "leaf_value" in t:
+            if i < 7:
+                visit(t, i*2+1)
+                visit(t, i*2+2)
+            else:
+                leaves[i-7] = float(t["leaf_value"])
+        else:
+            assert i < 7 and t["decision_type"] == "<="
+            nodes[i] = (t["split_feature"], float(t["threshold"]))
+            visit(t["left_child"], i*2+1)
+            visit(t["right_child"], i*2+2)
+
+    visit(tree["tree_structure"], 0)
+    return nodes, leaves
+
+
+def predict(trees, x):
+    total = np.zeros(len(x))
+    for nodes, leaves in trees:
+        feature, threshold = map(np.array, zip(*nodes))
+        index = np.zeros(len(x), dtype=int)
+        for _ in range(DEPTH):
+            right = x[np.arange(len(x)), feature[index]] > threshold[index]
+            index = index * 2 + 1 + right
+        total += np.array(leaves)[index-7]
+    return total
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--export", type=Path, default=Q / "quality_weights.rs")
+    args = parser.parse_args()
+    pools = read_pool()
+    x, y, w, _, _ = zip(*pools["train"])
+    print(f"train rows {len(y)}, positives {len(y)-sum(y)}")
+    data = lgb.Dataset(np.asarray(x, dtype=np.float32), label=np.asarray(y), weight=np.asarray(w))
+    params = dict(objective="binary", num_threads=2, seed=42, num_leaves=8, max_depth=DEPTH,
+                  learning_rate=0.12, min_data_in_leaf=48, lambda_l2=1.5, max_bin=63,
+                  deterministic=True, force_col_wise=True, verbosity=-1)
+    model = lgb.train(params, data, num_boost_round=40)
+    trees = [flatten(tree) for tree in model.dump_model()["tree_info"]]
+    x, y, _, slots, modes = zip(*pools["valid"])
+    x = np.array(x, dtype=np.float32)
+    y = np.array(y)
+    scores = predict(trees, x.astype(np.float64))
+    np.testing.assert_allclose(scores, model.predict(x, raw_score=True), atol=1e-6)
+    # Set the cutoff on labelled *secondary* positives only. Use the safer of the two paths.
+    thresholds = []
+    for mode in ("fast", "plain"):
+        mask = (np.array(modes) == mode) & (np.array(slots) > 0)
+        good = scores[mask & (y == 0)]
+        if len(good) < 50:
+            raise ValueError("not enough validation alternatives")
+        thresholds.append(float(np.quantile(good, 0.995, method="higher")))
+        print(mode, "valid positives", len(good), "p95, p99, max", np.quantile(good,[.95,.99,1]))
+    cutoff = max(1.5, *thresholds)
+    print("cutoff", cutoff)
+    for mode in ("fast", "plain"):
+        mask = (np.array(modes) == mode) & (np.array(slots) > 0)
+        for label in (0,1):
+            z = scores[mask & (y == label)]
+            print(mode, ("positives","weak negatives")[label], sum(z > cutoff), "/",len(z))
+    lines = ["// Generated by scripts/train_quality.py with LightGBM " + lgb.__version__,
+             f"const CUTOFF: f64 = {cutoff!r};",
+             "#[rustfmt::skip]", "const TREES: &[Tree] = &["]
+    lines.extend(f"    ({nodes!r}, {leaves!r})," for nodes, leaves in trees)
+    lines.append("];")
+    args.export.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("exported", len(trees), "trees")
+
+
+if __name__ == "__main__":
+    main()

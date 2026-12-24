@@ -329,6 +329,22 @@ impl InputSession {
         context_before: &str,
         cache: Option<&mut DecodeCache>,
     ) -> Vec<Candidate> {
+        // 显式反引号辅助码筛字（如 li`m / li`mz / ming`ry）：
+        // 兼容全拼与所有双拼方案，不含反引号时零开销跳过，选字上屏不把尾码写入学习库。
+        if let Some((py_part, aux_part)) = raw_input.split_once('`') {
+            if !py_part.is_empty()
+                && aux_part.len() <= 6
+                && aux_part.bytes().all(|b| b.is_ascii_lowercase())
+            {
+                return self.eval_aux_filtered_candidates(
+                    py_part,
+                    aux_part,
+                    raw_input,
+                    context_before,
+                );
+            }
+        }
+
         // 明确格式输入（邮箱 @、网址协议 http:/https:、域名/扩展名 .）微秒级短路返回，兼容全拼与双拼模式
         if self.config.enable_smart_format {
             if let Some(mut fmt_cands) =
@@ -458,8 +474,13 @@ impl InputSession {
         }
         self.filter_split_variants(raw_input, udb, &mut out);
         self.recover_sentence(raw_input, context_before, udb, &mut out);
+        self.recover_transposed_idiom(raw_input, &decoded.clean_input, context_before, udb, &mut out);
         self.recover_fragmented_word(raw_input, udb, &mut out);
-        self.recover_missing_key(raw_input, udb, &mut out);
+        self.recover_single_key(raw_input, context_before, udb, &mut out);
+        if self.config.shuangpin == tj_core::ShuangpinScheme::Full && context_before.is_empty() {
+            Self::prefer_repeated_word(raw_input, udb, &mut out);
+        }
+        tj_filter::finalize_pinyin(&mut out, &compose_ctx, &self.config, &self.lm, udb);
         if let Some(sp) = sp_expanded {
             for c in &mut out {
                 c.start = sp.map_clean_pos(c.start as usize) as u16;
@@ -666,6 +687,14 @@ impl InputSession {
         let added = batch.len();
         self.candidates.extend(batch);
         added
+    }
+
+    /// 紧凑候选的分页只限制展示，不截断原始列表或改变展开态编号。
+    pub fn compact_page_size(&self, limit: usize) -> usize {
+        if self.is_reselecting() || self.is_continuing() || self.is_deferred_active() {
+            return limit.max(1);
+        }
+        tj_filter::compact_page_size(&self.candidates, &self.raw_input, &self.config, limit)
     }
 
     /// 轻量只读访问当前候选列表（供服务层导航时零克隆读取！）
@@ -974,7 +1003,7 @@ impl InputSession {
             return KeyOutcome::PassThrough;
         }
 
-        // 1. 字母、合法内部撇号与微软双拼 `;`(ing 韵母位) 进入组合串
+        // 1. 字母、合法内部撇号、反引号辅助码引导符与微软双拼 `;`(ing 韵母位) 进入组合串
         let is_ms_ing_semi = self.config.shuangpin == tj_core::ShuangpinScheme::Microsoft
             && ch == ';'
             && self.is_composing()
@@ -986,9 +1015,19 @@ impl InputSession {
                 .all(|b| b.is_ascii_lowercase() || b == b';');
         let is_valid_apos = ch == '\''
             && self.cursor > 0
+            && !self.raw_input.contains('`')
             && self.raw_input.as_bytes().get(self.cursor - 1) != Some(&b'\'')
             && self.raw_input.as_bytes().get(self.cursor) != Some(&b'\'');
-        if ch.is_ascii_alphabetic() || is_valid_apos || is_ms_ing_semi {
+        let is_valid_aux_tick = ch == '`'
+            && self.is_composing()
+            && self.cursor > 0
+            && !self.config.shuangpin.is_shape_code()
+            && !self.raw_input.contains('`')
+            && self
+                .raw_input
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b == b'\'' || b == b';');
+        if ch.is_ascii_alphabetic() || is_valid_apos || is_ms_ing_semi || is_valid_aux_tick {
             let active_shape = self.config.shuangpin.is_shape_code()
                 && self
                     .wubi
@@ -1526,6 +1565,9 @@ impl InputSession {
             };
             let clean_active: String = self
                 .raw_input
+                .split('`')
+                .next()
+                .unwrap_or(&self.raw_input)
                 .bytes()
                 .filter(|b| b.is_ascii_alphanumeric())
                 .map(|b| b.to_ascii_lowercase() as char)
@@ -1587,6 +1629,20 @@ impl InputSession {
             self.undo_commit_id = commit_id;
             KeyOutcome::Commit(out)
         } else {
+            // 确认刚才整词的全拼词头时，保留已识别的简拼词尾作为本次重解码的参考。
+            let first = &self.candidates[0];
+            let edits = &first.evidence.edits;
+            let suffix = (self.config.shuangpin == tj_core::ShuangpinScheme::Full
+                && chosen.source == CandidateSource::PrefixPhrase
+                && chosen.steps.iter().all(|s| s.kind == tj_core::EdgeKind::Exact)
+                && first.is_full_coverage(clean_len)
+                && matches!(first.source, CandidateSource::JianpinDict | CandidateSource::Sentence)
+                && edits.abbrev.saturating_add(edits.zh_ch_sh_abbrev) >= 2
+                && edits.total_typos() == 0)
+                .then(|| first.text.strip_prefix(&chosen.text))
+                .flatten()
+                .filter(|word| word.chars().count() >= 2)
+                .map(str::to_owned);
             // 部分前缀选中 -> 逐段定稿，剩余拼音继续以上屏词为前文解码！
             self.confirmed.push(CommittedSegment {
                 raw_pinyin: consumed_py,
@@ -1596,8 +1652,29 @@ impl InputSession {
             self.raw_input = self.raw_input[consumed_raw..].trim_start_matches('\'').to_string();
             self.cursor = self.raw_input.len();
             self.refresh_candidates();
+            if let Some(word) = suffix {
+                self.prefer_remaining_term(&word);
+            }
             KeyOutcome::Consumed
         }
+    }
+
+    // 仅在新列表已召回同一整词时使用。用户明确固定过的位置、屏蔽和个人选择优先。
+    fn prefer_remaining_term(&mut self, word: &str) {
+        let key = self.raw_input.replace('\'', "");
+        let Some(i) = self.candidates.iter().position(|c| {
+            c.text == word && c.is_full_coverage(key.len()) && c.steps.len() == 1
+                && c.evidence.edits.total_typos() == 0 && c.steps[0].kind.is_abbrev()
+        }) else { return };
+        let db = self.userdb.read().unwrap_or_else(|e| e.into_inner());
+        let personal = |c: &Candidate| tj_filter::nnlm_fusion::is_protected_candidate(c)
+            || db.unigram_boost(&key, &c.text) > 0.0;
+        if !db.pins_for(&key).is_empty() || self.candidates[..i].iter().any(personal) {
+            return;
+        }
+        self.candidates[..=i].rotate_right(1);
+        self.candidates.retain(|c| c.source != CandidateSource::Sentence || c.steps.len() < 2
+            || !c.is_full_coverage(key.len()) || c.evidence.edits.is_clean() || personal(c));
     }
 
     pub fn snapshot(&self) -> SessionSnapshot {
@@ -1956,6 +2033,162 @@ impl InputSession {
             self.last_committed_char = self.context_before.chars().last();
         }
         Some(reverted)
+    }
+
+    /// 拼音/双拼末尾反引号辅助码筛字（如 `li` + `` ` `` + `mz` -> 李、`ming` + `` ` `` + `ry` -> 明）。
+    /// 对单音节自动补齐词典全量同音单字（含中低频/生僻字），支持多字词末字/首字辅助筛选，
+    /// 并将候选 `end` 映射至完整输入长度，确保选字上屏清空尾码且不污染 UserDb 学习。
+    fn eval_aux_filtered_candidates(
+        &self,
+        py_part: &str,
+        aux_part: &str,
+        raw_input: &str,
+        context_before: &str,
+    ) -> Vec<Candidate> {
+        let full_clean_len = raw_input.bytes().filter(|&b| b != b'\'').count() as u16;
+        let udb = self.read_userdb();
+        let mut base = self.pinyin_candidates(py_part, context_before, &udb, None);
+
+        // 若 py_part 经双拼展开后恰好是单个合法音节，补全该音节下全量同音单字（最高 400 字），
+        // 避免生僻字因首屏截断而无法被辅助码筛出。
+        let expanded_py = if self.config.shuangpin.is_shuangpin()
+            || self.config.shuangpin.is_yinxing()
+        {
+            tj_core::shuangpin::expand_shuangpin(self.config.shuangpin, py_part)
+                .map(|sp| sp.full_pinyin)
+        } else {
+            None
+        };
+        let single_syl = expanded_py
+            .as_deref()
+            .unwrap_or(py_part)
+            .trim_matches('\'');
+        let syl_tbl = tj_core::SyllableTable::global();
+        if let Some(syl_id) = syl_tbl.lookup(single_syl) {
+            let mut seen_chars: std::collections::HashSet<String> = base
+                .iter()
+                .filter(|c| c.text.chars().count() == 1)
+                .map(|c| c.text.clone())
+                .collect();
+            let cnt = self.dict.char_count(syl_id).min(400);
+            for i in 0..cnt {
+                let Some(entry) = self.dict.lookup_char_at(syl_id, i) else {
+                    break;
+                };
+                if udb.is_blocked(py_part, entry.word) || udb.is_blocked("*", entry.word) {
+                    continue;
+                }
+                let text = if self.config.traditional_mode {
+                    tj_filter::s2t::to_traditional(entry.word)
+                } else {
+                    entry.word.to_owned()
+                };
+                if !seen_chars.insert(text.clone()) {
+                    continue;
+                }
+                let mut steps = SmallVec::new();
+                steps.push(PathStep {
+                    start: 0,
+                    end: py_part.len() as u16,
+                    pinyin: single_syl.to_owned(),
+                    word: entry.word.to_owned(),
+                    kind: tj_core::EdgeKind::Exact,
+                    freq: entry.freq,
+                });
+                let mut ev = PathEvidence::default();
+                ev.lex_score = f64::from(entry.freq).ln_1p();
+                base.push(Candidate {
+                    text,
+                    start: 0,
+                    end: full_clean_len,
+                    steps,
+                    source: CandidateSource::Sentence,
+                    flags: WordFlags::COMMON,
+                    evidence: ev,
+                    comment: None,
+                });
+            }
+        }
+
+        // 所有经辅助码视图展示的候选均覆盖完整输入串（含反引号及尾码），
+        // 但保留 steps 中的原始拼音用于 UserDb 干净学习。
+        for c in &mut base {
+            c.end = full_clean_len;
+        }
+
+        // 仅敲下反引号尚未输入辅助码字母：展示原候选并附首字部件提示，方便即看即筛
+        if aux_part.is_empty() {
+            for c in base.iter_mut().take(18) {
+                if c.comment.is_none() && c.text.chars().count() == 1 {
+                    if let Some(ch) = c.text.chars().next() {
+                        if let Some(hint) = tj_filter::umode::aux_hint(ch) {
+                            c.comment = Some(hint);
+                        }
+                    }
+                }
+            }
+            return base;
+        }
+
+        // 按辅助码分级筛选：
+        // - 单字优先（is_single = true）：精确首尾双码(3) > 首部件(2) > 含部件(1)
+        // - 多字词兜底：检查末字或首字辅助码（如打词组末尾加辅码消歧）
+        let mut matched: Vec<(bool, u8, u32, usize, Candidate)> = Vec::new();
+        for (orig_idx, mut c) in base.iter().cloned().enumerate() {
+            if matches!(
+                c.source,
+                CandidateSource::English | CandidateSource::EmojiOrSymbol | CandidateSource::Special
+            ) {
+                continue;
+            }
+            let simp_text: String = if self.config.traditional_mode && !c.steps.is_empty() {
+                c.steps.iter().map(|s| s.word.as_str()).collect()
+            } else {
+                c.text.clone()
+            };
+            let char_cnt = simp_text.chars().count();
+            if char_cnt == 1 {
+                if let Some(ch) = simp_text.chars().next() {
+                    if let Some((tier, hint)) = tj_filter::umode::match_aux_code(ch, aux_part) {
+                        let freq = c.steps.first().map_or(0, |s| s.freq);
+                        c.comment = Some(hint);
+                        matched.push((true, tier, freq, orig_idx, c));
+                    }
+                }
+            } else if char_cnt >= 2 {
+                let last_match = simp_text
+                    .chars()
+                    .last()
+                    .and_then(|ch| tj_filter::umode::match_aux_code(ch, aux_part));
+                let first_match = simp_text
+                    .chars()
+                    .next()
+                    .and_then(|ch| tj_filter::umode::match_aux_code(ch, aux_part));
+                let best = match (last_match, first_match) {
+                    (Some((tl, hl)), Some((tf, hf))) => {
+                        if tl >= tf { Some((tl, hl)) } else { Some((tf, hf)) }
+                    }
+                    (Some(x), None) | (None, Some(x)) => Some(x),
+                    (None, None) => None,
+                };
+                if let Some((tier, hint)) = best {
+                    let freq = c.steps.first().map_or(0, |s| s.freq);
+                    c.comment = Some(hint);
+                    matched.push((false, tier, freq, orig_idx, c));
+                }
+            }
+        }
+
+        if matched.is_empty() {
+            return base;
+        }
+        matched.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| b.1.cmp(&a.1))
+                .then_with(|| b.2.cmp(&a.2))
+                .then_with(|| a.3.cmp(&b.3))
+        });
+        matched.into_iter().take(36).map(|(_, _, _, _, c)| c).collect()
     }
 
     /// 纯离线 `fy` 中↔英快捷翻译（支持 `fy'词` 显式引导或 `fy` + ≥3 字母无撇号连打）

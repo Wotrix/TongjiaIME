@@ -382,9 +382,9 @@ pub struct EngineConfig {
     /// 纯本地离线个人自适应调节（被跳过负反馈 + 本地新词 OOV 补偿 + 纠错风格 EMA 自校准）
     #[serde(default = "default_true")]
     pub enable_auto_adapt: bool,
-    /// 仅供离线采样对照，避免把校准后的分数再用于训练。
+    /// 离线采集筛选前候选。永不序列化，不作为用户开关。
     #[serde(skip)]
-    pub disable_rank_calibration: bool,
+    pub disable_display_quality: bool,
 
     // --- 格图与分桶预算 ---
     pub max_exact_edges_per_pos: usize,
@@ -486,7 +486,7 @@ impl Default for EngineConfig {
             enable_en_gloss: false,
             uppercase_enters_composition: false,
             enable_neural_rerank: true,
-            disable_rank_calibration: false,
+            disable_display_quality: false,
 
             max_exact_edges_per_pos: 10,
             max_abbrev_edges_per_pos: 6,

@@ -1788,7 +1788,9 @@
         filtered.length === 0 && matchedSnips.length === 0
           ? `<div class="ip-empty ip-view-enter">
                <svg class="ip-empty-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
-               <div>${q ? '未找到匹配记录' : '暂无剪贴板记录'}</div>
+               ${!q && isWebViewHost && !state.clipHistoryEnabled
+                   ? '<button type="button" class="ip-pill active" data-enable-history>开启剪贴板历史</button>'
+                   : `<div>${q ? '未找到匹配记录' : '暂无剪贴板记录'}</div>`}
              </div>`
           : `<div class="clip-list ip-scroll ip-view-enter">
                ${filtered.map((item) => {
@@ -1881,6 +1883,19 @@
         }
       }, { passive: false });
     }
+
+    bodyEl.querySelector('[data-enable-history]')?.addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      const res = await callHostRpc('panel_enable_clipboard_history').catch(() => null);
+      if (res?.ok) {
+        state.clipHistoryEnabled = true;
+        renderBody();
+      } else {
+        button.disabled = false;
+        button.textContent = '开启失败，重试';
+      }
+    });
 
     bodyEl.querySelectorAll('[data-clip-filter]').forEach((btn) => {
       btn.onclick = (e) => {
@@ -2349,6 +2364,7 @@
     state.panelBackdrop = nextBackdrop;
     document.documentElement.dataset.backdrop = nextBackdrop;
     state.panelAutoFocusSearch = Boolean(d.panel_auto_focus_search);
+    state.clipHistoryEnabled = Boolean(d.clipboard_history_enabled);
     syncThemeIcon();
     postHostWindow('set_theme', {
       light: Boolean(d.light),

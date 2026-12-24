@@ -4,7 +4,7 @@
 //! - 布局：桐家官方 Logo(拖动/菜单) ｜ 语音 · 输入板 · 剪贴板 · 设置 ｜ 中/英
 //! - 始终保持清晰不淡化；支持任意位置左键自由拖动并持久化坐标、右键弹出托盘菜单
 
-use crate::{apply_solid_premul_alpha, argb, dp, rgb, to_wide, Theme};
+use crate::{finish_opaque_frame, argb, dp, rgb, to_wide, Theme};
 use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -936,7 +936,7 @@ unsafe fn paint_toolbar(hwnd: HWND) {
     // 5. 纯色实底（全像素 Alpha=0xFF，ClearType 文字与图标 100% 锐利）
     GdiFlush();
     if !dib_bits.is_null() {
-        apply_solid_premul_alpha(dib_bits as *mut u32, w, h, 1.0);
+        finish_opaque_frame(dib_bits as *mut u32, w, h, None);
     }
 
     BitBlt(hdc, 0, 0, w, h, mem_dc, 0, 0, SRCCOPY);

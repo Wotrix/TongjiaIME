@@ -56,11 +56,43 @@ pub(super) enum Cue {
     // 尚未打完的开发术语。必须有左侧动词支撑，不自动补出未输入的字母。
     DevPrefix,
     Required(Domain),
+    Review,
+    Archive,
+    AiPrefix,
 }
 
 impl Cue {
     pub(super) fn bonus(self, before: &str, typos: u8, abbrevs: u8, suffix: usize) -> Option<f64> {
         let domain = match self {
+            Self::Review => {
+                return (typos == 0
+                    && abbrevs == 0
+                    && (["这个", "那个", "当前", "我的", "你的", "这条", "这次"]
+                        .iter()
+                        .any(|s| before.ends_with(s))
+                        || supports(Domain::Dev, before)))
+                .then_some(10.0)
+            }
+            Self::Archive => {
+                return (typos == 0
+                    && abbrevs == 0
+                    && ([
+                        "发个",
+                        "发一个",
+                        "打包成",
+                        "压缩成",
+                        "传个",
+                        "上传",
+                        "解压",
+                        "发份",
+                        "下载",
+                    ]
+                    .iter()
+                    .any(|s| before.ends_with(s))
+                        || supports(Domain::Office, before)))
+                .then_some(10.0)
+            }
+            Self::AiPrefix => return Some(6.0),
             Self::DevPrefix => return (typos == 0 && abbrevs == 0 && suffix == 0
                 && supports(Domain::Dev, before)).then_some(8.0),
             Self::Optional(d) | Self::Required(d) => d,
@@ -473,6 +505,44 @@ pub(super) fn mixed(
     let s = &lattice.input;
     let raw = &s.clean;
     let n = raw.len();
+    // ai 单独输入仍按「爱」处理。只有明确的技术名词紧随其后才引入 AI。
+    if n >= 4
+        && s.raw_no_apos.starts_with("ai")
+        && !s.crosses_soft_boundary(0, 2)
+        && matches!(
+            &raw[2..],
+            "shurufa"
+                | "srf"
+                | "yuyinshurufa"
+                | "yuyinsrf"
+                | "yuyinshibie"
+                | "damoxing"
+                | "moxing"
+                | "zhushou"
+                | "huitu"
+                | "shengcheng"
+        )
+        && !db.is_blocked("ai", "AI")
+        && !graph[0]
+            .iter()
+            .any(|e| e.kind == EdgeKind::English && e.end == 2)
+    {
+        let mut edits = EditVector::default();
+        edits.add_kind(EdgeKind::English);
+        let mut edge = make_word_edge(
+            0,
+            2,
+            "AI".into(),
+            "ai".into(),
+            100_000,
+            EdgeKind::English,
+            edits,
+            0.0,
+            WordFlags::ENGLISH,
+        );
+        edge.cue = Some(Cue::AiPrefix);
+        graph[0].push(edge);
+    }
     if n < 4
         || (lattice.has_exact_full_cover && !s.soft_boundaries.iter().any(|&b| b))
         || !s
@@ -548,17 +618,41 @@ pub(super) fn mixed(
             {
                 continue;
             }
+            let paired = if !explicit && start >= 3 && prefix[start] && end < n {
+                let tail = &raw[end..];
+                match key {
+                    "pr" if [
+                        "xuyao", "yao", "xiugai", "hebing", "shenhe", "tijiao", "huigun", "meiyou",
+                        "yijing",
+                    ]
+                    .iter()
+                    .any(|w| tail.starts_with(w)) =>
+                    {
+                        Some(Cue::Review)
+                    }
+                    "zip"
+                        if ["gei", "wenjian", "yasuo", "bao", "fadao", "chuan"]
+                            .iter()
+                            .any(|w| tail.starts_with(w)) =>
+                    {
+                        Some(Cue::Archive)
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
             let edges = &mut graph[start];
             if let Some(e) = edges
                 .iter_mut()
                 .find(|e| e.kind == EdgeKind::English && e.end as usize == end)
             {
                 if !explicit && start > 0 && (key.len() <= 3 || t.domain == Domain::Dev) {
-                    e.cue = Some(Cue::Optional(t.domain));
+                    e.cue = paired.or(Some(Cue::Optional(t.domain)));
                 }
                 continue;
             }
-            if !explicit && key.len() < 3 && (start == 0 || end < n) {
+            if paired.is_none() && !explicit && key.len() < 3 && (start == 0 || end < n) {
                 continue;
             }
             let mut edits = EditVector::default();
@@ -574,7 +668,9 @@ pub(super) fn mixed(
                 if explicit { 0.0 } else { 1.5 },
                 WordFlags::ENGLISH,
             );
-            if !explicit && (key.len() <= 3 || joined || !prefix[start]) {
+            if paired.is_some() {
+                edge.cue = paired;
+            } else if !explicit && (key.len() <= 3 || joined || !prefix[start]) {
                 edge.cue = Some(Cue::Required(t.domain));
             } else if start > 0 && t.domain == Domain::Dev {
                 edge.cue = Some(Cue::Optional(t.domain));

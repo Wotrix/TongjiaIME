@@ -453,8 +453,6 @@ struct SnapshotCandidate {
     #[serde(default)]
     neural_max_drop: f64,
     #[serde(default)]
-    disc_score: f64,
-    #[serde(default)]
     steps_cnt: u8,
     #[serde(default)]
     min_step_freq: u32,
@@ -495,7 +493,6 @@ impl SnapshotCandidate {
             neural_min_lp_nf: round4(c.evidence.neural_min_lp_nf as f64),
             neural_last_lp: round4(c.evidence.neural_last_lp as f64),
             neural_max_drop: round4(c.evidence.neural_max_drop as f64),
-            disc_score: round4(c.evidence.disc_score as f64),
             steps_cnt: c.steps.len().min(255) as u8,
             min_step_freq,
             typo_sub: c.evidence.edits.typo_sub,
@@ -837,7 +834,7 @@ fn main() -> Result<()> {
     );
 
     let cfg = EngineConfig::default();
-    let mut session = InputSession::new(dict.clone(), lm.clone(), UserDb::in_memory(), cfg.clone())
+    let session = InputSession::new(dict.clone(), lm.clone(), UserDb::in_memory(), cfg.clone())
         .with_neural(neural.clone());
 
     if args.get(1).map(String::as_str) == Some("--eval-context") {
@@ -943,8 +940,7 @@ fn main() -> Result<()> {
     // 批量离线候选池导出（用于神经重排训练难负例构造与盲测评测）：
     // 输入 TSV 每行：bucket\tcontext\tpinyin\tgold（支持 context 中用 \n 转义表示聊天换行）
     // 用法：tj-eval --batch-pool <in.tsv> <out.jsonl> [topk=8]
-    if args.len() >= 4 && matches!(args[1].as_str(), "--batch-pool" | "--batch-pool-uncalibrated") {
-        session.config.disable_rank_calibration = args[1] == "--batch-pool-uncalibrated";
+    if args.len() >= 4 && args[1] == "--batch-pool" {
         use std::io::{BufRead, BufReader, BufWriter, Write};
         let in_path = PathBuf::from(&args[2]);
         let out_path = PathBuf::from(&args[3]);
@@ -1590,6 +1586,86 @@ fn main() -> Result<()> {
                     );
                 }
             }
+        }
+        return Ok(());
+    }
+
+    // 简拼双模型探针：tj-eval --probe-initials-tsv <tsv>（仅打印当前未命中 Top-1 的样本在 6x256 / 8x448 / PMI 下的分数）
+    if args.len() >= 3 && args[1] == "--probe-initials-tsv" {
+        let path = PathBuf::from(&args[2]);
+        let main_nn = neural.as_ref().ok_or_else(|| anyhow::anyhow!("需要启用主神经模型"))?;
+        let fast_nn = main_nn.initials_model().ok_or_else(|| anyhow::anyhow!("需要启用 6x256 简拼模型"))?;
+        let content = fs::read_to_string(&path)?;
+        for (idx, line) in content.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\t').collect();
+            if cols.len() < 4 {
+                continue;
+            }
+            let (ctx, raw, expected) = (cols[1], cols[2], cols[3]);
+            let cands = session.query_once(raw, ctx);
+            let top0 = cands.first().map(|c| c.text.as_str()).unwrap_or("");
+            if top0 == expected {
+                continue;
+            }
+            let hits = tj_filter::CandidateComposer::initials_pool(raw, &dict, fast_nn);
+            let words: Vec<&str> = hits.iter().map(|h| h.word).collect();
+            let in_pool = words.iter().position(|&w| w == expected);
+            let fast_scores = fast_nn.score_candidates(ctx, &words).unwrap_or_default();
+            let mut order: Vec<usize> = (0..hits.len()).collect();
+            order.sort_unstable_by(|&a, &b| {
+                fast_scores[b].partial_cmp(&fast_scores[a]).unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let exp_fast_rank = in_pool.and_then(|pi| order.iter().position(|&x| x == pi));
+            let mut short_words: Vec<&str> = order.iter().take(12).map(|&i| hits[i].word).collect();
+            if !short_words.contains(&top0) && !top0.is_empty() {
+                short_words.push(top0);
+            }
+            if !short_words.contains(&expected) {
+                short_words.push(expected);
+            }
+            let (m_ctx, m_prior) = main_nn
+                .score_with_prior(ctx, &short_words)
+                .unwrap_or_default();
+            let f_top0 = words.iter().position(|&w| w == top0).map(|i| fast_scores[i]);
+            let f_exp = in_pool.map(|i| fast_scores[i]);
+            let f_best_i = order.first().copied().unwrap_or(0);
+            let f_best_w = hits.get(f_best_i).map(|h| h.word).unwrap_or("");
+            let f_best_s = fast_scores.get(f_best_i).copied().unwrap_or(f64::NAN);
+            let m_pos = |w: &str| short_words.iter().position(|&x| x == w);
+            let fmt_m = |w: &str| {
+                m_pos(w)
+                    .map(|p| format!("{:.2}(pri={:.2},pmi={:+.2})", m_ctx[p], m_prior[p], m_ctx[p] - m_prior[p]))
+                    .unwrap_or_else(|| "N/A".to_string())
+            };
+            let mut m_best_i = 0usize;
+            for i in 1..order.len().min(12) {
+                if m_ctx[i] > m_ctx[m_best_i] {
+                    m_best_i = i;
+                }
+            }
+            let m_best_w = short_words.get(m_best_i).copied().unwrap_or("");
+            println!(
+                "[{:3}] {} + {} => exp={} (got={}) | pool={:?} fast_rank={:?} fast_top1={}({:.2}) f_exp={:?} f_top0={:?} | m_top1={} {} | m_exp={} | m_top0={}",
+                idx,
+                ctx,
+                raw,
+                expected,
+                top0,
+                in_pool,
+                exp_fast_rank,
+                f_best_w,
+                f_best_s,
+                f_exp.map(|v| (v * 100.0).round() / 100.0),
+                f_top0.map(|v| (v * 100.0).round() / 100.0),
+                m_best_w,
+                fmt_m(m_best_w),
+                fmt_m(expected),
+                fmt_m(top0),
+            );
         }
         return Ok(());
     }

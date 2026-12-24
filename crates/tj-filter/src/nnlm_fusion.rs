@@ -75,6 +75,68 @@ pub fn is_protected_candidate(c: &Candidate) -> bool {
         || c.evidence.personal_delta > 0.0
 }
 
+/// 需要整页跳过展示清理/紧凑收缩的强保护候选（置顶、特殊模式或动作指令）。
+/// 普通已学词仅享受个体保护，不再连坐禁用整页垃圾清理与紧凑收缩。
+#[inline]
+pub fn is_page_protected(c: &Candidate) -> bool {
+    c.flags.contains(WordFlags::PINNED)
+        || c.source == CandidateSource::Special
+        || crate::context::is_action(c)
+}
+
+/// 该候选自身属于明确的用户选择或直接学过的整词/词对。
+/// 排除「多步垃圾拼接仅因其中某一个孤立片段曾被输入而沾上 personal_delta」的假保护。
+#[inline]
+pub fn is_direct_personal_choice(c: &Candidate) -> bool {
+    c.flags.contains(WordFlags::PINNED)
+        || c.flags.contains(WordFlags::USER)
+        || c.source == CandidateSource::UserDict
+        || c.source == CandidateSource::Special
+        || c.evidence.personal_pair
+        || (c.steps.len() <= 1 && c.evidence.personal_delta > 0.0)
+}
+
+/// 借助 UserDb 核验多步候选是否真的拥有用户整串或连续词对学习记录。
+pub(crate) fn has_direct_user_support(c: &Candidate, raw: &str, db: &tj_userdb::UserDb) -> bool {
+    if is_direct_personal_choice(c) {
+        return true;
+    }
+    if !db.has_any_learning_signals() {
+        return false;
+    }
+    if db.unigram_boost(raw, &c.text) > 0.0 || db.has_user_word(&c.text) {
+        return true;
+    }
+    c.steps.len() >= 2
+        && c.steps
+            .windows(2)
+            .all(|w| db.bigram_boost(&w[0].word, &w[1].word) > 0.0)
+}
+
+/// 标记首屏内真正受 UserDb 直接支持的候选，供无 db 上下文的紧凑窗逻辑准确做个体保护。
+pub(crate) fn mark_direct_user_support(candidates: &mut [Candidate], raw: &str, db: &tj_userdb::UserDb) {
+    if !db.has_any_learning_signals() {
+        return;
+    }
+    for c in candidates {
+        if !c.evidence.personal_pair && has_direct_user_support(c, raw, db) {
+            c.evidence.personal_pair = true;
+        }
+    }
+}
+
+/// 扣除个人学习加分后的客观总分，避免高个人分的首选人为放大分差误杀合理未学备选。
+#[inline]
+pub(crate) fn base_score(c: &Candidate) -> f64 {
+    c.score() - c.evidence.personal_delta.max(0.0)
+}
+
+/// 扣除个人学习加分后的客观内禀排序分。
+#[inline]
+pub(crate) fn base_intrinsic_ranked_score(c: &Candidate) -> f64 {
+    c.intrinsic_ranked_score() - c.evidence.personal_delta.max(0.0)
+}
+
 /// Attach `nnlm_score` and reorder the tail (or all candidates if `protect_top1 == false`).
 /// Returns true only when the candidate order actually changed.
 pub fn apply_linear_fusion(

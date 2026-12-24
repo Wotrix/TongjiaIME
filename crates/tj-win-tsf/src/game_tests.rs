@@ -1241,3 +1241,107 @@ fn backspace_repeat_pauses_after_clearing_composition() -> Result<()> {
     }
     Ok(())
 }
+
+fn stalled_typing(lose_focus: bool, stall_at: usize, burst: &[u8]) -> Result<()> {
+    use std::time::{Duration, Instant};
+    use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PeekMessageW, MSG, PM_REMOVE, WM_TIMER};
+    with_game(|chat, tm, ctx, tid| unsafe {
+        let name = format!(r"\\.\pipe\tj-delay-{}-{stall_at}-{lose_focus}", std::process::id());
+        let h = tj_ipc::create_server_pipe(&name).unwrap() as usize;
+        let worker = std::thread::spawn(move || {
+            let pipe = h as *mut std::ffi::c_void;
+            tj_ipc::accept_client(pipe).unwrap();
+            let mut seen = String::new();
+            while let Ok(req) = tj_ipc::read_frame::<IpcRequest>(pipe) {
+                let mut reply = IpcResponse {
+                    kind: OutcomeKind::Consumed, chinese_mode: true, ..Default::default()
+                };
+                if matches!(req, IpcRequest::HandleSpecial { action: tj_ipc::SpecialAction::Backspace, .. }) {
+                    seen.pop();
+                    reply.is_composing = !seen.is_empty();
+                    reply.preedit = seen.clone();
+                } else if let IpcRequest::HandleCharFast { ch, .. } = req {
+                    seen.push(ch);
+                    if seen.len() == stall_at { std::thread::sleep(Duration::from_millis(240)); }
+                    if ch == ' ' {
+                        reply.kind = OutcomeKind::Commit;
+                        reply.commit_text = Some("一般般".to_owned());
+                    } else {
+                        reply.is_composing = true;
+                        reply.preedit = seen.clone();
+                        reply.candidate_count = 1;
+                        reply.candidates = vec!["一般般".to_owned()];
+                    }
+                }
+                if tj_ipc::write_frame(pipe, &reply).is_err() { break }
+            }
+            tj_ipc::close_server_pipe(pipe);
+            seen
+        });
+
+        tm.SetFocus(&ctx.GetDocumentMgr()?)?;
+        let tip = TongjiaTextService::create();
+        let service = tip.cast_object_ref::<TongjiaTextService>()?;
+        let hwnd = super::create_notify_window(service.state.clone(), service.composition.clone(), true);
+        assert_ne!(hwnd, 0);
+        {
+            let mut st = service.state.borrow_mut();
+            st.thread_mgr = Some(tm.clone());
+            st.client_id = tid;
+            st.notify_hwnd = hwnd;
+            st.pipe = Some(PipeClient::connect(&name, 500).unwrap());
+            st.chinese_mode = true;
+        }
+        let keys: ITfKeyEventSink = tip.cast()?;
+        let start = Instant::now();
+        for ch in burst {
+            press_key(&keys, ctx, *ch as usize, false)?;
+        }
+        let elapsed = start.elapsed();
+        assert!(elapsed < Duration::from_millis(150), "typing blocked for {elapsed:?}");
+        assert!(service.state.borrow().pending_keys.is_some());
+        if lose_focus { keys.OnSetFocus(false)?; }
+        while service.state.borrow().pending_keys.is_some() && start.elapsed() < Duration::from_secs(2) {
+            let mut msg = MSG::default();
+            if PeekMessageW(&mut msg, Some(HWND(hwnd as *mut _)), WM_TIMER, WM_TIMER, PM_REMOVE).as_bool() {
+                DispatchMessageW(&msg);
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let drained = service.state.borrow().pending_keys.is_none();
+        service.state.borrow_mut().abandon_keys();
+        service.state.borrow_mut().pipe = None;
+        service.state.borrow_mut().notify_hwnd = 0;
+        super::destroy_notify_window(hwnd);
+        let seen = worker.join().unwrap();
+        assert!(drained);
+        eprintln!("Delayed {stall_at}, burst {elapsed:?}, delivered {seen:?}");
+        if lose_focus {
+            assert_eq!(seen, "y");
+            assert_position(chat, "", 0);
+        } else {
+            let count = burst.iter().filter(|&&ch| ch == b' ').count();
+            assert_eq!(seen, "yibanban ".repeat(count));
+            assert_position(chat, &"一般般".repeat(count), (3 * count) as i32);
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn slow_input_keeps_fast_letters_and_space_in_order() -> Result<()> {
+    for pos in [1, 7, 9] {
+        stalled_typing(false, pos, b"YIBANBAN ")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn slow_input_does_not_cross_focus() -> Result<()> {
+    stalled_typing(true, 1, b"YIBANBAN ")
+}
+
+#[test]
+fn slow_input_keeps_backspace_and_subsequent_composition() -> Result<()> {
+    stalled_typing(false, 7, b"YIBANBX\x08AN YIBANBAN ")
+}

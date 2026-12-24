@@ -147,8 +147,12 @@ pub(super) fn recover(
                 continue;
             };
             let errors = m.edits.total_typos();
-            // 任意两键都能删掉会吞掉简拼和英文。两处多打至少一处应为重复键。
-            if errors == 0 || (m.edits.typo_ins == 2 && m.repeated == 0) {
+            // 任意两键都能删掉会吞掉简拼和英文。两处多打至少一处应为重复键；
+            // 短目标词（<=6 字节）也禁止用“删非重键 + 另一错拼”强行吞掉简拼声母（如 shezye -> 这也）。
+            if errors == 0
+                || (m.edits.typo_ins == 2 && m.repeated == 0)
+                || (errors == 2 && m.edits.typo_ins > 0 && m.repeated == 0 && len <= 6)
+            {
                 continue;
             }
             let Ok(key) = std::str::from_utf8(key) else {
@@ -195,13 +199,12 @@ pub(super) fn recover(
         }
     }
     // 先比较所有长度，再分配名额，避免短拼音挤占长拼音的纠错机会。
-    // 已有常用一次纠错整词时不再用两处改键与它争位。
+    // 已有零错整词补全或常用一次纠错整词时，不再用两处改键（如 haiyingg -> 还挺）与它争位。
     if out.iter().chain(&found).any(|e| {
         e.end as usize == n
-            && e.edits.total_edits() == 1
-            && e.edits.total_typos() == 1
-            && e.freq >= 8000
             && !db.is_blocked(input, &e.word)
+            && ((e.edits.total_edits() == 1 && e.edits.total_typos() == 1 && e.freq >= 8000)
+                || (e.edits.total_typos() == 0 && e.freq >= 1000))
     }) {
         found.retain(|e| e.edits.total_typos() == 1);
     }

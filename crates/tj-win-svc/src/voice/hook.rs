@@ -30,7 +30,7 @@ pub const WM_APP_VOICE_REPASTE: u32 = WM_APP + 68;
 
 const VK_V: u16 = 0x56;
 
-static VOICE_ENABLED: AtomicBool = AtomicBool::new(true);
+static VOICE_ENABLED: AtomicBool = AtomicBool::new(false);
 static CONFLICT_WITH_DEFERRED: AtomicBool = AtomicBool::new(false);
 static SUPPRESS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static IS_RECORDING: AtomicBool = AtomicBool::new(false);

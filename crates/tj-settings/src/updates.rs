@@ -1,4 +1,4 @@
-//! Manual checks and verified downloads. Never invoke an installer.
+//! Signed release metadata and user-initiated installation from fixed mirrors.
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -289,6 +289,101 @@ fn fetch(host: &str, path: &str) -> Option<Vec<u8>> {
     Some(data)
 }
 
+fn decode_hex<const N: usize>(bytes: &[u8]) -> Option<[u8; N]> {
+    let raw = std::str::from_utf8(bytes).ok()?.trim();
+    if raw.len() != N * 2 || !raw.is_ascii() {
+        return None;
+    }
+    let mut out = [0; N];
+    for (i, v) in out.iter_mut().enumerate() {
+        *v = u8::from_str_radix(&raw[2*i..2*i+2], 16).ok()?;
+    }
+    Some(out)
+}
+
+fn verify_feed(bytes: &[u8], signature: &[u8]) -> Option<()> {
+    use windows_sys::Win32::Security::Cryptography::*;
+    let public = decode_hex::<72>(include_bytes!("../../../scripts/installer/update-public.hex"))?;
+    let sig = decode_hex::<64>(signature)?;
+    let digest = Sha256::digest(bytes);
+    unsafe {
+        let mut alg = null_mut();
+        if BCryptOpenAlgorithmProvider(&mut alg, BCRYPT_ECDSA_P256_ALGORITHM, null(), 0) < 0 {
+            return None;
+        }
+        let mut key = null_mut();
+        let imported = BCryptImportKeyPair(alg, null_mut(), BCRYPT_ECCPUBLIC_BLOB, &mut key,
+            public.as_ptr(), public.len() as u32, 0) >= 0;
+        let verified = imported && BCryptVerifySignature(key, null(), digest.as_ptr(), 32,
+            sig.as_ptr(), sig.len() as u32, 0) >= 0;
+        if imported { BCryptDestroyKey(key); }
+        BCryptCloseAlgorithmProvider(alg, 0);
+        verified.then_some(())
+    }
+}
+
+fn signed_fetch(host: &str, path: &str) -> Option<Vec<u8>> {
+    let bytes = fetch(host, path)?;
+    let proof = fetch(host, &path.replace("windows-x64.json", "windows-x64.sig"))?;
+    verify_feed(&bytes, &proof)?;
+    Some(bytes)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum InstallMode {
+    Upgrade(String),
+    Development,
+    Interactive,
+}
+
+fn registered_development(build: &Path) -> bool {
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+    };
+    let key = super::to_wide(r"SOFTWARE\Classes\CLSID\{8A74C3E1-9B52-4F8A-A1D6-3E92C7B41058}\InprocServer32");
+    let mut path = vec![0u16; 32768];
+    let mut size = (path.len() * 2) as u32;
+    let code = unsafe {
+        RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), null(), RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            null_mut(), path.as_mut_ptr().cast(), &mut size)
+    };
+    code == 0 && size > 2 && String::from_utf16(&path[..(size as usize / 2) - 1])
+        .is_ok_and(|dll| dll.eq_ignore_ascii_case(&build.join("tj_win_tsf.dll").to_string_lossy()))
+}
+
+fn install_mode(build: &Path) -> Result<InstallMode, &'static str> {
+    let stale = "stale";
+    if build.parent().is_some_and(|p| p.ends_with("versions")) {
+        let base = build.parent().and_then(Path::parent).ok_or(stale)?;
+        let bytes = fs::read(base.join("active.json")).map_err(|_| stale)?;
+        let state: Value = serde_json::from_slice(&bytes).map_err(|_| stale)?;
+        let id = build.file_name().and_then(|s| s.to_str()).ok_or(stale)?;
+        let (ver, hash) = id.rsplit_once('-').ok_or(stale)?;
+        if version(ver).is_none() || hash.len() != 12 || !hash.bytes().all(|c| c.is_ascii_hexdigit())
+            || !build.join("manifest.json").is_file() || state["active"].as_str() != Some(id)
+        {
+            return Err(stale);
+        }
+        return Ok(InstallMode::Upgrade(id.to_owned()));
+    }
+    if build.ends_with("dist") && build.join("tj_win_tsf.dll").is_file()
+        && build.join("tj-win-svc.exe").is_file()
+    {
+        return if registered_development(build) { Ok(InstallMode::Development) } else { Err(stale) };
+    }
+    Ok(InstallMode::Interactive)
+}
+
+impl InstallMode {
+    fn arguments(&self) -> String {
+        match self {
+            Self::Upgrade(id) => format!("/SILENT /NORESTART /UPDATE=1 /FROM={id}"),
+            Self::Development => "/CURRENTUSER /SILENT /NORESTART /DEVUPDATE=1".into(),
+            Self::Interactive => "/NORESTART".into(),
+        }
+    }
+}
+
 fn installed_edition() -> Option<String> {
     let path = std::env::current_exe()
         .ok()?
@@ -333,6 +428,7 @@ impl Source {
     }
 }
 
+#[derive(Clone)]
 struct Plan {
     release: Release,
     mirrors: Vec<Asset>,
@@ -340,9 +436,20 @@ struct Plan {
 
 static PENDING: Mutex<Option<Plan>> = Mutex::new(None);
 static PROGRESS: AtomicU8 = AtomicU8::new(0);
+const IDLE: u8 = 0;
+const DOWNLOADING: u8 = 1;
+const CANCELLED: u8 = 2;
+const LAUNCHING: u8 = 3;
+const INSTALLING: u8 = 4;
+static PHASE: AtomicU8 = AtomicU8::new(IDLE);
+
+pub(super) fn cancel() -> String {
+    let ok = PHASE.compare_exchange(DOWNLOADING, CANCELLED, Ordering::SeqCst, Ordering::SeqCst).is_ok();
+    json!({"ok":ok}).to_string()
+}
 
 pub(super) fn progress() -> String {
-    json!({"percent": PROGRESS.load(Ordering::Relaxed)}).to_string()
+    json!({"percent": PROGRESS.load(Ordering::Relaxed), "installing":PHASE.load(Ordering::Relaxed)==INSTALLING}).to_string()
 }
 
 fn read_source(
@@ -423,7 +530,7 @@ fn check_with(
 
 pub(super) fn check() -> String {
     let result = installed_edition()
-        .and_then(|edition| check_with(env!("CARGO_PKG_VERSION"), &edition, SOURCES, fetch));
+        .and_then(|edition| check_with(env!("CARGO_PKG_VERSION"), &edition, SOURCES, signed_fetch));
     let (info, plan) = result.unwrap_or_else(|| (json!({"ok":false}), None));
     if let Ok(mut pending) = PENDING.lock() {
         *pending = plan;
@@ -452,18 +559,14 @@ fn fastest_first(sources: &mut [Asset], sample: impl Fn(&Asset) -> bool + Clone 
     }
 }
 
-fn downloads() -> Option<PathBuf> {
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows_sys::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath};
-    let mut ptr = null_mut();
-    unsafe {
-        if SHGetKnownFolderPath(&FOLDERID_Downloads, 0, null_mut(), &mut ptr) < 0 {
-            return None;
-        }
-        let result = PCWSTR(ptr).to_string().ok().map(PathBuf::from);
-        CoTaskMemFree(Some(ptr.cast()));
-        result
+fn cache_folder(release: &Release) -> Option<PathBuf> {
+    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    if !root.is_absolute() {
+        return None;
     }
+    let folder = root.join("Tongjia").join("updates").join(&release.sha256);
+    fs::create_dir_all(&folder).ok()?;
+    Some(folder)
 }
 
 fn save(
@@ -483,7 +586,8 @@ fn save(
         std::io::copy(&mut file, &mut hasher).ok()?;
         return (format!("{:x}", hasher.finalize()) == item.sha256).then_some(());
     }
-    let tmp = folder.join(format!("{}.{}.part", item.file, std::process::id()));
+    let tmp = folder.join(format!("{}.{}.{}.part", item.file, std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos()));
     for source in &plan.mirrors {
         let mut file = OpenOptions::new()
             .write(true)
@@ -530,32 +634,156 @@ fn save(
     None
 }
 
-pub(super) fn download(payload: &str) -> String {
-    let run = || -> Option<()> {
-        let _guard = DOWNLOAD.try_lock().ok()?;
-        let requested: Value = serde_json::from_str(payload).ok()?;
-        let mut plan = PENDING.lock().ok()?.take()?;
-        if requested["version"] != plan.release.version {
-            return None;
-        }
-        PROGRESS.store(0, Ordering::Relaxed);
-        let n = SAMPLE.min(plan.release.size);
-        fastest_first(&mut plan.mirrors, move |src| {
-            let mut first = true;
-            stream(src.host, &src.path, Request::Probe(n), |bytes| {
-                if first && bytes.first() != Some(&b'M') {
-                    return None;
-                }
-                first = false;
-                Some(())
-            })
-            .is_some()
-        });
-        save(&plan, &downloads()?, |src, write| {
-            stream(src.host, &src.path, Request::File, write)
-        })
+type UpdateResult = Result<(), &'static str>;
+
+// Hold the verified executable open without write/delete sharing through setup.
+fn verified_installer(path: &Path, release: &Release) -> Option<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+    if path.file_name()?.to_str()? != release.file {
+        return None;
+    }
+    let mut file = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(path).ok()?;
+    let mut hash = Sha256::new();
+    if std::io::copy(&mut file, &mut hash).ok()? != release.size
+        || format!("{:x}", hash.finalize()) != release.sha256 {
+        return None;
+    }
+    Some(file)
+}
+
+fn setup_result(code: u32) -> UpdateResult {
+    match code {
+        0 => Ok(()),
+        2 | 5 | 1223 => Err("cancelled"),
+        17 => Err("activation"),
+        _ => Err("setup"),
+    }
+}
+
+fn launch_installer(path: &Path, mode: InstallMode) -> UpdateResult {
+    run_installer(path, &mode.arguments())
+}
+
+fn run_installer(path: &Path, arguments: &str) -> UpdateResult {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, GetLastError, WAIT_OBJECT_0, ERROR_CANCELLED},
+        System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE},
+        UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NOASYNC},
+        UI::WindowsAndMessaging::SW_SHOWNORMAL,
     };
-    json!({"ok":run().is_some()}).to_string()
+    let exe = super::to_wide(path.to_str().ok_or("launch")?);
+    let args = super::to_wide(arguments);
+    let dir = super::to_wide(path.parent().and_then(Path::to_str).ok_or("launch")?);
+    let open = super::to_wide("open");
+    unsafe {
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = std::mem::size_of_val(&info) as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+        info.lpVerb = open.as_ptr();
+        info.lpFile = exe.as_ptr();
+        info.lpParameters = args.as_ptr();
+        info.lpDirectory = dir.as_ptr();
+        info.nShow = SW_SHOWNORMAL;
+        if ShellExecuteExW(&mut info) == 0 {
+            return Err(if GetLastError() == ERROR_CANCELLED { "cancelled" } else { "launch" });
+        }
+        if info.hProcess.is_null() {
+            return Err("launch");
+        }
+        PHASE.store(INSTALLING, Ordering::SeqCst);
+        let mut code = 0;
+        let finished = WaitForSingleObject(info.hProcess, INFINITE) == WAIT_OBJECT_0
+            && GetExitCodeProcess(info.hProcess, &mut code) != 0;
+        CloseHandle(info.hProcess);
+        if !finished { return Err("setup") }
+        setup_result(code)
+    }
+}
+
+fn apply_update(
+    plan: &Plan, folder: &Path, build: &Path,
+    fetch: impl FnOnce() -> Option<()>,
+    launch: impl FnOnce(&Path, InstallMode) -> UpdateResult,
+) -> UpdateResult {
+    let mode = install_mode(build)?;
+    let path = folder.join(&plan.release.file);
+    let file = match verified_installer(&path, &plan.release) {
+        Some(file) => file,
+        None => {
+            // Only the private digest-specific cache belongs to the updater.
+            if path.exists() { fs::remove_file(&path).map_err(|_| "cache")?; }
+            fetch().ok_or("download")?;
+            verified_installer(&path, &plan.release).ok_or("verify")?
+        }
+    };
+    if mode != install_mode(build)? { return Err("stale") }
+    let managed = matches!(mode, InstallMode::Upgrade(_));
+    PROGRESS.store(100, Ordering::Relaxed);
+    let result = launch(&path, mode);
+    drop(file);
+    if result.is_ok() && managed {
+        let base = build.parent().and_then(Path::parent).ok_or("activation")?;
+        let state: Value = fs::read(base.join("active.json")).ok()
+            .and_then(|v| serde_json::from_slice(&v).ok()).ok_or("activation")?;
+        let active = state["active"].as_str().ok_or("activation")?;
+        if active.rsplit_once('-').map(|(ver, _)| ver) != Some(plan.release.version.as_str()) {
+            return Err("activation");
+        }
+    }
+    if result.is_ok() {
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir(folder);
+    }
+    result
+}
+
+pub(super) fn install(payload: &str) -> String {
+    let run = || -> UpdateResult {
+        let _guard = DOWNLOAD.try_lock().map_err(|_| "busy")?;
+        PROGRESS.store(0, Ordering::Relaxed);
+        let requested: Value = serde_json::from_str(payload).map_err(|_| "stale")?;
+        let plan = PENDING.lock().map_err(|_| "busy")?.clone().ok_or("stale")?;
+        if requested["version"] != plan.release.version {
+            return Err("stale");
+        }
+        let current = std::env::current_exe().map_err(|_| "stale")?;
+        let folder = cache_folder(&plan.release).ok_or("cache")?;
+        let build = current.parent().ok_or("stale")?;
+        PHASE.store(DOWNLOADING, Ordering::SeqCst);
+        let result = apply_update(&plan, &folder, build, || {
+            let mut download = plan.clone();
+            let n = SAMPLE.min(plan.release.size);
+            fastest_first(&mut download.mirrors, move |src| {
+                let mut first = true;
+                stream(src.host, &src.path, Request::Probe(n), |bytes| {
+                    if first && bytes.first() != Some(&b'M') {
+                        return None;
+                    }
+                    first = false;
+                    Some(())
+                }).is_some()
+            });
+            save(&download, &folder, |src, write| {
+                if PHASE.load(Ordering::Relaxed) == CANCELLED { return None }
+                stream(src.host, &src.path, Request::File, |bytes| {
+                    if PHASE.load(Ordering::Relaxed) == CANCELLED { return None }
+                    write(bytes)
+                })
+            })
+        }, |path, mode| {
+            PHASE.compare_exchange(DOWNLOADING, LAUNCHING, Ordering::SeqCst, Ordering::SeqCst)
+                .map_err(|_| "cancelled_download")?;
+            launch_installer(path, mode)
+        });
+        let phase = PHASE.swap(IDLE, Ordering::SeqCst);
+        PROGRESS.store(0, Ordering::Relaxed);
+        if phase == CANCELLED { Err("cancelled_download") } else { result }
+    };
+    match run() {
+        Ok(()) => json!({"ok":true,"installed":true}),
+        Err(reason) => json!({"ok":false,"reason":reason}),
+    }.to_string()
 }
 
 #[cfg(test)]
@@ -694,6 +922,112 @@ mod tests {
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
     }
+    #[test]
+    fn update_only_uses_active_build_and_fixed_options() {
+        let dir = std::env::temp_dir().join(format!("tj-active-test-{}", std::process::id()));
+        let id = "1.0.1-beta.4-123456abcdef";
+        let build = dir.join("versions").join(id);
+        fs::create_dir_all(&build).unwrap();
+        fs::write(build.join("manifest.json"), "{}").unwrap();
+        assert_eq!(install_mode(&build), Err("stale"));
+        fs::write(dir.join("active.json"), json!({"active":id}).to_string()).unwrap();
+        assert_eq!(install_mode(&build).unwrap().arguments(),
+            format!("/SILENT /NORESTART /UPDATE=1 /FROM={id}"));
+        assert_eq!(InstallMode::Development.arguments(), "/CURRENTUSER /SILENT /NORESTART /DEVUPDATE=1");
+        assert_eq!(install_mode(&dir).unwrap().arguments(), "/NORESTART");
+        fs::write(dir.join("active.json"), r#"{"active":"another-version"}"#).unwrap();
+        assert_eq!(install_mode(&build), Err("stale"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn install_retries_verified_cache_and_rejects_corrupt_bytes() {
+        let dir = std::env::temp_dir().join(format!("tj-launch-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut release: Release = serde_json::from_value(row("1.0.1", "full")).unwrap();
+        release.sha256 = format!("{:x}", Sha256::digest(b"good"));
+        release.size = 4;
+        let exe = dir.join(&release.file);
+        let plan = Plan { release, mirrors: vec![] };
+        let apply = |data: &[u8]| fs::write(&exe, data).ok();
+        assert_eq!(apply_update(&plan, &dir, &dir, || apply(b"fake"), |_,_| panic!()), Err("verify"));
+        assert_eq!(apply_update(&plan, &dir, &dir, || apply(b"good"), |file,mode| {
+            assert_eq!(mode, InstallMode::Interactive);
+            assert_eq!(file, exe);
+            assert!(fs::write(file, b"bad!").is_err());
+            setup_result(2)
+        }), Err("cancelled"));
+        assert!(exe.exists());
+        assert_eq!(apply_update(&plan, &dir, &dir, || panic!(), |_,_| setup_result(17)), Err("activation"));
+        assert_eq!(apply_update(&plan, &dir, &dir, || panic!(), |_,_| setup_result(0)), Ok(()));
+        assert!(!exe.exists());
+        assert_eq!(setup_result(5), Err("cancelled"));
+        assert_eq!(setup_result(1), Err("setup"));
+    }
+
+    #[test]
+    #[ignore = "Requires an isolated Inno installation and an audited local update stage"]
+    fn isolated_installer_handoff() {
+        let base = PathBuf::from(std::env::var_os("TJ_UPGRADE_STAGE").unwrap());
+        let sandbox = PathBuf::from(std::env::var_os("TJ_UPGRADE_SANDBOX").unwrap());
+        assert!(base.is_absolute() && sandbox.is_absolute());
+        assert!(sandbox.file_name().unwrap().to_str().unwrap().starts_with("sandbox-"));
+        let meta: Value = serde_json::from_slice(&fs::read(base.join("release.json")).unwrap()).unwrap();
+        let item = json!({"version":meta["version"],"edition":meta["edition"],"file":meta["file"],
+            "sha256":meta["sha256"],"size":meta["size"]});
+        let state: Value = serde_json::from_slice(&fs::read(sandbox.join("active.json")).unwrap()).unwrap();
+        let previous = state["active"].as_str().unwrap();
+        let ver = previous.rsplit_once('-').unwrap().0;
+        let release = evaluate(&feed(json!([item])), ver, "full").unwrap().unwrap();
+        let source = base.join(&release.file);
+        let cache = base.join(format!("handoff-{}", std::process::id()));
+        fs::create_dir(&cache).unwrap();
+        let path = cache.join(&release.file);
+        let plan = Plan { release, mirrors: vec![] };
+        let build = sandbox.join("versions").join(previous);
+        let log = base.join("handoff.log");
+        apply_update(&plan, &cache, &build, || fs::copy(&source, &path).ok().map(|_| ()), |file,mode| {
+            assert_eq!(mode, InstallMode::Upgrade(previous.to_owned()));
+            run_installer(file, &format!(
+                r#"{} /CURRENTUSER /ISOLATED=1 /VERYSILENT /SUPPRESSMSGBOXES /DIR="{}" /LOG="{}""#,
+                mode.arguments(), sandbox.display(), log.display()))
+        }).unwrap();
+        assert!(!path.exists());
+        assert_eq!(install_mode(&build), Err("stale"));
+        let state: Value = serde_json::from_slice(&fs::read(sandbox.join("active.json")).unwrap()).unwrap();
+        assert_eq!(state["previous"], previous);
+        assert_eq!(state["active"], meta["profiles"]["keyboard"]["build"]);
+    }
+
+    #[test]
+    fn signature_rejects_modified_content() {
+        let data = include_bytes!("../../../updates/windows-x64.json");
+        let signature = include_bytes!("../../../updates/windows-x64.sig");
+        assert!(verify_feed(data, signature).is_some());
+        let mut corrupt = data.to_vec();
+        corrupt[0] ^= 1;
+        assert!(verify_feed(&corrupt, signature).is_none());
+        assert!(verify_feed(data, &[b'0'; 128]).is_none());
+        assert!(verify_feed(data, b"").is_none());
+    }
+
+    #[test]
+    #[ignore = "Explicit CNB download and update check without launching an installer"]
+    fn live_signed_upgrade() {
+        let root = PathBuf::from(std::env::var_os("TJ_UPDATE_TEST_DIR").unwrap());
+        let source = r#"[{"provider":"cnb","repository":"NTZ-333/TongjiaIME"}]"#;
+        for edition in ["keyboard","full"] {
+            let (info, plan) = check_with("1.0.1-beta.1",edition,source,signed_fetch).unwrap();
+            assert_eq!(info["status"],"available");
+            let plan = plan.unwrap();
+            assert_eq!(plan.release.version,env!("CARGO_PKG_VERSION"));
+            save(&plan,&root,|src,write| stream(src.host,&src.path,Request::File,write)).unwrap();
+            let (same, _) = check_with(env!("CARGO_PKG_VERSION"),edition,source,signed_fetch).unwrap();
+            assert_eq!(same["status"],"current");
+            eprintln!("Verified signed CNB release and installer for {edition}");
+        }
+    }
+
     #[test]
     #[ignore = "Explicit integration check against the published feed"]
     fn live_update_source() {
