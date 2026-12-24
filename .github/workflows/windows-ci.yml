@@ -33,6 +33,12 @@ jobs:
         run: python scripts/build_dev.py
       - name: Check context ranking and latency
         run: python scripts/check_dev.py
+      - name: Core engine unit tests
+        run: |
+          $folder = Get-Content -Raw -Encoding utf8 target/dev-path.txt
+          $env:TJ_DATA_DIR = Join-Path $folder data
+          $env:ORT_DYLIB_PATH = Join-Path $folder onnxruntime.dll
+          cargo test --release --locked -p tj-core -p tj-lm -p tj-decoder -p tj-ranker -p tj-filter
       - name: Shift, Tab, settings and backups
         run: |
           $folder = Get-Content -Raw -Encoding utf8 target/dev-path.txt

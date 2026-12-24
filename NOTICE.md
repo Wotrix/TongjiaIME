@@ -1,5 +1,9 @@
 # NOTICE — 第三方开源组件、模型与数据版权声明
 
+## Microsoft Edge WebView2
+
+Windows 安装包内含 Microsoft Corporation 提供的 WebView2 Evergreen 引导程序或 x64 独立安装程序。WebView2 运行时适用微软的软件许可条款，作为系统共享组件安装。详见 [Microsoft Edge WebView2](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/)。
+
 ## LightGBM
 
 Windows x64 安装包包含 Microsoft Corporation 提供的 [LightGBM 4.6.0](https://github.com/microsoft/LightGBM/tree/v4.6.0) 原生动态库，采用 MIT 许可证。版权声明与完整许可随库放在 `data/reranker/LightGBM-LICENSE.txt`。
@@ -21,7 +25,6 @@ Copyright © 2026 Wotrix & Tongjia IME Contributors.\
 | **ONNX Runtime** | Microsoft Corporation | MIT | 本地离线神经重排与语音识别推理引擎（动态加载 `onnxruntime.dll`） |
 | **`ort`** | pykeio & Contributors | MIT / Apache-2.0 | ONNX Runtime Rust 绑定 |
 | **神经候选重排底座 `chinese-ime-lm`** | `metasequoiaime/chinese-ime-lm` | Apache-2.0 | 离线字符级 Transformer 上下文候选重排模型底座（`data/neural/lm_step_v2.ort` 及可选的 `data/neural/initials/lm_step.ort`） |
-| **双向候选判别底座 `chinese-electra-180g-small-discriminator`** | 哈工大讯飞联合实验室（HFL / `ymcui/Chinese-ELECTRA`） | Apache-2.0 | 蒸馏与微调离线 4 层双向候选判别模型（`data/neural/disc_step.ort`、`data/neural/disc_vocab.txt`） |
 | **tons** | [UER GPT-2 Chinese](https://huggingface.co/uer/gpt2-chinese-cluecorpussmall) | Apache-2.0 | 使用桐家公开语料微调并量化的上下文语言模型 |
 
 ### 神经重排模型上游训练语料署名
@@ -64,7 +67,7 @@ Copyright © 2026 Wotrix & Tongjia IME Contributors.\
 | 组件 / 数据 | 版权所有方 / 来源 | 许可证 | 用途说明 |
 | :--- | :--- | :--- | :--- |
 | **[万象词库](https://github.com/amzxyz/rime-wanxiang-data/blob/main/LICENSE-SCOPE.md)** | amzxyz | CC-BY-4.0（限上游声明范围） | 词库和拼音数据 |
-| **[万象 LTS 统计语言模型](https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS)** | amzxyz | 以模型上游声明为准 | `wanxiang-lts-zh-hans.gram` 需单独准备，未纳入桐家模型包 |
+| **[万象 LTS 统计语言模型](https://github.com/amzxyz/RIME-LMDG/releases/tag/LTS)** | amzxyz | 以模型上游声明为准 | `wanxiang-lts-zh-hans.gram` 原文件未修改。在线安装器通过 CNB 独立分包下载，源码构建需单独准备。参见[上游说明](https://github.com/amzxyz/rime-wanxiang-data/issues/78) |
 | [雾凇拼音](https://github.com/iDvel/rime-ice/tree/a324536f15d62f0f46315c4ee93f58d01d294342) 的 `8105`、`41448`、`base`、`ext` 与 `en` 词表 | iDvel 及贡献者 | GPL-3.0 | 开发构建合并去重并校准词频。许可保存在开发目录的 `rime-ice-LICENSE.txt` |
 | **雾凇拼音 `radical_pinyin`** | iDvel（Dvel） | GPL-3.0 | U 模式万字级拆字词表（`data/umode_radicals.tsv`） |
 | **CyIME 分类词库（`cell_dictionaries`）** | Cyletix | GPL-3.0 | 6 大可选垂直分类词库（`data/cell_dicts/*.dict.yaml`） |
