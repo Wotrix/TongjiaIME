@@ -15,6 +15,8 @@ import win32con
 
 CASES = [
     ("nihao", "你好"),
+    ("yibanban", "一般般"),
+    ("yi'banban", "一般般"),
     ("zhongguren", "中国人"),
     ("zuoshene", "做什么"),
     ("zhegwentiyouyigebug", "这个问题有一个bug"),

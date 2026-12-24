@@ -125,8 +125,15 @@ def matches(path, wanted):
 
 def unpack(path, pack, folder):
     with zipfile.ZipFile(path) as z:
-        if sorted(z.namelist()) != sorted(pack['files']):
+        # The pinned v1 ZIP also contains retired assets. Verify them in
+        # the archive without staging or installing them on a new machine.
+        retired = pack.get('archive_only', {})
+        if sorted(z.namelist()) != sorted([*pack['files'], *retired]):
             raise ValueError('unexpected archive contents')
+        for name, expected in retired.items():
+            with z.open(name) as stream:
+                if hashlib.file_digest(stream, 'sha256').hexdigest() != expected:
+                    raise ValueError('bad file: ' + name)
         for name, expected in pack['files'].items():
             tmp = target(folder, name)
             tmp.parent.mkdir(parents=True, exist_ok=True)

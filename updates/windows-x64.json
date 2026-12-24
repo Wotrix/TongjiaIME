@@ -1,5 +1,20 @@
 {
   "schema": 1,
   "product": "tongjia-ime",
-  "releases": []
+  "releases": [
+    {
+      "version": "1.0.1-beta.2",
+      "edition": "full",
+      "file": "TongjiaIME-Setup-1.0.1-beta.2-x64.exe",
+      "size": 23055069,
+      "sha256": "5e7415ae7b9e15fd1d3f405cf513ff29f858dcc2f2bdac052ff28ed320cdc987"
+    },
+    {
+      "version": "1.0.1-beta.2",
+      "edition": "keyboard",
+      "file": "TongjiaIME-Keyboard-Setup-1.0.1-beta.2-x64.exe",
+      "size": 23055129,
+      "sha256": "5102bd136f93543554eff0a3b7481e78b683acf2b212bb284c2f874fb339f112"
+    }
+  ]
 }

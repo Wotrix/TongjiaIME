@@ -43,5 +43,5 @@ if __name__ == "__main__":
     output = package.OUT / "preview/windows-x64.json"
     result = preview(args.stages, json.loads(source.read_bytes()))
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(result, encoding="utf8")
+    output.write_bytes(result.encode("utf8"))
     print(output)

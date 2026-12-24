@@ -9,8 +9,6 @@
       "sha256": "de0ca65b61f238598cb923514cc057e48fc8b943848c88d31c9050adbf6eca13",
       "files": {
         "data/asr/vad/silero_vad.onnx": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
-        "data/neural/disc_step.ort": "a881dd717924204e4554028009943babad0f3f02e18d4008962fb5cbdb6255ff",
-        "data/neural/disc_vocab.txt": "f7863b040bae29ac474065729355252248c92d41141c1e09fbf21dd3e593a238",
         "data/neural/initials/lm_step.ort": "f075cc412b7c3deeec1957573dcd2912b2b6f545f0ef10fa1671e08b896295f0",
         "data/neural/initials/model.json": "b6c891373047598147bbb7c808e67cbe90307d1ad2186e4edf06448e4a6fa58a",
         "data/neural/initials/nouns.tsv": "436efba7c184ecf28b83774c130185b76963f445268ae3ee08ebfc9c64f3eb37",
@@ -22,11 +20,15 @@
         "data/model-licenses/keyboard/8M-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
         "data/model-licenses/keyboard/25M-NOTICE.txt": "e120d424d4d7d8cc006c7adcd02a748e83a07cdae8f35f31fefd431e56168d1e",
         "data/model-licenses/keyboard/8M-NOTICE.txt": "e120d424d4d7d8cc006c7adcd02a748e83a07cdae8f35f31fefd431e56168d1e",
-        "data/model-licenses/keyboard/disc-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
         "data/model-licenses/keyboard/silero-LICENSE.txt": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b",
         "data/model-licenses/keyboard/SOURCES.txt": "a36fcb60e57b9ffc9335d93f91d5635ffa5bf4a5a85a59434919f32198f19829"
       },
-      "sample_sha256": "7003dd025131617c60c6c654a80a0f014e96acccda814958049c9867f75a14de"
+      "sample_sha256": "7003dd025131617c60c6c654a80a0f014e96acccda814958049c9867f75a14de",
+      "archive_only": {
+        "data/neural/disc_step.ort": "a881dd717924204e4554028009943babad0f3f02e18d4008962fb5cbdb6255ff",
+        "data/neural/disc_vocab.txt": "f7863b040bae29ac474065729355252248c92d41141c1e09fbf21dd3e593a238",
+        "data/model-licenses/keyboard/disc-LICENSE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      }
     },
     {
       "name": "tons",

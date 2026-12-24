@@ -137,10 +137,17 @@ $NeuralDstDir = Join-Path $DataDir "neural"
 $LmModelName = if (Test-Path (Join-Path $NeuralSrcDir "lm_step_v2.ort")) { "lm_step_v2.ort" } else { "lm_step.ort" }
 if (Test-Path (Join-Path $NeuralSrcDir $LmModelName)) {
     New-Item -ItemType Directory -Force -Path $NeuralDstDir | Out-Null
-    foreach ($f in @($LmModelName, "model.json", "vocab.json", "disc_step.ort", "disc_vocab.txt")) {
+    foreach ($f in @($LmModelName, "model.json", "vocab.json")) {
         $srcFile = Join-Path $NeuralSrcDir $f
         if (Test-Path $srcFile) {
             Link-OrCopy -Source $srcFile -Dest (Join-Path $NeuralDstDir $f)
+        }
+    }
+    # 增量部署也应当与新构建的文件清单一致。
+    foreach ($name in @("disc_step.ort", "disc_vocab.txt")) {
+        $obsolete = Join-Path $NeuralDstDir $name
+        if (Test-Path -LiteralPath $obsolete -PathType Leaf) {
+            Remove-Item -LiteralPath $obsolete -Force
         }
     }
     # 升级到 lm_step_v2.ort 后，若 dist 中残留旧版 lm_step.ort 则尝试清理以节省约 30 MB 空间

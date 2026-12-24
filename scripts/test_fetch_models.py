@@ -71,6 +71,21 @@ class TestModels(unittest.TestCase):
                 models.install(self.root, 'v1', self.pack)
         self.assertEqual(model.read_bytes(), b'custom')
 
+    def test_retired_files_are_verified_but_never_installed(self):
+        name = "data/neural/retired.ort"
+        archive = self.root / "sample.zip"
+        with zipfile.ZipFile(archive, 'w') as z:
+            z.writestr(self.name, b'model')
+            z.writestr(name, b'old')
+        self.pack['archive_only'] = {name: hashlib.sha256(b'old').hexdigest()}
+        folder = self.root / 'extracted'
+        models.unpack(archive, self.pack, folder)
+        self.assertFalse((folder / name).exists())
+        self.assertTrue(models.install(folder, 'v1', self.pack, check=True))
+        self.pack['archive_only'][name] = '0' * 64
+        with self.assertRaisesRegex(ValueError, 'bad file'):
+            models.unpack(archive, self.pack, self.root / 'bad')
+
     def test_manifest_and_paths(self):
         archive = self.root / 'test.zip'
         archive.write_bytes(self.data)

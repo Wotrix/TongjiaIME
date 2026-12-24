@@ -1,0 +1,25 @@
+{
+  "tag": "online-data-1.0.1-beta.1-9f9bfed68823",
+  "packages": [
+    {
+      "name": "grammar",
+      "file": "tongjia-grammar-138e59cac791369d.zip",
+      "sha256": "138e59cac791369d6b9661d32bce95080bb5177b9567f2fbf0e34d138e9cc847",
+      "size": 339458431,
+      "files": {
+        "data/wanxiang-lts-zh-hans.gram": "f01ab9c6343840d5e0a65f1397e1150e6d82a4c4521070a5264dfd7d59fe6aa7",
+        "NOTICE.md": "c826adf5c9a2a9cc09ed2e98b325d9faa1ef65ecc7c2d5618eea365debe62a16"
+      }
+    },
+    {
+      "name": "dictionary",
+      "file": "tongjia-dictionary-95f6b73333b0598c.zip",
+      "sha256": "95f6b73333b0598c2ecf32c5efb271af042cafbe6380a88b373a14298ab93fdd",
+      "size": 71084872,
+      "files": {
+        "data/tongjia.tjdict": "a72427e77a0475489616d31370f735ac75ee50ee68bd92e2eff70ddc8015eff3",
+        "LICENSE": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"
+      }
+    }
+  ]
+}

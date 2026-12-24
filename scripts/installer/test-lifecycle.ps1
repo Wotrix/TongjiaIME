@@ -11,8 +11,15 @@ New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Copy-Item -LiteralPath (Get-ChildItem -LiteralPath $payload).FullName -Destination $dir -Recurse
 function Invoke-LocalManager([string]$folder,[string]$action,[switch]$ExpectFailure) {
     $scriptPath=Join-Path $folder 'manage.ps1'
-    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NonInteractive -NoProfile -ExecutionPolicy RemoteSigned -File $scriptPath -Action $action -Isolated *> (Join-Path $base 'last.log')
-    if (($LASTEXITCODE -ne 0) -ne $ExpectFailure.IsPresent) {
+    # Windows PowerShell 5.1 treats redirected stderr as a terminating error
+    # with Stop, even for the intentionally rejected damaged manifest.
+    $priorPreference=$ErrorActionPreference
+    try {
+        $ErrorActionPreference='Continue'
+        & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NonInteractive -NoProfile -ExecutionPolicy RemoteSigned -File $scriptPath -Action $action -Isolated *> (Join-Path $base 'last.log')
+        $code=$LASTEXITCODE
+    } finally {$ErrorActionPreference=$priorPreference}
+    if (($code -ne 0) -ne $ExpectFailure.IsPresent) {
         Get-Content -LiteralPath (Join-Path $base 'last.log') -Tail 12
         throw "Unexpected result for $action"
     }
