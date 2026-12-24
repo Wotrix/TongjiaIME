@@ -540,6 +540,15 @@ impl UserDb {
         Ok(())
     }
 
+    fn unique_tmp_path(path: &Path) -> PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let mut os = path.as_os_str().to_os_string();
+        os.push(format!(".{}.{}.tmp", std::process::id(), seq));
+        PathBuf::from(os)
+    }
+
     fn save_adapt_profile(&self) -> Result<(), UserDbError> {
         let Some(path) = self.adapt_profile_path() else {
             return Ok(());
@@ -548,7 +557,7 @@ impl UserDb {
             fs::create_dir_all(parent)?;
         }
         let payload = self.profile_snapshot();
-        let tmp = path.with_extension("json.tmp");
+        let tmp = Self::unique_tmp_path(&path);
         let serialized = serde_json::to_string(&payload)?;
         {
             use std::io::Write;
@@ -947,8 +956,8 @@ impl UserDb {
                 .cloned(),
             recent_pairs,
         };
-        // 原子写入：使用紧凑 JSON 减小体积与序列化开销，先写临时文件并 sync_all 落盘后再 rename
-        let tmp = path.with_extension("json.tmp");
+        // 原子写入：使用紧凑 JSON 减小体积与序列化开销，先写唯一临时文件并 sync_all 落盘后再 rename
+        let tmp = Self::unique_tmp_path(path);
         let serialized = serde_json::to_string(&payload)?;
         {
             use std::io::Write;
