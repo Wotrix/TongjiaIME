@@ -62,6 +62,14 @@ pub fn has_salient_context_echo(ctx: &str, word: &str) -> bool {
     false
 }
 
+/// 高频常见中文单姓表（覆盖全国 96%+ 人口姓氏及全部常见多音姓氏，作为解码器与用户记忆层的唯一事实源）。
+#[inline]
+pub fn is_common_single_surname(ch: char) -> bool {
+    const COMMON_SURNAMES: &str =
+        "王李张刘陈杨黄赵吴周徐孙马朱胡郭何林高罗郑梁谢宋唐许邓冯曹彭曾肖田董潘袁蔡蒋余于杜叶程魏苏吕丁任卢姚沈钟姜崔谭陆汪范廖石金韦贾夏傅方邹熊白孟秦邱侯江尹薛闫段雷龙黎史陶贺毛郝顾龚邵万钱严赖覃洪武莫孔康倪戴常温文乔安易牛齐邢葛苗庄费季童欧边单查区仇解朴种翟华岳乐盛宁景裴鲍包詹冉窦穆关毕涂庞蓝向项柯阮闵";
+    COMMON_SURNAMES.contains(ch)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

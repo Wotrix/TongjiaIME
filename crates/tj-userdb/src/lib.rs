@@ -209,6 +209,8 @@ struct LastCommitRecord {
     pick_undo: Option<Option<RecentPick>>, // 未深选 / 首次深选 / 覆盖上次深选
     merged_word: Option<(String, String, String)>,
     pair_undo: Option<PendingUndo>,
+    /// 连续单姓(1字) + 名1(1字) 上屏的短暂内存衔接（供第 3 字落定后自动合成 3 字人名，不写盘、切窗即失效）
+    surname_pair_chain: Option<(String, String, u64)>,
     bigrams: Vec<(String, String)>,
     adapt_undo: Option<AdaptUndo>,
     word: String,
@@ -1008,8 +1010,9 @@ impl UserDb {
         if committed_text.is_empty() {
             return;
         }
+        let prev_chain = self.last_commit.as_ref().and_then(|last| last.surname_pair_chain.clone());
         let prev = self.last_short_commit.take();
-        self.learn_commit(prev_context_word, committed_text, steps, selected_idx, prev);
+        self.learn_commit(prev_context_word, committed_text, steps, selected_idx, prev, prev_chain);
         self.last_short_commit = self.last_commit.as_ref().and_then(LastCommitRecord::short_word);
     }
 
@@ -1026,14 +1029,20 @@ impl UserDb {
         if committed_text.is_empty() {
             return;
         }
-        let previous = self.last_commit.as_ref()
-            .filter(|last| previous_id == Some(last.id) && last.domain == self.active_domain
-                && context.ends_with(&last.word))
-            .and_then(LastCommitRecord::short_word);
+        let valid_last = self.last_commit.as_ref().filter(|last| {
+            previous_id == Some(last.id)
+                && last.domain == self.active_domain
+                && context.ends_with(&last.word)
+        });
+        let previous = valid_last.and_then(LastCommitRecord::short_word);
+        let prev_chain = valid_last
+            .and_then(|last| last.surname_pair_chain.as_ref())
+            .filter(|(w, _, _)| context.ends_with(w))
+            .cloned();
         self.last_short_commit = None;
         let prev_context_word = context.char_indices().rev().take(2).last()
             .map(|(i, _)| &context[i..]);
-        self.learn_commit(prev_context_word, committed_text, steps, selected_idx, previous);
+        self.learn_commit(prev_context_word, committed_text, steps, selected_idx, previous, prev_chain);
     }
 
     fn learn_commit(
@@ -1043,6 +1052,7 @@ impl UserDb {
         steps: &[PathStep],
         selected_idx: usize,
         previous: Option<(String, String, u64)>,
+        prev_surname_chain: Option<(String, String, u64)>,
     ) {
         let now = now_unix_secs();
         self.revision = self.revision.wrapping_add(1);
@@ -1063,6 +1073,7 @@ impl UserDb {
         let mut pick_undo = None;
         let mut rec_merged: Option<(String, String, String)> = None;
         let mut pair_undo = None;
+        let mut next_surname_chain: Option<(String, String, u64)> = None;
         if (1..=16).contains(&char_len) && !steps.is_empty() {
             let mut full_py = String::new();
             let mut seg_py = String::new();
@@ -1146,22 +1157,17 @@ impl UserDb {
 
         // 不把生词学习与常规句子的逐词上屏混为一谈。
         if cur_all_py && is_short_han_word(committed_text) {
-            if let Some((prev_w, prev_seg, prev_ts)) = previous {
-                if within_window(now, prev_ts, PAIR_CHAIN_GAP_SECS) && is_short_han_word(&prev_w) {
-                    let need_hits = pair_threshold(&prev_w, committed_text);
-                    let confirmed = need_hits == 1 || {
-                        let (hits, undo) = record_pending(
-                            &mut self.recent_pair_hits,
-                            (prev_w.clone(), committed_text.to_string()),
-                            now,
-                            PAIR_SYNTH_TTL_SECS,
-                        );
-                        pair_undo = Some(undo);
-                        hits >= need_hits
-                    };
-                    if confirmed {
-                        let merged_word = format!("{prev_w}{committed_text}");
-                        let merged_seg = format!("{prev_seg}'{cur_seg_py}");
+            // 3 字逐字上屏人名自动合成（如 15 秒同焦点内依次选 周 -> 亦 -> 辰 => 自动合成「周亦辰」）：
+            // 仅当第 1 字为常见单姓、3 字均为非虚词常见汉字时触发，撤回时随 merged_word 原子回滚。
+            let cur_is_non_glue_single = char_len == 1
+                && committed_text.chars().all(tj_core::is_common_han)
+                && !is_sentence_glue_piece(committed_text);
+            let mut tri_merged = false;
+            if cur_is_non_glue_single {
+                if let Some((pair_w, pair_seg, pair_ts)) = prev_surname_chain {
+                    if within_window(now, pair_ts, PAIR_CHAIN_GAP_SECS) {
+                        let merged_word = format!("{pair_w}{committed_text}");
+                        let merged_seg = format!("{pair_seg}'{cur_seg_py}");
                         let merged_full: String = merged_seg
                             .bytes()
                             .filter(|b| b.is_ascii_lowercase())
@@ -1170,6 +1176,48 @@ impl UserDb {
                         if !merged_full.is_empty() {
                             self.bump_word(&merged_full, &merged_seg, &merged_word, now);
                             rec_merged = Some((merged_full, merged_seg, merged_word));
+                            tri_merged = true;
+                        }
+                    }
+                }
+            }
+            if !tri_merged {
+                if let Some((prev_w, prev_seg, prev_ts)) = previous {
+                    if within_window(now, prev_ts, PAIR_CHAIN_GAP_SECS) && is_short_han_word(&prev_w) {
+                        if cur_is_non_glue_single
+                            && prev_w.chars().count() == 1
+                            && !is_sentence_glue_piece(&prev_w)
+                            && prev_w.chars().next().is_some_and(tj_core::is_common_single_surname)
+                        {
+                            next_surname_chain = Some((
+                                format!("{prev_w}{committed_text}"),
+                                format!("{prev_seg}'{cur_seg_py}"),
+                                now,
+                            ));
+                        }
+                        let need_hits = pair_threshold(&prev_w, committed_text);
+                        let confirmed = need_hits == 1 || {
+                            let (hits, undo) = record_pending(
+                                &mut self.recent_pair_hits,
+                                (prev_w.clone(), committed_text.to_string()),
+                                now,
+                                PAIR_SYNTH_TTL_SECS,
+                            );
+                            pair_undo = Some(undo);
+                            hits >= need_hits
+                        };
+                        if confirmed {
+                            let merged_word = format!("{prev_w}{committed_text}");
+                            let merged_seg = format!("{prev_seg}'{cur_seg_py}");
+                            let merged_full: String = merged_seg
+                                .bytes()
+                                .filter(|b| b.is_ascii_lowercase())
+                                .map(|b| b as char)
+                                .collect();
+                            if !merged_full.is_empty() {
+                                self.bump_word(&merged_full, &merged_seg, &merged_word, now);
+                                rec_merged = Some((merged_full, merged_seg, merged_word));
+                            }
                         }
                     }
                 }
@@ -1197,6 +1245,7 @@ impl UserDb {
             pick_undo,
             merged_word: rec_merged,
             pair_undo,
+            surname_pair_chain: next_surname_chain,
             bigrams: rec_bigrams,
             adapt_undo: None,
             word: committed_text.to_string(),

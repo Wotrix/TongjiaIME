@@ -20,6 +20,7 @@ mod long_recovery;
 mod omission;
 mod pager;
 pub use pager::CandidatePager;
+mod person_name;
 mod terms;
 mod scoring;
 use beam::{prune_final_ids, BeamPruner};
@@ -396,6 +397,104 @@ impl SentenceDecoder {
                 }
             }
         }
+        // 人名与称呼形态学动态合成（覆盖 3,500+ 姓氏称呼组合、未收录 3 字素人姓名及多音姓氏单字语境）：
+        // 位于增量指纹计算之前，确保增量缓存 0 equivalence mismatch，且严格尊重用户屏蔽与 1-Edit 高频纠错词退让。
+        let synthesized_names = if lattice.has_exact_full_cover
+            && !lattice.input.has_non_alpha
+            && (4..=16).contains(&n)
+            && !word_edges.is_empty()
+        {
+            let has_high_freq_typo_cover = word_edges[0].iter().any(|e| {
+                e.end as usize == n && e.edits.total_typos() == 1 && e.freq >= 1_500
+            });
+            person_name::synthesize_for_exact_input(
+                dict,
+                &lattice,
+                cjk_ctx,
+                has_high_freq_typo_cover,
+            )
+        } else {
+            SmallVec::new()
+        };
+        let mut name_boosts: SmallVec<[(&str, Option<f64>, Option<f64>); 4]> = SmallVec::new();
+        if !synthesized_names.is_empty() && !word_edges.is_empty() {
+            for item in &synthesized_names {
+                if userdb.is_blocked(&lattice.input.clean, &item.word)
+                    || userdb.is_blocked("*", &item.word)
+                {
+                    continue;
+                }
+                let mut found_existing = false;
+                for edge in &mut word_edges[0] {
+                    if edge.end as usize == n
+                        && edge.word == item.word
+                        && edge.edits.total_typos() == 0
+                    {
+                        // 若主词典已收录但词频偏低（如 谢老师 f=83、陈宇轩 f=20），对齐到不低于合成词频，
+                        // 避免后排未收录同音合成项（如 解老师 / 陈宇萱）凭更高 lex 词频倒挂反超主姓/已有整名。
+                        if item.solo_floor.is_some() || item.ctx_floor.is_some() {
+                            edge.freq = edge.freq.max(item.freq);
+                        }
+                        found_existing = true;
+                    }
+                }
+                if !found_existing {
+                    word_edges[0].push(make_word_edge(
+                        0,
+                        n as u16,
+                        item.word.clone(),
+                        item.pinyin.clone(),
+                        item.freq,
+                        EdgeKind::Exact,
+                        EditVector::default(),
+                        0.0,
+                        WordFlags::COMMON,
+                    ));
+                }
+                if item.solo_floor.is_some() || item.ctx_floor.is_some() {
+                    name_boosts.push((item.word.as_str(), item.solo_floor, item.ctx_floor));
+                }
+            }
+        }
+        // 多音姓氏语境（如「我姓 + shan/zha/qu/qiu/xie/piao」）：确保多音姓氏单字在首位置候选池中并获清晰上文托底
+        let polyphonic_surname_target: Option<String> = if person_name::has_surname_context(cjk_ctx)
+            && lattice.has_exact_full_cover
+            && !lattice.input.has_non_alpha
+            && !word_edges.is_empty()
+        {
+            person_name::polyphonic_surname_for_syllable(&lattice.input.clean).and_then(|ch| {
+                let s = ch.to_string();
+                if userdb.is_blocked(&lattice.input.clean, &s) || userdb.is_blocked("*", &s) {
+                    return None;
+                }
+                let mut found_existing = false;
+                for edge in &mut word_edges[0] {
+                    if edge.end as usize == n
+                        && edge.word == s
+                        && edge.edits.total_typos() == 0
+                    {
+                        edge.freq = edge.freq.max(200_000);
+                        found_existing = true;
+                    }
+                }
+                if !found_existing {
+                    word_edges[0].push(make_word_edge(
+                        0,
+                        n as u16,
+                        s.clone(),
+                        lattice.input.clean.clone(),
+                        200_000,
+                        EdgeKind::Exact,
+                        EditVector::default(),
+                        0.0,
+                        WordFlags::COMMON,
+                    ));
+                }
+                Some(s)
+            })
+        } else {
+            None
+        };
         let prev_ctx_word = last_n_chars(cjk_ctx, 2);
         // 单字只看紧邻的双字词组。先检查位置和拼法，命中时才查两次语料。
         let mut supported_echo = None;
@@ -684,6 +783,34 @@ impl SentenceDecoder {
                                 -9.2 + ((full_freq as f64) / 500.0).max(1.0).ln().min(1.5);
                             no_ctx = no_ctx.max(solo_floor);
                         }
+                        let matched_name_boost = if !name_boosts.is_empty()
+                            && end == n
+                            && edge.kind == EdgeKind::Exact
+                            && edge.edits.is_clean()
+                        {
+                            name_boosts
+                                .iter()
+                                .find(|(w, _, _)| *w == edge.word.as_str())
+                                .map(|(_, sf, cf)| (*sf, *cf))
+                        } else {
+                            None
+                        };
+                        if let Some((Some(sf), _)) = matched_name_boost {
+                            no_ctx = no_ctx.max(sf);
+                        }
+                        let matched_poly_surname = polyphonic_surname_target
+                            .as_deref()
+                            .is_some_and(|sur_s| {
+                                end == n
+                                    && edge.kind == EdgeKind::Exact
+                                    && edge.edits.is_clean()
+                                    && edge.word == sur_s
+                            });
+                        if matched_poly_surname {
+                            // 仅在明确姓氏语境（「我姓 / 贵姓 / 姓」）下，将多音姓氏单字的静态 unigram 对齐到常用单字下限，
+                            // 避免因该多音读法在日常语料中极少出现而被 -11~-13 的静态 unigram 永久掩盖。
+                            no_ctx = no_ctx.max(-6.50);
+                        }
                         if personal_phrase {
                             let p_floor = -3.4 - 1.8 * (edge.word_chars.max(1).min(4) as f64);
                             no_ctx = no_ctx.max(p_floor);
@@ -712,6 +839,12 @@ impl SentenceDecoder {
                                 let stitch_floor =
                                     base + ((full_freq as f64) / 500.0).max(1.0).ln().min(1.6);
                                 with_ctx = with_ctx.max(stitch_floor);
+                            }
+                            if let Some((_, Some(cf))) = matched_name_boost {
+                                with_ctx = with_ctx.max(cf);
+                            }
+                            if matched_poly_surname {
+                                with_ctx = with_ctx.max(-1.0);
                             }
                             // 跨虚词前文回溯（如「山盟海誓的」剥离「的」再查「山盟海誓 + 誓言」）
                             if !ctx_stripped_func.is_empty()

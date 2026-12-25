@@ -612,7 +612,9 @@ pub(super) fn apply_context_guard(
             }
             let allowed_cross = if has_exact_full_cover {
                 c.intrinsic_ranked_score() > anchor_intrinsic
-                    || c.correction_cost().is_single_del_high_freq
+                    || (c.correction_cost().is_single_del_high_freq
+                        && (c.evidence.rule_delta() >= -1e-6
+                            || c.steps.first().is_some_and(|s| s.freq >= 30_000)))
                     || c.evidence.neighbor_alternative
             } else {
                 // 非精确覆盖下，未被 L4 规则降权（rule_delta >= 0）的合法纠错仍可参与正常语境消歧；

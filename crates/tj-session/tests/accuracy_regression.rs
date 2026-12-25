@@ -3071,3 +3071,137 @@ fn half_pinyin_tail3_clean_candidates_and_dynamic_continuation_pool() {
     assert_eq!(default_policy.slow_threshold_ms, 45);
     assert_eq!(default_policy.cooldown_ms, 10_000);
 }
+
+#[test]
+fn person_name_titles_oov_names_polyphonic_surnames_and_tri_memory() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
+        return;
+    };
+    sess.set_neural(Some(Arc::new(model)));
+
+    // 1. 姓氏 + 称呼动态合成（单姓、多音姓、复姓与已有低频称呼顺位对齐），且零误伤高频常规词
+    for (py, expected_top1) in [
+        ("zhaozong", "赵总"),
+        ("shanzong", "单总"),
+        ("zhazong", "查总"),
+        ("ouyangzong", "欧阳总"),
+        ("xielaoshi", "谢老师"),
+        ("qujingli", "区经理"),
+        ("zhangge", "张哥"),
+        ("lijie", "理解"),
+        ("chenggong", "成功"),
+        ("zhuren", "主任"),
+    ] {
+        let cs = sess.query_once(py, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected_top1),
+            "{py} 期望首选 `{expected_top1}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+    let xie_ls = sess.query_once("xielaoshi", "");
+    assert!(
+        xie_ls.iter().take(3).any(|c| c.text == "解老师"),
+        "xielaoshi 前 3 应含 解老师，实际={:?}",
+        xie_ls.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 2. 未收录 3 字素人姓名动态合成（避免生硬 2+1 拆字），且已有整名顺位不被后排合成倒挂
+    let zyc = sess.query_once("zhouyichen", "");
+    assert!(
+        zyc.iter()
+            .take(3)
+            .any(|c| matches!(c.text.as_str(), "周亦辰" | "周奕辰")),
+        "zhouyichen 前 3 应含 周亦辰/周奕辰，实际={:?}",
+        zyc.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    let wjh = sess.query_once("wangjunhao", "");
+    assert!(
+        wjh.iter()
+            .take(3)
+            .any(|c| matches!(c.text.as_str(), "王俊浩" | "王俊豪")),
+        "wangjunhao 前 3 应含 王俊浩/王俊豪，实际={:?}",
+        wjh.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    let cyx = sess.query_once("chenyuxuan", "");
+    assert_eq!(
+        cyx.first().map(|c| c.text.as_str()),
+        Some("陈宇轩"),
+        "chenyuxuan 期望首选 陈宇轩，实际={:?}",
+        cyx.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 3. 人名语境防 1-Edit 漏字错拼反杀精确人名
+    let chenhao = sess.query_once("chenhao", "联系一下");
+    assert_eq!(
+        chenhao.first().map(|c| c.text.as_str()),
+        Some("陈浩"),
+        "联系一下+chenhao 应首选零错人名 陈浩，实际={:?}",
+        chenhao.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 4. 多音姓氏语境（「我姓 + ...」）：多音姓氏单字进入前列
+    for (py, expected_in_top3, must_top1) in [
+        ("shan", "单", true),
+        ("zha", "查", false),
+        ("qu", "区", true),
+        ("qiu", "仇", false),
+        ("xie", "解", false),
+        ("piao", "朴", true),
+    ] {
+        let cs = sess.query_once(py, "我姓");
+        let top3: Vec<&str> = cs.iter().take(3).map(|c| c.text.as_str()).collect();
+        if must_top1 {
+            assert_eq!(
+                top3.first().copied(),
+                Some(expected_in_top3),
+                "我姓+{py} 期望首选 `{expected_in_top3}`，实际={top3:?}"
+            );
+        } else {
+            assert!(
+                top3.contains(&expected_in_top3),
+                "我姓+{py} 前 3 应含 `{expected_in_top3}`，实际={top3:?}"
+            );
+        }
+    }
+
+    // 5. 3 字逐字上屏人名自动合成记忆（全拼 + 简拼直出）与撤回原子回滚
+    let s1 = sess.query_once("lin", "");
+    let c1 = s1.iter().find(|c| c.text == "林").expect("单字 林").clone();
+    sess.userdb_mut().observe_commit(None, "林", &c1.steps);
+
+    let s2 = sess.query_once("qing", "林");
+    let c2 = s2.iter().find(|c| c.text == "清").expect("单字 清").clone();
+    sess.userdb_mut().observe_commit(Some("林"), "清", &c2.steps);
+
+    let s3 = sess.query_once("yan", "林清");
+    let c3 = s3.iter().find(|c| c.text == "晏").expect("单字 晏").clone();
+    sess.userdb_mut().observe_commit(Some("林清"), "晏", &c3.steps);
+
+    let full_recall = sess.query_once("linqingyan", "");
+    assert_eq!(
+        full_recall.first().map(|c| c.text.as_str()),
+        Some("林清晏"),
+        "逐字拼完 3 字姓名后全拼应直出 林清晏，实际={:?}",
+        full_recall.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    let jp_recall = sess.query_once("lqy", "");
+    assert!(
+        jp_recall.iter().take(5).any(|c| c.text == "林清晏"),
+        "逐字拼完 3 字姓名后简拼 lqy 应召回 林清晏，实际={:?}",
+        jp_recall.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 原子撤回最后一字后，合成的 3 字人名同步撤销
+    assert_eq!(sess.userdb_mut().revert_last_commit().as_deref(), Some("晏"));
+    assert!(
+        sess.userdb()
+            .lookup_phrase("linqingyan")
+            .iter()
+            .all(|e| e.word != "林清晏"),
+        "撤回后 UserDb 不应残留未确认的合成人名 林清晏"
+    );
+}
