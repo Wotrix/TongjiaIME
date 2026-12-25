@@ -249,6 +249,38 @@ pub(crate) fn spawn_nnlm_slow_worker(core: Arc<ServiceCore>) {
     }
 }
 
+/// 边打边译后台防抖调度线程：复用现有 AI 配置（DPAPI 密钥）并预留 Phase 2 本地离线 NMT 后端槽位。
+pub(crate) fn spawn_translate_worker(core: Arc<ServiceCore>) {
+    let weak_cfg = Arc::downgrade(&core);
+    let llm_backend: Arc<dyn crate::translate::TranslateBackend> =
+        Arc::new(crate::translate::LlmBackend::new(Arc::new(move || {
+            let core = weak_cfg.upgrade()?;
+            let prefs = core.snapshot_prefs();
+            let key_path = core.prefs_dir()?.join("voice_llm_api_key.bin");
+            let api_key = crate::voice::cloud::load_encrypted_api_key(&key_path);
+            Some(crate::voice::llm::LlmConfig {
+                base_url: prefs.voice_ai_base_url,
+                api_key,
+                model: prefs.voice_ai_model,
+                custom_prompt: String::new(),
+            })
+        })));
+    let nmt_backend: Arc<dyn crate::translate::TranslateBackend> =
+        Arc::new(crate::translate::OfflineNmtBackend);
+
+    let weak_cb = Arc::downgrade(&core);
+    let worker = crate::translate::TranslateWorker::start(
+        vec![llm_backend, nmt_backend],
+        std::time::Duration::from_millis(crate::translate::DEFAULT_DEBOUNCE_MS),
+        Arc::new(move |resp| {
+            if let Some(c) = weak_cb.upgrade() {
+                c.apply_translate_result(resp);
+            }
+        }),
+    );
+    let _ = core.translate_worker.set(worker);
+}
+
 pub(crate) fn spawn_neural_idle_worker(core: Arc<ServiceCore>) {
     let _ = thread::Builder::new()
         .name("tj-neural-idle".into())

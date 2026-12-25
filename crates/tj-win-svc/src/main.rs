@@ -6,6 +6,7 @@
 //!   + 展开 6×5 单字网格（方向键网格导航、1-9 选当前页单字、Space 上屏高亮单字、滚轮/</> 翻页）
 //! - Windows 11 原生 DWM 圆角 + 原生淡紫边框 + GDI+ 抗锯齿胶囊 + IDC_HAND 手型指针 + 自动深浅色 + Per-Monitor DPI
 
+mod ai_usage;
 mod clip_image;
 mod popup_menu;
 mod selection_log;
@@ -13,6 +14,7 @@ mod learning;
 mod settings_ui;
 mod symbols;
 mod toolbar;
+mod translate;
 mod backup_file;
 mod typing_stats;
 mod foreground;
@@ -36,7 +38,7 @@ pub(crate) use theme::{is_system_light_theme, resolve_light_theme, Theme};
 pub(crate) use workers::{
     install_crash_hook, locate_assets, spawn_background_warmup,
     spawn_clipboard_worker, spawn_neural_idle_worker, spawn_nnlm_slow_worker,
-    spawn_pipe_server, spawn_userdb_persister,
+    spawn_pipe_server, spawn_translate_worker, spawn_userdb_persister,
 };
 #[cfg(test)]
 pub(crate) use workers::serve_pipe_client;
@@ -157,7 +159,7 @@ const MAX_CLIPBOARD_HISTORY: usize = 60;
 const HOTKEY_INPUT_PANEL_ID: i32 = 101;
 const HOTKEY_CLIPBOARD_PANEL_ID: i32 = 102;
 const VERT_EXPAND_COLS: usize = 4;
-const TOOLS_MENU_COUNT: usize = 6;
+const TOOLS_MENU_COUNT: usize = 7;
 
 const WM_APP_REFRESH: u32 = WM_APP + 1;
 const WM_APP_SHUTDOWN: u32 = WM_APP + 3;
@@ -209,7 +211,7 @@ static GLOBAL_CORE: OnceLock<Arc<ServiceCore>> = OnceLock::new();
 static VOICE_CTRL: OnceLock<Arc<voice::VoiceController>> = OnceLock::new();
 
 /// 候选浮窗 6 种视图态（参考微信输入法 PC 版）
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 enum PopupView {
     /// 默认紧凑单行：[1..N] | [∨ 下拉] [⋯ 功能]
     #[default]
@@ -226,11 +228,16 @@ enum PopupView {
     SnippetPicker,
     /// 图一/图二：日期 / 时间 / 星期等二级竖向多格式菜单（按 1..9 或点击直出，Esc/Backspace 退回）
     QuickMenu,
+    /// 输入法内「边打边译」视图（顶栏语种胶囊+译文、中栏原文+拼音、按需底栏紧凑候选）
+    TranslateBar,
 }
 
 impl PopupView {
     fn commits_literal_text(self) -> bool {
-        matches!(self, Self::ClipboardPicker | Self::SnippetPicker | Self::QuickMenu)
+        matches!(
+            self,
+            Self::ClipboardPicker | Self::SnippetPicker | Self::QuickMenu | Self::TranslateBar
+        )
     }
 
     #[inline]
@@ -242,6 +249,7 @@ impl PopupView {
                 | PopupView::ClipboardPicker
                 | PopupView::SnippetPicker
                 | PopupView::QuickMenu
+                | PopupView::TranslateBar
         )
     }
 }
@@ -265,6 +273,10 @@ enum HitTarget {
     SnippetOpenEditor,
     QuickMenuItem(usize),
     ActionAcceptPersonalHint,
+    TranslateSwitchLang,
+    TranslateCommit,
+    TranslateOpenSettings,
+    TranslateClose,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -474,8 +486,11 @@ struct SessionSlot {
     selected_index: usize,
     /// 下拉展开态当前顶部滚动行号（支持滚轮/方向键一直往下滑）
     scroll_row: usize,
-    /// 功能面板（0..8）当前高亮项
+    /// 功能面板（0..7）当前高亮项与落入通栏「设置」前的列记忆
     tool_selected: usize,
+    tool_last_col: usize,
+    /// 边打边译会话状态（退出即清空原文，绝不写入 userdb）
+    translate: translate::TranslateSessionState,
     /// 符号/Emoji/颜文字面板当前分类、高亮项与滚动行号
     symbol_cat: usize,
     symbol_selected: usize,
@@ -547,11 +562,13 @@ impl SessionSlot {
         self.selected_index = 0;
         self.scroll_row = 0;
         self.tool_selected = 0;
+        self.tool_last_col = 0;
         self.symbol_selected = 0;
         self.symbol_scroll_row = 0;
         self.list_selected = 0;
         self.list_scroll_row = 0;
         self.quick_menu_items.clear();
+        self.translate.clear_all();
     }
 
     fn ensure_list_row_visible(&mut self, total: usize) {
@@ -710,6 +727,7 @@ struct UiDisplayState {
     clipboard_items: Vec<String>,
     snippet_items: Vec<String>,
     quick_menu_items: Vec<String>,
+    translate: translate::TranslateDisplaySnapshot,
     caps_on: bool,
     chinese_mode: bool,
     mode_toast: Option<ModeToastKind>,
@@ -749,6 +767,7 @@ impl Default for UiDisplayState {
             clipboard_items: Vec::new(),
             snippet_items: Vec::new(),
             quick_menu_items: Vec::new(),
+            translate: translate::TranslateDisplaySnapshot::default(),
             caps_on: false,
             chinese_mode: true,
             mode_toast: None,
@@ -824,6 +843,10 @@ pub(crate) struct ServiceCore {
     clip_tx: OnceLock<std::sync::mpsc::SyncSender<()>>,
     /// NNLM 慢路径异步重排队列（防抖 80ms、可取消、绝不阻塞按键线程）
     slow_reranker: OnceLock<SlowPathReranker>,
+    /// 边打边译后台防抖调度线程（防抖 280ms + 64 条内存 LRU 缓存）
+    translate_worker: OnceLock<translate::TranslateWorker>,
+    /// 记忆用户最近一次在边打边译条中选用的目标语种（进程内有效）
+    translate_last_lang: Mutex<String>,
     learning: learning::Learning,
     prefs_path: PathBuf,
     app_modes_path: PathBuf,
@@ -832,6 +855,7 @@ pub(crate) struct ServiceCore {
     clipboard_meta_path: PathBuf,
     pub(crate) clipboard_images_dir: PathBuf,
     pub(crate) typing_stats: typing_stats::TypingStatsStore,
+    pub(crate) ai_usage: ai_usage::AiUsageStore,
     fg_tracker: Mutex<ForegroundTracker>,
     traditional_mode: AtomicBool,
     auto_space: AtomicBool,
@@ -1598,6 +1622,8 @@ impl ServiceCore {
                 selected_index: 0,
                 scroll_row: 0,
                 tool_selected: 0,
+                tool_last_col: 0,
+                translate: translate::TranslateSessionState::default(),
                 symbol_cat: 0,
                 symbol_selected: 0,
                 symbol_scroll_row: 0,
@@ -1793,6 +1819,8 @@ impl ServiceCore {
                         _ => usize::MAX,
                     };
                     slot.session.select_candidate(idx)
+                } else if slot.view == PopupView::TranslateBar {
+                    self.handle_translate_char(session_id, slot, ch, shift_held, &cur_prefs)
                 } else if slot.view == PopupView::ToolsMenu {
                     // 按 `v` 呼出 3×2 工具菜单后：若紧接着敲数字 `0..=9`（如 v12*3、v2026.12.6、v37.5c），
                     // 立即退出工具菜单并无缝进入 V 模式计算/日期/单位换算，绝不劫持吞数字或误切繁体！
@@ -2188,7 +2216,9 @@ impl ServiceCore {
                     slot.session.handle_char(ch, shift_held)
                 };
 
-                if matches!(outcome, KeyOutcome::Commit(_)) {
+                if slot.view == PopupView::TranslateBar {
+                    // 边打边译态上屏译文后保留模式方便连续聊天，绝不写入 userdb 或触发慢重排
+                } else if matches!(outcome, KeyOutcome::Commit(_)) {
                     self.mark_userdb_dirty();
                     if slot.session.is_composing() {
                         // 五笔四码顶字上屏：前词已提交且第 5 键已开启新编码，保持候选窗显示并同步行内 preedit
@@ -2206,7 +2236,7 @@ impl ServiceCore {
                 }
                 let snap = slot.session.snapshot();
                 slot.clamp_selection(&snap);
-                let mut resp = self.attach_ui_less_candidates(build_response(&snap, outcome), &snap, slot);
+                let mut resp = self.finalize_response(build_response(&snap, outcome), &snap, slot);
                 resp.literal_commit = literal_commit && resp.kind == OutcomeKind::Commit;
                 self.sync_display(session_id, &snap, slot, caret, None);
                 self.schedule_slow_rerank(session_id, slot);
@@ -2263,7 +2293,27 @@ impl ServiceCore {
                     slot.reset_all_ui();
                 }
                 let mut reselect_expected = None;
-                let outcome = match action {
+                let outcome = if slot.view == PopupView::TranslateBar
+                    && !matches!(
+                        action,
+                        SpecialAction::FocusLost
+                            | SpecialAction::DocumentFocus { .. }
+                            | SpecialAction::SetMode { .. }
+                            | SpecialAction::ChooseMode { .. }
+                            | SpecialAction::CapsLockChanged { .. }
+                            | SpecialAction::OpenSettings
+                            | SpecialAction::OpenClipboard
+                            | SpecialAction::OpenCustomPhrases
+                            | SpecialAction::OpenSnippets
+                            | SpecialAction::OpenDict
+                            | SpecialAction::ShowTrayMenu { .. }
+                            | SpecialAction::RevertLastCommit
+                            | SpecialAction::Reselect { .. }
+                            | SpecialAction::ConfirmReselect { .. }
+                    ) {
+                    self.handle_translate_special(session_id, slot, action)
+                } else {
+                match action {
                     SpecialAction::Reselect { deferred } => {
                         slot.reset_all_ui();
                         reselect_expected = slot.session.begin_reselect(deferred);
@@ -2383,6 +2433,7 @@ impl ServiceCore {
                     }
                     SpecialAction::FocusLost | SpecialAction::DocumentFocus { .. } => {
                         self.cancel_slow_rerank(session_id);
+                        self.cancel_translate(session_id);
                         slot.learning_generation = 0;
                         slot.session.set_local_ranker(None, 0);
                         slot.reset_all_ui();
@@ -2515,7 +2566,9 @@ impl ServiceCore {
                     },
                     SpecialAction::Up => match slot.view {
                         PopupView::ToolsMenu => {
-                            if slot.tool_selected >= 2 {
+                            if slot.tool_selected == 6 {
+                                slot.tool_selected = 4 + (slot.tool_last_col % 2);
+                            } else if slot.tool_selected >= 2 {
                                 slot.tool_selected -= 2;
                             }
                             KeyOutcome::Consumed
@@ -2596,11 +2649,15 @@ impl ServiceCore {
                                 KeyOutcome::Consumed
                             }
                         }
+                        PopupView::TranslateBar => KeyOutcome::Consumed,
                     },
                     SpecialAction::Down => match slot.view {
                         PopupView::ToolsMenu => {
-                            if slot.tool_selected + 2 < TOOLS_MENU_COUNT {
+                            if slot.tool_selected <= 3 {
                                 slot.tool_selected += 2;
+                            } else if slot.tool_selected == 4 || slot.tool_selected == 5 {
+                                slot.tool_last_col = slot.tool_selected % 2;
+                                slot.tool_selected = 6;
                             }
                             KeyOutcome::Consumed
                         }
@@ -2677,6 +2734,7 @@ impl ServiceCore {
                                 KeyOutcome::Consumed
                             }
                         }
+                        PopupView::TranslateBar => KeyOutcome::Consumed,
                     },
                     SpecialAction::ContinueHighlighted => {
                         if slot.session.is_composing()
@@ -2947,6 +3005,7 @@ impl ServiceCore {
                         }
                         KeyOutcome::PassThrough
                     }
+                }
                 };
 
                 if !slot.session.is_composing() && !slot.view.is_overlay_panel() {
@@ -2954,7 +3013,7 @@ impl ServiceCore {
                 }
                 let snap = slot.session.snapshot();
                 slot.clamp_selection(&snap);
-                let mut resp = self.attach_ui_less_candidates(build_response(&snap, outcome), &snap, slot);
+                let mut resp = self.finalize_response(build_response(&snap, outcome), &snap, slot);
                 resp.literal_commit = literal_commit && resp.kind == OutcomeKind::Commit;
                 if reselect_expected.is_some() { resp.replace_expected = reselect_expected; }
                 let mode_event = matches!(action, SpecialAction::SetMode { .. }
@@ -3077,7 +3136,7 @@ impl ServiceCore {
                 if !slot.pending_sync.is_empty() {
                     let item = slot.pending_sync.remove(0);
                     let snap = slot.session.snapshot();
-                    return match item {
+                    let resp = match item {
                         PendingAsyncSync::Candidate(text, expected) => IpcResponse {
                             replace_expected: expected,
                             ..build_response(&snap, KeyOutcome::Commit(text))
@@ -3090,9 +3149,10 @@ impl ServiceCore {
                             build_response(&snap, KeyOutcome::Consumed)
                         }
                     };
+                    return self.finalize_response(resp, &snap, slot);
                 }
                 let snap = slot.session.snapshot();
-                build_response(&snap, KeyOutcome::PassThrough)
+                self.finalize_response(build_response(&snap, KeyOutcome::PassThrough), &snap, slot)
             }
             IpcRequest::GetMode { session_id } => {
                 let mut map = self.sessions.lock().unwrap();
@@ -3295,14 +3355,21 @@ impl ServiceCore {
     fn run_tool_in_slot(&self, slot: &mut SessionSlot, idx: usize) -> KeyOutcome {
         match idx {
             0 => {
-                // 1 计算：切入 V 模式四则运算/人民币大写
-                slot.session.handle_escape();
-                slot.reset_all_ui();
-                slot.session.handle_char('v', false);
+                // 1 翻译：清空 v 组合串并进入输入法内「边打边译」模式
+                self.enter_translate_mode(slot);
                 KeyOutcome::Consumed
             }
             1 => {
-                // 2 剪贴板：清空当前 v 组合区并打开独立「输入板」浮窗（定位至剪贴板 Tab）
+                // 2 语音输入：清空 v 组合串并启停语音听写
+                slot.session.handle_escape();
+                slot.reset_all_ui();
+                if let (Some(vc), Some(core)) = (VOICE_CTRL.get(), GLOBAL_CORE.get()) {
+                    vc.toggle_dictation(core);
+                }
+                KeyOutcome::Consumed
+            }
+            2 => {
+                // 3 剪贴板：清空当前 v 组合区并打开独立「输入板」浮窗（定位至剪贴板 Tab）
                 self.capture_clipboard();
                 slot.session.handle_escape();
                 slot.reset_all_ui();
@@ -3311,26 +3378,12 @@ impl ServiceCore {
                 }
                 KeyOutcome::Consumed
             }
-            2 => {
-                // 3 常用语：实时重载 snippets.txt 并打开快捷列表
+            3 => {
+                // 4 常用语：实时重载 snippets.txt 并打开快捷列表
                 let _ = self.reload_snippets();
                 slot.view = PopupView::SnippetPicker;
                 slot.list_selected = 0;
                 slot.list_scroll_row = 0;
-                KeyOutcome::Consumed
-            }
-            3 => {
-                // 4 简繁切换
-                let next = !self.traditional_mode.load(Ordering::Relaxed);
-                self.traditional_mode.store(next, Ordering::Relaxed);
-                self.persist_prefs();
-                slot.session.set_traditional_mode(next);
-                if slot.session.snapshot().raw_active_input == "v" {
-                    slot.session.handle_escape();
-                    slot.reset_all_ui();
-                } else {
-                    slot.view = PopupView::Compact;
-                }
                 KeyOutcome::Consumed
             }
             4 => {
@@ -3343,7 +3396,14 @@ impl ServiceCore {
                 KeyOutcome::Consumed
             }
             5 => {
-                // 6 设置：清空当前 v 组合区并打开独立设置中心
+                // 6 计算：切入 V 模式四则运算/人民币大写/日期/单位换算
+                slot.session.handle_escape();
+                slot.reset_all_ui();
+                slot.session.handle_char('v', false);
+                KeyOutcome::Consumed
+            }
+            6 => {
+                // 7 设置：清空当前 v 组合区并打开独立设置中心
                 slot.session.handle_escape();
                 slot.reset_all_ui();
                 open_native_settings();
@@ -3351,6 +3411,452 @@ impl ServiceCore {
             }
             _ => KeyOutcome::Consumed,
         }
+    }
+
+    fn effective_translate_source(slot: &SessionSlot) -> String {
+        let mut out = slot.translate.source_text.clone();
+        if slot.session.is_composing() {
+            let snap = slot.session.snapshot();
+            let piece = snap
+                .candidates
+                .get(slot.selected_index)
+                .map(|c| c.text.as_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(snap.raw_active_input.as_str());
+            Self::append_translate_piece(&mut out, piece);
+        }
+        out
+    }
+
+    fn append_translate_piece(source: &mut String, piece: &str) {
+        if piece.is_empty() {
+            return;
+        }
+        let need_space = source
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+            && piece
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric());
+        if need_space {
+            source.push(' ');
+        }
+        source.push_str(piece);
+    }
+
+    fn enter_translate_mode(&self, slot: &mut SessionSlot) {
+        slot.session.handle_escape();
+        slot.reset_all_ui();
+        let saved = self.translate_last_lang.lock().unwrap().clone();
+        let target_lang = if !saved.is_empty() {
+            saved
+        } else {
+            translate::default_target_lang(&self.snapshot_prefs().voice_translate_target)
+        };
+        slot.translate.enter(target_lang);
+        slot.view = PopupView::TranslateBar;
+    }
+
+    fn exit_translate_mode(&self, session_id: u64, slot: &mut SessionSlot) {
+        self.cancel_translate(session_id);
+        slot.session.handle_escape();
+        slot.reset_all_ui();
+    }
+
+    fn cancel_translate(&self, session_id: u64) {
+        if let Some(worker) = self.translate_worker.get() {
+            worker.cancel(session_id);
+        }
+    }
+
+    fn trigger_translate(&self, session_id: u64, slot: &mut SessionSlot, immediate: bool) {
+        let effective = Self::effective_translate_source(slot);
+        let trimmed = effective.trim().to_string();
+        if trimmed.is_empty() {
+            self.cancel_translate(session_id);
+            slot.translate.translated.clear();
+            slot.translate.translated_for.clear();
+            slot.translate.resolved_lang_label.clear();
+            slot.translate.status = translate::TranslateStatus::Idle;
+            slot.translate.commit_on_ready = false;
+            slot.translate.seq = slot.translate.seq.wrapping_add(1);
+            return;
+        }
+        if slot.translate.status == translate::TranslateStatus::Ready
+            && slot.translate.translated_for == trimmed
+            && !slot.translate.translated.is_empty()
+        {
+            return;
+        }
+        slot.translate.seq = slot.translate.seq.wrapping_add(1);
+        let seq = slot.translate.seq;
+
+        // L0 本地离线词典快路径（微秒级，无需网络与 API Key）
+        if let Some((word, label)) =
+            translate::try_offline_dict_translate(&trimmed, &slot.translate.target_lang, |w| {
+                self.dict.lookup_english_exact(w).map(|h| h.freq).unwrap_or(0)
+            })
+        {
+            self.cancel_translate(session_id);
+            slot.translate.translated = word;
+            slot.translate.translated_for = trimmed;
+            slot.translate.resolved_lang_label = label.to_string();
+            slot.translate.status = translate::TranslateStatus::Ready;
+            return;
+        }
+
+        // L1/L2 异步后端（内置 64 条内存 LRU 缓存命中则同步返回）
+        if let Some(worker) = self.translate_worker.get() {
+            if let Some(hit) = worker.schedule(translate::TranslateRequest {
+                session_id,
+                seq,
+                text: trimmed.clone(),
+                target_lang: slot.translate.target_lang.clone(),
+                immediate,
+            }) {
+                if let Ok((translated, label)) = hit.translated {
+                    slot.translate.translated = translated;
+                    slot.translate.translated_for = trimmed;
+                    slot.translate.resolved_lang_label = label;
+                    slot.translate.status = translate::TranslateStatus::Ready;
+                    return;
+                }
+            }
+        }
+        slot.translate.status = translate::TranslateStatus::Translating;
+    }
+
+    pub(crate) fn apply_translate_result(&self, resp: translate::TranslateResponse) {
+        if !RUNNING.load(Ordering::SeqCst) {
+            return;
+        }
+        let mut notify_host_hwnd = 0usize;
+        {
+            let mut map = self.sessions.lock().unwrap();
+            let Some(slot) = map.get_mut(&resp.session_id) else {
+                return;
+            };
+            if slot.view != PopupView::TranslateBar || slot.translate.seq != resp.seq {
+                return;
+            }
+            match resp.translated {
+                Ok((translated, label)) => {
+                    slot.translate.translated = translated;
+                    slot.translate.translated_for = resp.source_text;
+                    slot.translate.resolved_lang_label = label;
+                    slot.translate.status = translate::TranslateStatus::Ready;
+                    if slot.translate.commit_on_ready && !slot.translate.translated.is_empty() {
+                        let out = slot.translate.translated.clone();
+                        slot.translate.reset_sentence();
+                        slot.pending_sync.push(PendingAsyncSync::Commit(out));
+                        notify_host_hwnd = slot.host_hwnd;
+                    }
+                }
+                Err(translate::TranslateError::NeedConfig) => {
+                    slot.translate.translated.clear();
+                    slot.translate.translated_for.clear();
+                    slot.translate.status = translate::TranslateStatus::NeedConfig;
+                    slot.translate.commit_on_ready = false;
+                }
+                Err(translate::TranslateError::Failed(msg)) => {
+                    slot.translate.translated.clear();
+                    slot.translate.translated_for.clear();
+                    slot.translate.status = translate::TranslateStatus::Error(msg);
+                    slot.translate.commit_on_ready = false;
+                }
+            }
+            let snap = slot.session.snapshot();
+            self.sync_display(resp.session_id, &snap, slot, None, None);
+        }
+        if notify_host_hwnd != 0 {
+            post_tsf_sync(notify_host_hwnd);
+        }
+    }
+
+    fn handle_translate_char(
+        &self,
+        session_id: u64,
+        slot: &mut SessionSlot,
+        ch: char,
+        shift_held: bool,
+        cur_prefs: &UserPrefs,
+    ) -> KeyOutcome {
+        let psize = slot.page_size(self.page_size());
+        slot.translate.commit_on_ready = false;
+
+        if slot.session.is_composing() {
+            if ch == ' ' {
+                let idx = slot.selected_index;
+                if let KeyOutcome::Commit(text) = slot.session.select_candidate(idx) {
+                    Self::append_translate_piece(&mut slot.translate.source_text, &text);
+                }
+                slot.reset_selection();
+                self.trigger_translate(session_id, slot, false);
+                return KeyOutcome::Consumed;
+            }
+            if ch.is_ascii_digit() && ch != '0' {
+                let digit = (ch as u8 - b'1') as usize;
+                let total = slot.session.candidates().len();
+                let cur_page = slot.selected_index / psize;
+                let target = cur_page * psize + digit;
+                if digit < psize && target < total {
+                    if let KeyOutcome::Commit(text) = slot.session.select_candidate(target) {
+                        Self::append_translate_piece(&mut slot.translate.source_text, &text);
+                    }
+                    slot.reset_selection();
+                    self.trigger_translate(session_id, slot, false);
+                    return KeyOutcome::Consumed;
+                }
+            }
+            if (ch == '=' && cur_prefs.page_key_minus_eq)
+                || (ch == ']' && cur_prefs.page_key_brackets)
+            {
+                slot.maybe_load_more_for_compact(psize);
+                let total = slot.session.candidates().len();
+                let next_start = (slot.selected_index / psize + 1) * psize;
+                if next_start < total {
+                    slot.selected_index = next_start;
+                }
+                return KeyOutcome::Consumed;
+            }
+            if (ch == '-' && cur_prefs.page_key_minus_eq)
+                || (ch == '[' && cur_prefs.page_key_brackets)
+            {
+                let cur_page = slot.selected_index / psize;
+                if cur_page > 0 {
+                    slot.selected_index = (cur_page - 1) * psize;
+                }
+                return KeyOutcome::Consumed;
+            }
+            slot.reset_selection();
+            match slot.session.handle_char(ch, shift_held) {
+                KeyOutcome::Commit(text) => {
+                    Self::append_translate_piece(&mut slot.translate.source_text, &text);
+                }
+                KeyOutcome::PassThrough => {
+                    slot.translate.source_text.push(ch);
+                }
+                KeyOutcome::Consumed => {}
+            }
+            self.trigger_translate(session_id, slot, false);
+            return KeyOutcome::Consumed;
+        }
+
+        // 无未选拼音态
+        if ch == ' ' {
+            let trimmed = slot.translate.source_text.trim().to_string();
+            if trimmed.is_empty() {
+                self.exit_translate_mode(session_id, slot);
+                return KeyOutcome::PassThrough;
+            }
+            let has_cjk = trimmed
+                .chars()
+                .any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+            if has_cjk {
+                return self.commit_or_wait_translate(session_id, slot);
+            }
+            if !slot.translate.source_text.ends_with(' ') {
+                slot.translate.source_text.push(' ');
+            }
+            return KeyOutcome::Consumed;
+        }
+
+        if slot.session.chinese_mode && !shift_held && ch.is_ascii_lowercase() {
+            slot.reset_selection();
+            if let KeyOutcome::Commit(text) = slot.session.handle_char(ch, false) {
+                Self::append_translate_piece(&mut slot.translate.source_text, &text);
+            }
+            self.trigger_translate(session_id, slot, false);
+            return KeyOutcome::Consumed;
+        }
+
+        if slot.session.chinese_mode && slot.session.chinese_punctuation && !ch.is_ascii_alphanumeric() {
+            match slot.session.handle_char(ch, shift_held) {
+                KeyOutcome::Commit(text) => {
+                    slot.translate.source_text.push_str(&text);
+                }
+                KeyOutcome::PassThrough | KeyOutcome::Consumed => {
+                    slot.translate.source_text.push(ch);
+                }
+            }
+        } else {
+            slot.translate.source_text.push(ch);
+        }
+        self.trigger_translate(session_id, slot, false);
+        KeyOutcome::Consumed
+    }
+
+    fn commit_or_wait_translate(&self, session_id: u64, slot: &mut SessionSlot) -> KeyOutcome {
+        if slot.session.is_composing() {
+            let snap = slot.session.snapshot();
+            let piece = snap
+                .candidates
+                .get(slot.selected_index)
+                .map(|c| c.text.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| snap.raw_active_input.clone());
+            Self::append_translate_piece(&mut slot.translate.source_text, &piece);
+            slot.session.handle_escape();
+            slot.reset_selection();
+        }
+        let trimmed = slot.translate.source_text.trim().to_string();
+        if trimmed.is_empty() {
+            self.exit_translate_mode(session_id, slot);
+            return KeyOutcome::PassThrough;
+        }
+        if let Some(ready) = slot.translate.ready_for(&trimmed).map(str::to_string) {
+            slot.translate.reset_sentence();
+            return KeyOutcome::Commit(ready);
+        }
+        slot.translate.commit_on_ready = true;
+        self.trigger_translate(session_id, slot, true);
+        if let Some(ready) = slot.translate.ready_for(&trimmed).map(str::to_string) {
+            slot.translate.reset_sentence();
+            return KeyOutcome::Commit(ready);
+        }
+        KeyOutcome::Consumed
+    }
+
+    fn handle_translate_special(
+        &self,
+        session_id: u64,
+        slot: &mut SessionSlot,
+        action: SpecialAction,
+    ) -> KeyOutcome {
+        match action {
+            SpecialAction::Enter => self.commit_or_wait_translate(session_id, slot),
+            SpecialAction::Backspace => {
+                slot.translate.commit_on_ready = false;
+                if slot.session.is_composing() {
+                    slot.reset_selection();
+                    let _ = slot.session.handle_backspace();
+                    self.trigger_translate(session_id, slot, false);
+                } else if !slot.translate.source_text.is_empty() {
+                    slot.translate.source_text.pop();
+                    self.trigger_translate(session_id, slot, false);
+                } else {
+                    self.exit_translate_mode(session_id, slot);
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::Escape => {
+                if slot.session.is_composing() {
+                    slot.session.handle_escape();
+                    slot.reset_selection();
+                    self.trigger_translate(session_id, slot, false);
+                } else {
+                    self.exit_translate_mode(session_id, slot);
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::TabToggleExpand => {
+                let next = translate::next_target_lang(&slot.translate.target_lang);
+                *self.translate_last_lang.lock().unwrap() = next.clone();
+                slot.translate.target_lang = next;
+                slot.translate.translated.clear();
+                slot.translate.translated_for.clear();
+                slot.translate.resolved_lang_label.clear();
+                slot.translate.commit_on_ready = false;
+                self.trigger_translate(session_id, slot, true);
+                KeyOutcome::Consumed
+            }
+            SpecialAction::ShiftTap => {
+                if slot.session.is_composing() {
+                    let raw = slot.session.snapshot().raw_active_input;
+                    Self::append_translate_piece(&mut slot.translate.source_text, &raw);
+                    slot.session.handle_escape();
+                    slot.reset_selection();
+                }
+                slot.session.chinese_mode = !slot.session.chinese_mode;
+                self.trigger_translate(session_id, slot, false);
+                KeyOutcome::Consumed
+            }
+            SpecialAction::TogglePunct => {
+                slot.session.toggle_punctuation_mode();
+                KeyOutcome::Consumed
+            }
+            SpecialAction::Left => {
+                if slot.session.is_composing() && slot.selected_index > 0 {
+                    slot.selected_index -= 1;
+                    self.trigger_translate(session_id, slot, false);
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::Right => {
+                if slot.session.is_composing() {
+                    let psize = slot.page_size(self.page_size());
+                    slot.maybe_load_more_for_compact(psize);
+                    if slot.selected_index + 1 < slot.session.candidates().len() {
+                        slot.selected_index += 1;
+                        self.trigger_translate(session_id, slot, false);
+                    }
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::PageDown | SpecialAction::GridExpandOrNext => {
+                if slot.session.is_composing() {
+                    let psize = slot.page_size(self.page_size());
+                    slot.maybe_load_more_for_compact(psize);
+                    let total = slot.session.candidates().len();
+                    let next_start = (slot.selected_index / psize + 1) * psize;
+                    if next_start < total {
+                        slot.selected_index = next_start;
+                    }
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::PageUp | SpecialAction::GridPrevOrCollapse => {
+                if slot.session.is_composing() {
+                    let psize = slot.page_size(self.page_size());
+                    let cur_page = slot.selected_index / psize;
+                    if cur_page > 0 {
+                        slot.selected_index = (cur_page - 1) * psize;
+                    }
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::CursorLeft => {
+                if slot.session.is_composing() {
+                    let _ = slot.session.handle_left();
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::CursorRight => {
+                if slot.session.is_composing() {
+                    let _ = slot.session.handle_right();
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::CursorHome => {
+                if slot.session.is_composing() {
+                    let _ = slot.session.handle_home();
+                }
+                KeyOutcome::Consumed
+            }
+            SpecialAction::CursorEnd => {
+                if slot.session.is_composing() {
+                    let _ = slot.session.handle_end();
+                }
+                KeyOutcome::Consumed
+            }
+            _ => KeyOutcome::Consumed,
+        }
+    }
+
+    fn finalize_response(
+        &self,
+        resp: IpcResponse,
+        snap: &SessionSnapshot,
+        slot: &SessionSlot,
+    ) -> IpcResponse {
+        let mut resp = self.attach_ui_less_candidates(resp, snap, slot);
+        if slot.view == PopupView::TranslateBar {
+            resp.is_composing = true;
+            resp.preedit.clear();
+        }
+        resp
     }
 
     /// 仅在 UI-less 模式（独占全屏/DX 自绘游戏）下把当前页候选列表打包给 TSF，常规场景零拷贝零分配
@@ -3560,6 +4066,9 @@ impl ServiceCore {
         if slot.view == PopupView::QuickMenu {
             disp.quick_menu_items = slot.quick_menu_items.clone();
         }
+        if slot.view == PopupView::TranslateBar {
+            disp.translate = translate::TranslateDisplaySnapshot::from_state(&slot.translate);
+        }
         disp.hover_idx = None;
         // 直通拼音仍留在宿主中，候选窗需展示将要写入的中文。
         disp.show_converted_base = show && slot.session.is_typed_continuation();
@@ -3717,7 +4226,7 @@ impl ServiceCore {
                     }
                 }
             }
-            PopupView::ToolsMenu => return,
+            PopupView::ToolsMenu | PopupView::TranslateBar => return,
         }
         if need_refresh_snap {
             let snap = slot.session.snapshot();
@@ -3750,22 +4259,30 @@ impl ServiceCore {
             };
             match target {
                 HitTarget::Candidate { cand_index, .. } => {
-                    let outcome = self.select_candidate_or_action(sid, slot, cand_index);
-                    match outcome {
-                        KeyOutcome::Commit(text) => {
-                            slot.pending_sync.push(PendingAsyncSync::Candidate(text, slot.session.pending_reselect_original()));
-                            slot.reset_all_ui();
-                            self.mark_userdb_dirty();
+                    if slot.view == PopupView::TranslateBar {
+                        if let KeyOutcome::Commit(text) = slot.session.select_candidate(cand_index) {
+                            Self::append_translate_piece(&mut slot.translate.source_text, &text);
                         }
-                        KeyOutcome::Consumed => {
-                            slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
-                            if slot.view == PopupView::Compact {
-                                slot.reset_selection();
+                        slot.reset_selection();
+                        self.trigger_translate(sid, slot, false);
+                    } else {
+                        let outcome = self.select_candidate_or_action(sid, slot, cand_index);
+                        match outcome {
+                            KeyOutcome::Commit(text) => {
+                                slot.pending_sync.push(PendingAsyncSync::Candidate(text, slot.session.pending_reselect_original()));
+                                slot.reset_all_ui();
+                                self.mark_userdb_dirty();
                             }
+                            KeyOutcome::Consumed => {
+                                slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
+                                if slot.view == PopupView::Compact {
+                                    slot.reset_selection();
+                                }
+                            }
+                            KeyOutcome::PassThrough => {}
                         }
-                        KeyOutcome::PassThrough => {}
+                        notify_host_hwnd = slot.host_hwnd;
                     }
-                    notify_host_hwnd = slot.host_hwnd;
                 }
                 HitTarget::ActionToggleExpand => {
                     if slot.view == PopupView::ExpandedList {
@@ -3817,37 +4334,17 @@ impl ServiceCore {
                     }
                 }
                 HitTarget::ToolItem(idx) => {
-                    // 简繁切换跨会话广播同步；剪贴板/符号/设置清空 v 组合区并通知宿主 TSF
-                    if idx == 3 {
-                        let next = !self.traditional_mode.load(Ordering::Relaxed);
-                        self.traditional_mode.store(next, Ordering::Relaxed);
-                        self.persist_prefs();
-                        for s in map.values_mut() {
-                            s.session.set_traditional_mode(next);
+                    let outcome = self.run_tool_in_slot(slot, idx);
+                    match outcome {
+                        KeyOutcome::Commit(text) => {
+                            slot.pending_sync.push(PendingAsyncSync::Commit(text));
+                            notify_host_hwnd = slot.host_hwnd;
                         }
-                        if let Some(s) = map.get_mut(&sid) {
-                            if s.session.snapshot().raw_active_input == "v" {
-                                s.session.handle_escape();
-                                s.reset_all_ui();
-                            } else {
-                                s.view = PopupView::Compact;
-                            }
-                            s.pending_sync.push(PendingAsyncSync::RefreshPreedit);
-                            notify_host_hwnd = s.host_hwnd;
+                        KeyOutcome::Consumed if matches!(idx, 0 | 1 | 2 | 4 | 5 | 6) => {
+                            slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
+                            notify_host_hwnd = slot.host_hwnd;
                         }
-                    } else {
-                        let outcome = self.run_tool_in_slot(slot, idx);
-                        match outcome {
-                            KeyOutcome::Commit(text) => {
-                                slot.pending_sync.push(PendingAsyncSync::Commit(text));
-                                notify_host_hwnd = slot.host_hwnd;
-                            }
-                            KeyOutcome::Consumed if matches!(idx, 0 | 1 | 4 | 5) => {
-                                slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
-                                notify_host_hwnd = slot.host_hwnd;
-                            }
-                            _ => {}
-                        }
+                        _ => {}
                     }
                 }
                 HitTarget::SymbolTab(cat_idx) => {
@@ -3915,6 +4412,39 @@ impl ServiceCore {
                             .push(PendingAsyncSync::Commit(hint.suffix));
                         notify_host_hwnd = slot.host_hwnd;
                     }
+                }
+                HitTarget::TranslateSwitchLang => {
+                    if slot.view == PopupView::TranslateBar {
+                        let next = translate::next_target_lang(&slot.translate.target_lang);
+                        *self.translate_last_lang.lock().unwrap() = next.clone();
+                        slot.translate.target_lang = next;
+                        slot.translate.translated.clear();
+                        slot.translate.translated_for.clear();
+                        slot.translate.resolved_lang_label.clear();
+                        slot.translate.commit_on_ready = false;
+                        self.trigger_translate(sid, slot, true);
+                    }
+                }
+                HitTarget::TranslateCommit => {
+                    if slot.view == PopupView::TranslateBar {
+                        if let KeyOutcome::Commit(text) = self.commit_or_wait_translate(sid, slot) {
+                            slot.pending_sync.push(PendingAsyncSync::Commit(text));
+                            notify_host_hwnd = slot.host_hwnd;
+                        }
+                    }
+                }
+                HitTarget::TranslateOpenSettings => {
+                    self.exit_translate_mode(sid, slot);
+                    slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
+                    notify_host_hwnd = slot.host_hwnd;
+                    if let Some(core) = GLOBAL_CORE.get() {
+                        settings_ui::open_settings_window_tab(Arc::clone(core), Some("ai"));
+                    }
+                }
+                HitTarget::TranslateClose => {
+                    self.exit_translate_mode(sid, slot);
+                    slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
+                    notify_host_hwnd = slot.host_hwnd;
                 }
             }
             if let Some(slot) = map.get_mut(&sid) {
@@ -4308,6 +4838,25 @@ pub(crate) fn sync_global_toolbar() {
     }
 }
 
+pub(crate) fn record_text_ai_usage(
+    scene: &str,
+    prompt_tokens: u64,
+    completion_tokens: u64,
+    estimated: bool,
+    latency_ms: u64,
+) {
+    if let Some(core) = GLOBAL_CORE.get() {
+        core.ai_usage
+            .record_text(scene, prompt_tokens, completion_tokens, estimated, latency_ms);
+    }
+}
+
+pub(crate) fn record_voice_ai_usage(is_cloud: bool, audio_ms: u64, latency_ms: u64) {
+    if let Some(core) = GLOBAL_CORE.get() {
+        core.ai_usage.record_voice(is_cloud, audio_ms, latency_ms);
+    }
+}
+
 fn build_response(snap: &SessionSnapshot, outcome: KeyOutcome) -> IpcResponse {
     let (kind, commit_text) = match outcome {
         KeyOutcome::Consumed => (OutcomeKind::Consumed, None),
@@ -4465,6 +5014,7 @@ fn main() -> Result<()> {
     }
     let shared_userdb = Arc::new(RwLock::new(init_udb));
     let typing_stats = typing_stats::TypingStatsStore::load(prefs_path.parent());
+    let ai_usage = ai_usage::AiUsageStore::load(prefs_path.parent());
 
     let core = Arc::new(ServiceCore {
         dict,
@@ -4477,6 +5027,8 @@ fn main() -> Result<()> {
         last_userdb_domain: AtomicU8::new(u8::MAX),
         clip_tx: OnceLock::new(),
         slow_reranker: OnceLock::new(),
+        translate_worker: OnceLock::new(),
+        translate_last_lang: Mutex::new(String::new()),
         learning: learning::Learning::start(init_prefs.enable_local_learning),
         prefs_path,
         app_modes_path,
@@ -4485,6 +5037,7 @@ fn main() -> Result<()> {
         clipboard_meta_path,
         clipboard_images_dir,
         typing_stats,
+        ai_usage,
         fg_tracker: Mutex::new(ForegroundTracker::default()),
         traditional_mode: AtomicBool::new(init_prefs.traditional_mode),
         auto_space: AtomicBool::new(init_prefs.auto_space),
@@ -4514,6 +5067,7 @@ fn main() -> Result<()> {
     spawn_clipboard_worker(Arc::clone(&core));
     spawn_neural_idle_worker(Arc::clone(&core));
     spawn_nnlm_slow_worker(Arc::clone(&core));
+    spawn_translate_worker(Arc::clone(&core));
 
     unsafe {
         let mut gdip_token: usize = 0;

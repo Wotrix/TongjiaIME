@@ -130,27 +130,52 @@ unsafe fn draw_more_dots_icon(g: *mut GpGraphics, rc: RECT, color: u32, dpi: u32
     gdip_fill_circle(g, cx + step, cy, r, color);
 }
 
-/// 手绘参考图一风格 15dp 极简线性矢量图标（8 项功能：计算/剪贴板/常用语/简繁/符号/中英空格/候选数/设置）
+/// 手绘极简线性矢量图标（7 项功能：0 翻译 / 1 语音输入 / 2 剪贴板 / 3 常用语 / 4 符号 / 5 计算 / 6 设置）
 unsafe fn draw_tool_icon(g: *mut GpGraphics, cx: f32, cy: f32, idx: usize, color: u32, dpi: u32) {
     let s = dpf(1.3, dpi);
     match idx {
         0 => {
-            // 1 计算：+ = × ÷ 四象限运算符（1:1 呼应参考图一）
-            let o = dpf(3.6, dpi);
-            let a = dpf(2.2, dpi);
-            gdip_draw_line(g, cx - o - a, cy - o, cx - o + a, cy - o, color, s);
-            gdip_draw_line(g, cx - o, cy - o - a, cx - o, cy - o + a, color, s);
-            gdip_draw_line(g, cx + o - a, cy - o - dpf(1.1, dpi), cx + o + a, cy - o - dpf(1.1, dpi), color, s);
-            gdip_draw_line(g, cx + o - a, cy - o + dpf(1.1, dpi), cx + o + a, cy - o + dpf(1.1, dpi), color, s);
-            let k = dpf(1.7, dpi);
-            gdip_draw_line(g, cx - o - k, cy + o - k, cx - o + k, cy + o + k, color, s);
-            gdip_draw_line(g, cx - o + k, cy + o - k, cx - o - k, cy + o + k, color, s);
-            gdip_draw_line(g, cx + o - a, cy + o, cx + o + a, cy + o, color, s);
-            gdip_fill_circle(g, cx + o, cy + o - dpf(2.1, dpi), dpf(0.78, dpi), color);
-            gdip_fill_circle(g, cx + o, cy + o + dpf(2.1, dpi), dpf(0.78, dpi), color);
+            // 1 翻译：左侧精简「文」 + 右侧精简「A」双语矢量线框
+            let lx = cx - dpf(2.8, dpi);
+            let ty = cy - dpf(4.6, dpi);
+            // 「文」顶横、中点、交叉撇捺
+            gdip_draw_line(g, lx, ty - dpf(1.1, dpi), lx, ty + dpf(0.3, dpi), color, s);
+            gdip_draw_line(g, lx - dpf(3.4, dpi), ty + dpf(1.2, dpi), lx + dpf(3.0, dpi), ty + dpf(1.2, dpi), color, s);
+            gdip_draw_line(g, lx + dpf(1.6, dpi), ty + dpf(1.2, dpi), lx - dpf(2.8, dpi), cy + dpf(2.4, dpi), color, s);
+            gdip_draw_line(g, lx - dpf(1.8, dpi), ty + dpf(2.4, dpi), lx + dpf(2.0, dpi), cy + dpf(2.2, dpi), color, s);
+            // 右下角精简「A」
+            let ax = cx + dpf(3.3, dpi);
+            let ay0 = cy - dpf(1.2, dpi);
+            let ay1 = cy + dpf(5.2, dpi);
+            gdip_draw_line(g, ax, ay0, ax - dpf(2.7, dpi), ay1, color, s);
+            gdip_draw_line(g, ax, ay0, ax + dpf(2.7, dpi), ay1, color, s);
+            gdip_draw_line(g, ax - dpf(1.6, dpi), cy + dpf(3.0, dpi), ax + dpf(1.6, dpi), cy + dpf(3.0, dpi), color, s);
         }
         1 => {
-            // 2 剪贴板：圆角板身 + 顶部夹头 + 两条横线（1:1 呼应参考图一「剪贴板」）
+            // 2 语音输入：极简线性麦克风胶囊 + 托架 + 底座
+            let mw = dpf(4.6, dpi);
+            let mh = dpf(7.2, dpi);
+            gdip_stroke_rrect(
+                g,
+                cx - mw * 0.5,
+                cy - dpf(5.6, dpi),
+                mw,
+                mh,
+                mw * 0.5,
+                color,
+                s,
+            );
+            let ar = dpf(4.3, dpi);
+            gdip_draw_line(g, cx - ar, cy - dpf(0.8, dpi), cx - ar, cy + dpf(1.0, dpi), color, s);
+            gdip_draw_line(g, cx + ar, cy - dpf(0.8, dpi), cx + ar, cy + dpf(1.0, dpi), color, s);
+            gdip_draw_line(g, cx - ar, cy + dpf(1.0, dpi), cx - dpf(2.2, dpi), cy + dpf(3.2, dpi), color, s);
+            gdip_draw_line(g, cx + ar, cy + dpf(1.0, dpi), cx + dpf(2.2, dpi), cy + dpf(3.2, dpi), color, s);
+            gdip_draw_line(g, cx - dpf(2.2, dpi), cy + dpf(3.2, dpi), cx + dpf(2.2, dpi), cy + dpf(3.2, dpi), color, s);
+            gdip_draw_line(g, cx, cy + dpf(3.2, dpi), cx, cy + dpf(5.4, dpi), color, s);
+            gdip_draw_line(g, cx - dpf(2.6, dpi), cy + dpf(5.4, dpi), cx + dpf(2.6, dpi), cy + dpf(5.4, dpi), color, s);
+        }
+        2 => {
+            // 3 剪贴板：圆角板身 + 顶部夹头 + 两条横线
             let w = dpf(10.0, dpi);
             let h = dpf(11.4, dpi);
             let x0 = cx - w * 0.5;
@@ -162,8 +187,8 @@ unsafe fn draw_tool_icon(g: *mut GpGraphics, cx: f32, cy: f32, idx: usize, color
             gdip_draw_line(g, cx - dpf(2.6, dpi), cy + dpf(0.3, dpi), cx + dpf(2.6, dpi), cy + dpf(0.3, dpi), color, s);
             gdip_draw_line(g, cx - dpf(2.6, dpi), cy + dpf(3.2, dpi), cx + dpf(1.6, dpi), cy + dpf(3.2, dpi), color, s);
         }
-        2 => {
-            // 3 常用语：六角等距立方体（1:1 呼应参考图一「常用语」）
+        3 => {
+            // 4 常用语：六角等距立方体
             let r = dpf(6.2, dpi);
             let dx = r * 0.866;
             let dy = r * 0.5;
@@ -184,18 +209,8 @@ unsafe fn draw_tool_icon(g: *mut GpGraphics, cx: f32, cy: f32, idx: usize, color
             gdip_draw_line(g, cx, cy, pts[5].0, pts[5].1, color, s);
             gdip_draw_line(g, cx, cy, pts[3].0, pts[3].1, color, s);
         }
-        3 => {
-            // 4 简繁切换：双向转换折线箭头
-            let w = dpf(5.4, dpi);
-            let h = dpf(2.8, dpi);
-            let arr = dpf(2.3, dpi);
-            gdip_draw_line(g, cx - w, cy - h, cx + w, cy - h, color, s);
-            gdip_draw_line(g, cx + w - arr, cy - h - arr, cx + w, cy - h, color, s);
-            gdip_draw_line(g, cx - w, cy + h, cx + w, cy + h, color, s);
-            gdip_draw_line(g, cx - w + arr, cy + h + arr, cx - w, cy + h, color, s);
-        }
         4 => {
-            // 5 符号：2×2 几何图形（三角、圆、方块、菱形，1:1 呼应图一「符号」）
+            // 5 符号：2×2 几何图形（三角、圆、方块、菱形）
             let o = dpf(3.2, dpi);
             let r = dpf(2.2, dpi);
             gdip_draw_line(g, cx - o, cy - o - r, cx - o - r, cy - o + r, color, s);
@@ -208,8 +223,23 @@ unsafe fn draw_tool_icon(g: *mut GpGraphics, cx: f32, cy: f32, idx: usize, color
             gdip_draw_line(g, cx + o, cy + o + r, cx + o - r, cy + o, color, s);
             gdip_draw_line(g, cx + o - r, cy + o, cx + o, cy + o - r, color, s);
         }
+        5 => {
+            // 6 计算：+ = × ÷ 四象限运算符
+            let o = dpf(3.6, dpi);
+            let a = dpf(2.2, dpi);
+            gdip_draw_line(g, cx - o - a, cy - o, cx - o + a, cy - o, color, s);
+            gdip_draw_line(g, cx - o, cy - o - a, cx - o, cy - o + a, color, s);
+            gdip_draw_line(g, cx + o - a, cy - o - dpf(1.1, dpi), cx + o + a, cy - o - dpf(1.1, dpi), color, s);
+            gdip_draw_line(g, cx + o - a, cy - o + dpf(1.1, dpi), cx + o + a, cy - o + dpf(1.1, dpi), color, s);
+            let k = dpf(1.7, dpi);
+            gdip_draw_line(g, cx - o - k, cy + o - k, cx - o + k, cy + o + k, color, s);
+            gdip_draw_line(g, cx - o + k, cy + o - k, cx - o - k, cy + o + k, color, s);
+            gdip_draw_line(g, cx + o - a, cy + o, cx + o + a, cy + o, color, s);
+            gdip_fill_circle(g, cx + o, cy + o - dpf(2.1, dpi), dpf(0.78, dpi), color);
+            gdip_fill_circle(g, cx + o, cy + o + dpf(2.1, dpi), dpf(0.78, dpi), color);
+        }
         _ => {
-            // 6 设置：极简六角齿轮（1:1 呼应参考图右下角「设置」）
+            // 7 设置：极简六角齿轮
             let ro = dpf(4.8, dpi);
             let ri = dpf(2.2, dpi);
             gdip_stroke_rrect(g, cx - ro, cy - ro, ro * 2.0, ro * 2.0, ro, color, s);
@@ -1517,10 +1547,21 @@ pub(crate) unsafe fn measure_window_size(
             return (w, h);
         }
         PopupView::ToolsMenu => {
-            // 精简 3×2 功能面板（3 行 × 41dp，去掉中英空格与候选数，布局紧致对称）
+            // 7 项功能面板：上方 3×2 输入工具网格 + 第 4 行底部通栏「设置」，布局紧致对称
             let w = dp(384, dpi);
-            let h = dp(41 * 3 + 1, dpi);
+            let h = dp(41 * 4 + 1, dpi);
             return (w, h);
+        }
+        PopupView::TranslateBar => {
+            let has_cands = snap_opt
+                .is_some_and(|s| !s.preedit_display.is_empty() && !s.candidates.is_empty());
+            let base_h = dp(42 + 34, dpi);
+            let h = if has_cands {
+                base_h + dp(22 + fonts.font_size, dpi)
+            } else {
+                base_h
+            };
+            return (dp(420, dpi), h);
         }
         PopupView::SymbolPicker => {
             // 8 分类全能符号/Emoji/颜文字面板：570×(36 Tab 栏 + 5 行 × 41dp) = 570×241dp
@@ -1702,6 +1743,61 @@ pub(crate) unsafe fn measure_window_size(
     (w, compact_bar_h)
 }
 
+unsafe fn measure_translate_bar_size(
+    fonts: &FontSet,
+    snap_opt: Option<&SessionSnapshot>,
+    tr: &crate::translate::TranslateDisplaySnapshot,
+    work_w: i32,
+    dpi: u32,
+) -> (i32, i32) {
+    let dc = CreateCompatibleDC(null_mut());
+    let preedit = snap_opt
+        .map(|s| s.preedit_display.as_str())
+        .unwrap_or("");
+    let eff_src = if preedit.is_empty() {
+        tr.source_text.as_str()
+    } else if tr.source_text.is_empty() {
+        preedit
+    } else {
+        tr.source_text.as_str()
+    };
+    let pill_label = crate::translate::lang_pill_text(&tr.target_lang, &tr.resolved_lang_label, eff_src);
+    let pill_w = measure_text_px(dc, fonts.band_label, &pill_label) + dp(16, dpi);
+    let result_text = match &tr.status {
+        crate::translate::TranslateStatus::Ready => tr.translated.as_str(),
+        crate::translate::TranslateStatus::Translating => "…",
+        crate::translate::TranslateStatus::NeedConfig => "配置 AI 接口 ›",
+        crate::translate::TranslateStatus::Error(msg) => msg.as_str(),
+        crate::translate::TranslateStatus::Idle => "",
+    };
+    let top_w = dp(12, dpi)
+        + pill_w
+        + dp(10, dpi)
+        + measure_text_px(dc, fonts.word, result_text)
+        + dp(44, dpi);
+    let mid_src_w = measure_text_px(dc, fonts.pinyin, &tr.source_text)
+        + if preedit.is_empty() {
+            0
+        } else {
+            measure_text_px(dc, fonts.pinyin, preedit) + dp(8, dpi)
+        }
+        + dp(32, dpi);
+    DeleteDC(dc);
+
+    let max_w = (work_w - dp(48, dpi)).clamp(dp(360, dpi), dp(540, dpi));
+    let w = top_w.max(mid_src_w).clamp(dp(360, dpi), max_w);
+    let has_cands = snap_opt
+        .is_some_and(|s| !s.preedit_display.is_empty() && !s.candidates.is_empty());
+    let top_h = dp(42, dpi);
+    let mid_h = dp(34, dpi);
+    let cand_h = if has_cands {
+        dp(22 + fonts.font_size, dpi)
+    } else {
+        0
+    };
+    (w, top_h + mid_h + cand_h)
+}
+
 pub(crate) unsafe fn reposition_and_show(hwnd: HWND, ctx: &mut WindowCtx) {
     let (
         visible,
@@ -1718,6 +1814,7 @@ pub(crate) unsafe fn reposition_and_show(hwnd: HWND, ctx: &mut WindowCtx) {
         clip_cnt,
         snip_cnt,
         quick_items,
+        translate_snap,
         caret,
         caret_confirmed,
     ) = {
@@ -1737,6 +1834,7 @@ pub(crate) unsafe fn reposition_and_show(hwnd: HWND, ctx: &mut WindowCtx) {
             d.clipboard_items.len(),
             d.snippet_items.len(),
             d.quick_menu_items.clone(),
+            d.translate.clone(),
             d.caret,
             d.caret_confirmed,
         )
@@ -1867,20 +1965,24 @@ pub(crate) unsafe fn reposition_and_show(hwnd: HWND, ctx: &mut WindowCtx) {
         let prefs_for_size = ctx.core.snapshot_prefs();
         let vertical = prefs_for_size.vertical_candidates;
         let show_pinyin_row = prefs_for_size.show_pinyin_row || show_converted_base;
-        let (w, h) = measure_window_size(
-            &ctx.fonts,
-            snap_opt.as_ref(),
-            page_size,
-            view,
-            sel_idx,
-            clip_cnt,
-            snip_cnt,
-            &quick_items,
-            work_w,
-            dpi,
-            vertical,
-            show_pinyin_row,
-        );
+        let (w, h) = if view == PopupView::TranslateBar {
+            measure_translate_bar_size(&ctx.fonts, snap_opt.as_ref(), &translate_snap, work_w, dpi)
+        } else {
+            measure_window_size(
+                &ctx.fonts,
+                snap_opt.as_ref(),
+                page_size,
+                view,
+                sel_idx,
+                clip_cnt,
+                snip_cnt,
+                &quick_items,
+                work_w,
+                dpi,
+                vertical,
+                show_pinyin_row,
+            )
+        };
         (w, h, false)
     } else if let Some(hint) = personal_hint_opt.as_ref() {
         KillTimer(hwnd, TIMER_MODE_TOAST_ID);
@@ -2169,7 +2271,7 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
             }
             PopupView::ToolsMenu => {
                 // =============================================================
-                // 精简 3×2 功能面板（384×124：3 行 × 41dp，已移除中英空格与候选数）
+                // 7 项功能面板：上方 3×2 输入工具网格 + 第 4 行通栏「设置」（384×165）
                 // =============================================================
                 let pad_x = dp(5, dpi);
                 let pad_y = 0;
@@ -2178,32 +2280,51 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                 let pill_h = dp(31, dpi);
                 let pill_r = dpf(7.0, dpi);
 
-                let _ = auto_space;
-                let items: [(&str, bool); 6] = [
-                    ("计算", false),
+                let _ = (auto_space, trad_mode);
+                let items: [(&str, bool); 7] = [
+                    ("翻译", false),
+                    ("语音输入", false),
                     ("剪贴板", false),
                     ("常用语", false),
-                    (if trad_mode { "繁体 · 已开" } else { "简繁切换" }, trad_mode),
                     ("符号", false),
+                    ("计算", false),
                     ("设置", true),
                 ];
 
-                for r in 1..3i32 {
+                for r in 1..4i32 {
                     let ly = (pad_y + r * row_h) as f32;
                     gdip_draw_line(g, dp(4, dpi) as f32, ly, (w - dp(4, dpi)) as f32, ly, row_divider, 1.0);
                 }
 
                 for (idx, (label, show_dot)) in items.iter().enumerate() {
-                    let row = (idx / 2) as i32;
-                    let col = (idx % 2) as i32;
-                    let cx = pad_x + col * col_w;
-                    let cy = pad_y + row * row_h;
-                    let pill_rc = RECT {
-                        left: cx + dp(1, dpi),
-                        top: cy + (row_h - pill_h) / 2,
-                        right: cx + col_w - dp(4, dpi),
-                        bottom: cy + (row_h + pill_h) / 2,
+                    let is_full_row = idx == 6;
+                    let (row, pill_rc) = if is_full_row {
+                        let cy = pad_y + 3 * row_h;
+                        (
+                            3,
+                            RECT {
+                                left: pad_x + dp(1, dpi),
+                                top: cy + (row_h - pill_h) / 2,
+                                right: w - pad_x - dp(4, dpi),
+                                bottom: cy + (row_h + pill_h) / 2,
+                            },
+                        )
+                    } else {
+                        let row = (idx / 2) as i32;
+                        let col = (idx % 2) as i32;
+                        let cx = pad_x + col * col_w;
+                        let cy = pad_y + row * row_h;
+                        (
+                            row,
+                            RECT {
+                                left: cx + dp(1, dpi),
+                                top: cy + (row_h - pill_h) / 2,
+                                right: cx + col_w - dp(4, dpi),
+                                bottom: cy + (row_h + pill_h) / 2,
+                            },
+                        )
                     };
+                    let _ = row;
                     let hit_slot = disp.hit_boxes.len();
                     let is_hi = idx == tool_sel;
                     let is_hover = hover_idx == Some(hit_slot);
@@ -2265,7 +2386,7 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                         RECT {
                             left: text_x,
                             top: pill_rc.top,
-                            right: pill_rc.right - dp(6, dpi),
+                            right: pill_rc.right - dp(16, dpi),
                             bottom: pill_rc.bottom,
                         },
                         if is_hi { theme.selected_text } else { theme.text },
@@ -2289,7 +2410,7 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                         }
                     }
                     if *show_dot {
-                        let dot_x = (text_x + tw + dp(4, dpi)).min(pill_rc.right - dp(8, dpi)) as f32;
+                        let dot_x = (text_x + tw + dp(4, dpi)).min(pill_rc.right - dp(22, dpi)) as f32;
                         let dot_y = (pill_rc.top + dp(6, dpi)) as f32;
                         gdip_fill_circle(
                             g,
@@ -2303,11 +2424,435 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                             },
                         );
                     }
+                    if is_full_row {
+                        let arrow_rc = RECT {
+                            left: pill_rc.right - dp(22, dpi),
+                            top: pill_rc.top,
+                            right: pill_rc.right - dp(8, dpi),
+                            bottom: pill_rc.bottom,
+                        };
+                        draw_text_aligned(
+                            mem_dc,
+                            "›",
+                            arrow_rc,
+                            if is_hi { theme.selected_num } else { theme.text_faint },
+                            ctx.fonts.word,
+                            DT_CENTER | DT_VCENTER,
+                        );
+                    }
 
                     disp.hit_boxes.push(HitBox {
                         rect: pill_rc,
                         target: HitTarget::ToolItem(idx),
                     });
+                }
+            }
+            PopupView::TranslateBar => {
+                // =============================================================
+                // 输入法内「边打边译」三层紧凑条（顶栏语种+译文 / 中栏原文+拼音 / 按需底栏候选）
+                // =============================================================
+                let tr = disp.translate.clone();
+                let top_h = dp(42, dpi);
+                let mid_h = dp(34, dpi);
+                let pad_x = dp(10, dpi);
+
+                let preedit_txt = disp
+                    .snapshot
+                    .as_ref()
+                    .map(|s| s.preedit_display.as_str())
+                    .unwrap_or("");
+                let eff_src = if !tr.source_text.is_empty() {
+                    tr.source_text.as_str()
+                } else {
+                    preedit_txt
+                };
+
+                // 1. 顶栏左侧语种胶囊
+                let pill_label = crate::translate::lang_pill_text(
+                    &tr.target_lang,
+                    &tr.resolved_lang_label,
+                    eff_src,
+                );
+                let pill_tw = measure_text_px(mem_dc, ctx.fonts.band_label, &pill_label);
+                let pill_w = pill_tw + dp(16, dpi);
+                let pill_h = dp(24, dpi);
+                let pill_rc = RECT {
+                    left: pad_x,
+                    top: (top_h - pill_h) / 2,
+                    right: pad_x + pill_w,
+                    bottom: (top_h + pill_h) / 2,
+                };
+                let lang_slot = disp.hit_boxes.len();
+                let lang_bg = if hover_idx == Some(lang_slot) {
+                    theme.hover_bg
+                } else {
+                    argb_with_alpha(theme.brand, if light { 22 } else { 38 })
+                };
+                gdip_fill_rrect(
+                    g,
+                    pill_rc.left as f32,
+                    pill_rc.top as f32,
+                    pill_w as f32,
+                    pill_h as f32,
+                    dpf(6.0, dpi),
+                    lang_bg,
+                );
+                draw_text_aligned(
+                    mem_dc,
+                    &pill_label,
+                    pill_rc,
+                    argb_to_colorref(theme.brand_strong),
+                    ctx.fonts.band_label,
+                    DT_CENTER | DT_VCENTER,
+                );
+                disp.hit_boxes.push(HitBox {
+                    rect: pill_rc,
+                    target: HitTarget::TranslateSwitchLang,
+                });
+
+                // 顶栏右侧关闭按钮 `×`
+                let close_sz = dp(24, dpi);
+                let close_rc = RECT {
+                    left: w - pad_x - close_sz,
+                    top: (top_h - close_sz) / 2,
+                    right: w - pad_x,
+                    bottom: (top_h + close_sz) / 2,
+                };
+                let close_slot = disp.hit_boxes.len();
+                if hover_idx == Some(close_slot) {
+                    gdip_fill_rrect(
+                        g,
+                        close_rc.left as f32,
+                        close_rc.top as f32,
+                        close_sz as f32,
+                        close_sz as f32,
+                        dpf(6.0, dpi),
+                        theme.hover_bg,
+                    );
+                }
+                let x_cx = ((close_rc.left + close_rc.right) as f32) * 0.5;
+                let x_cy = ((close_rc.top + close_rc.bottom) as f32) * 0.5;
+                let x_r = dpf(3.6, dpi);
+                let x_col = if hover_idx == Some(close_slot) {
+                    theme.brand_strong
+                } else {
+                    theme.text_dim_argb
+                };
+                gdip_draw_line(g, x_cx - x_r, x_cy - x_r, x_cx + x_r, x_cy + x_r, x_col, dpf(1.3, dpi));
+                gdip_draw_line(g, x_cx + x_r, x_cy - x_r, x_cx - x_r, x_cy + x_r, x_col, dpf(1.3, dpi));
+                disp.hit_boxes.push(HitBox {
+                    rect: close_rc,
+                    target: HitTarget::TranslateClose,
+                });
+
+                // 顶栏中部译文正文区
+                let res_rc = RECT {
+                    left: pill_rc.right + dp(8, dpi),
+                    top: dp(5, dpi),
+                    right: close_rc.left - dp(6, dpi),
+                    bottom: top_h - dp(5, dpi),
+                };
+                if res_rc.right > res_rc.left + dp(20, dpi) {
+                    match &tr.status {
+                        crate::translate::TranslateStatus::Ready if !tr.translated.is_empty() => {
+                            let hit_slot = disp.hit_boxes.len();
+                            if hover_idx == Some(hit_slot) {
+                                gdip_fill_rrect(
+                                    g,
+                                    res_rc.left as f32,
+                                    res_rc.top as f32,
+                                    (res_rc.right - res_rc.left) as f32,
+                                    (res_rc.bottom - res_rc.top) as f32,
+                                    dpf(6.0, dpi),
+                                    theme.hover_bg,
+                                );
+                            }
+                            draw_text_aligned(
+                                mem_dc,
+                                &tr.translated,
+                                RECT {
+                                    left: res_rc.left + dp(4, dpi),
+                                    right: res_rc.right - dp(4, dpi),
+                                    ..res_rc
+                                },
+                                theme.text,
+                                ctx.fonts.word,
+                                DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                            );
+                            disp.hit_boxes.push(HitBox {
+                                rect: res_rc,
+                                target: HitTarget::TranslateCommit,
+                            });
+                        }
+                        crate::translate::TranslateStatus::Translating => {
+                            draw_text_aligned(
+                                mem_dc,
+                                "…",
+                                RECT {
+                                    left: res_rc.left + dp(4, dpi),
+                                    ..res_rc
+                                },
+                                theme.text_faint,
+                                ctx.fonts.word,
+                                DT_LEFT | DT_VCENTER,
+                            );
+                        }
+                        crate::translate::TranslateStatus::NeedConfig => {
+                            let hit_slot = disp.hit_boxes.len();
+                            if hover_idx == Some(hit_slot) {
+                                gdip_fill_rrect(
+                                    g,
+                                    res_rc.left as f32,
+                                    res_rc.top as f32,
+                                    (res_rc.right - res_rc.left) as f32,
+                                    (res_rc.bottom - res_rc.top) as f32,
+                                    dpf(6.0, dpi),
+                                    theme.hover_bg,
+                                );
+                            }
+                            draw_text_aligned(
+                                mem_dc,
+                                "配置 AI 接口 ›",
+                                RECT {
+                                    left: res_rc.left + dp(4, dpi),
+                                    right: res_rc.right - dp(4, dpi),
+                                    ..res_rc
+                                },
+                                argb_to_colorref(theme.brand_strong),
+                                ctx.fonts.pinyin,
+                                DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                            );
+                            disp.hit_boxes.push(HitBox {
+                                rect: res_rc,
+                                target: HitTarget::TranslateOpenSettings,
+                            });
+                        }
+                        crate::translate::TranslateStatus::Error(msg) => {
+                            let hit_slot = disp.hit_boxes.len();
+                            draw_text_aligned(
+                                mem_dc,
+                                msg,
+                                RECT {
+                                    left: res_rc.left + dp(4, dpi),
+                                    right: res_rc.right - dp(4, dpi),
+                                    ..res_rc
+                                },
+                                theme.text_dim,
+                                ctx.fonts.pinyin,
+                                DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                            );
+                            let _ = hit_slot;
+                            disp.hit_boxes.push(HitBox {
+                                rect: res_rc,
+                                target: HitTarget::TranslateCommit,
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+
+                // 顶栏/中栏细分割线
+                gdip_draw_line(
+                    g,
+                    dp(8, dpi) as f32,
+                    top_h as f32,
+                    (w - dp(8, dpi)) as f32,
+                    top_h as f32,
+                    theme.hairline,
+                    1.0,
+                );
+
+                // 2. 中栏：已确认原文 + 正在输入的拼音串 + 品牌色细光标
+                let mid_top = top_h;
+                let mid_bot = top_h + mid_h;
+                let max_x = (w - pad_x).max(pad_x + dp(24, dpi));
+                let mut cx = pad_x + dp(2, dpi);
+                if tr.source_text.is_empty() && preedit_txt.is_empty() {
+                    draw_text_aligned(
+                        mem_dc,
+                        "输入文字翻译",
+                        RECT {
+                            left: cx,
+                            top: mid_top,
+                            right: max_x,
+                            bottom: mid_bot,
+                        },
+                        theme.text_faint,
+                        ctx.fonts.pinyin,
+                        DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                    );
+                } else {
+                    if !tr.source_text.is_empty() {
+                        let tw = measure_text_px(mem_dc, ctx.fonts.pinyin, &tr.source_text);
+                        let draw_w = tw.min(max_x - cx);
+                        if draw_w > 0 {
+                            draw_text_aligned(
+                                mem_dc,
+                                &tr.source_text,
+                                RECT {
+                                    left: cx,
+                                    top: mid_top,
+                                    right: cx + draw_w,
+                                    bottom: mid_bot,
+                                },
+                                theme.text,
+                                ctx.fonts.pinyin,
+                                DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                            );
+                            cx += draw_w;
+                        }
+                    }
+                    if !preedit_txt.is_empty() && cx + dp(8, dpi) < max_x {
+                        let pw = measure_text_px(mem_dc, ctx.fonts.pinyin, preedit_txt);
+                        let pad_p = dp(3, dpi);
+                        let draw_w = (pw + pad_p * 2).min(max_x - cx);
+                        if draw_w > pad_p * 2 {
+                            let pill_top = mid_top + dp(5, dpi);
+                            let pill_bot = mid_bot - dp(5, dpi);
+                            gdip_fill_rrect(
+                                g,
+                                cx as f32,
+                                pill_top as f32,
+                                draw_w as f32,
+                                (pill_bot - pill_top).max(dp(16, dpi)) as f32,
+                                dpf(4.5, dpi),
+                                argb_with_alpha(theme.brand, if light { 28 } else { 44 }),
+                            );
+                            draw_text_aligned(
+                                mem_dc,
+                                preedit_txt,
+                                RECT {
+                                    left: cx + pad_p,
+                                    top: mid_top,
+                                    right: cx + draw_w - pad_p,
+                                    bottom: mid_bot,
+                                },
+                                argb_to_colorref(theme.brand_strong),
+                                ctx.fonts.pinyin,
+                                DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                            );
+                            cx += draw_w;
+                        }
+                    }
+                    let caret_x = (cx + dp(2, dpi)).min(max_x) as f32;
+                    gdip_draw_line(
+                        g,
+                        caret_x,
+                        (mid_top + dp(7, dpi)) as f32,
+                        caret_x,
+                        (mid_bot - dp(7, dpi)) as f32,
+                        theme.brand_strong,
+                        dpf(1.5, dpi),
+                    );
+                }
+
+                // 3. 底栏：按需展开紧凑单行拼音候选（仅在正在敲拼音时显示）
+                if let Some(snap) = disp.snapshot.as_ref() {
+                    if !snap.preedit_display.is_empty() && !snap.candidates.is_empty() {
+                        gdip_draw_line(
+                            g,
+                            dp(8, dpi) as f32,
+                            mid_bot as f32,
+                            (w - dp(8, dpi)) as f32,
+                            mid_bot as f32,
+                            theme.hairline,
+                            1.0,
+                        );
+                        let page_start = (sel_idx / page_size) * page_size;
+                        let page_end = (page_start + page_size).min(snap.candidates.len());
+                        let chip_y = mid_bot + dp(5, dpi);
+                        let chip_h = (h - mid_bot - dp(10, dpi)).max(dp(24, dpi));
+                        let chip_r = dpf(7.0, dpi);
+                        let chip_gap = dp(4, dpi);
+                        let mut x = pad_x;
+                        let right_lim = w - pad_x;
+                        for (offset, cand) in snap.candidates[page_start..page_end].iter().enumerate() {
+                            let abs_idx = page_start + offset;
+                            let avail = right_lim - x;
+                            if avail < dp(44, dpi) {
+                                break;
+                            }
+                            let (item_w, _, _) = measure_chip_width(
+                                mem_dc,
+                                &ctx.fonts,
+                                cand,
+                                false,
+                                avail,
+                                dpi,
+                            );
+                            if offset > 0 && x + item_w > right_lim {
+                                break;
+                            }
+                            let chip_rc = RECT {
+                                left: x,
+                                top: chip_y,
+                                right: (x + item_w).min(right_lim),
+                                bottom: chip_y + chip_h,
+                            };
+                            let hit_slot = disp.hit_boxes.len();
+                            let is_sel = abs_idx == sel_idx;
+                            let is_hov = hover_idx == Some(hit_slot);
+                            if is_sel {
+                                gdip_fill_rrect(
+                                    g,
+                                    chip_rc.left as f32,
+                                    chip_rc.top as f32,
+                                    (chip_rc.right - chip_rc.left) as f32,
+                                    chip_h as f32,
+                                    chip_r,
+                                    theme.selected_bg,
+                                );
+                            } else if is_hov {
+                                gdip_fill_rrect(
+                                    g,
+                                    chip_rc.left as f32,
+                                    chip_rc.top as f32,
+                                    (chip_rc.right - chip_rc.left) as f32,
+                                    chip_h as f32,
+                                    chip_r,
+                                    theme.hover_bg,
+                                );
+                            }
+                            let num_str = format!("{}", offset + 1);
+                            let num_x = chip_rc.left + dp(6, dpi);
+                            let num_w = dp(13, dpi);
+                            draw_text_aligned(
+                                mem_dc,
+                                &num_str,
+                                RECT {
+                                    left: num_x,
+                                    top: chip_rc.top + dp(1, dpi),
+                                    right: num_x + num_w,
+                                    bottom: chip_rc.bottom,
+                                },
+                                if is_sel { theme.selected_num } else { theme.text_faint },
+                                ctx.fonts.num,
+                                DT_LEFT | DT_VCENTER,
+                            );
+                            draw_text_aligned(
+                                mem_dc,
+                                &cand.text,
+                                RECT {
+                                    left: num_x + num_w + dp(1, dpi),
+                                    top: chip_rc.top,
+                                    right: chip_rc.right - dp(6, dpi),
+                                    bottom: chip_rc.bottom,
+                                },
+                                if is_sel { theme.selected_text } else { theme.text },
+                                ctx.fonts.word,
+                                DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                            );
+                            disp.hit_boxes.push(HitBox {
+                                rect: chip_rc,
+                                target: HitTarget::Candidate {
+                                    cand_index: abs_idx,
+                                    word: cand.text.clone(),
+                                    clean_pinyin: snap.raw_active_input.clone(),
+                                },
+                            });
+                            x = chip_rc.right + chip_gap;
+                        }
+                    }
                 }
             }
             PopupView::ClipboardPicker => {

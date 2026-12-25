@@ -1265,6 +1265,14 @@ fn unix_to_local_ymdh(unix_secs: u64, offset_secs: i64) -> (i32, u32, u32, u32) 
     (y as i32, m as u32, d as u32, hour)
 }
 
+pub(crate) fn local_today_key() -> String {
+    let now_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    date_key_offset(now_secs, local_tz_offset_secs(), 0)
+}
+
 fn date_key_offset(now_secs: u64, offset_secs: i64, days_ago: u64) -> String {
     let ts = now_secs.saturating_sub(days_ago * 86_400);
     let (y, m, d, _) = unix_to_local_ymdh(ts, offset_secs);

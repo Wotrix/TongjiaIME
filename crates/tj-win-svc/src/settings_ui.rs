@@ -896,6 +896,8 @@ struct FullStateDto {
     clipboard_categories: Vec<String>,
     auto_backup: bool,
     typing_stats: crate::typing_stats::TypingStatsDto,
+    ai_usage: crate::ai_usage::AiUsageSnapshotDto,
+    neural_avg_ms: f64,
     voice: crate::voice::VoiceStatusDto,
 }
 
@@ -987,6 +989,12 @@ fn build_full_state(core: &ServiceCore) -> FullStateDto {
         .map(|w| (w.word.clone(), w.count as u64))
         .collect();
     let typing_stats = core.typing_stats.snapshot(&top_uw);
+    let ai_usage = core.ai_usage.snapshot();
+    let neural_avg_ms = core
+        .neural_telemetry()
+        .filter(|t| t.total_calls > 0)
+        .map(|t| t.last_elapsed_us as f64 / 1000.0)
+        .unwrap_or(0.0);
     let voice = build_voice_status(core, &prefs);
 
     FullStateDto {
@@ -1015,6 +1023,8 @@ fn build_full_state(core: &ServiceCore) -> FullStateDto {
         clipboard_categories: clip_meta.categories,
         auto_backup: backup::enabled(core),
         typing_stats,
+        ai_usage,
+        neural_avg_ms,
         voice,
     }
 }
@@ -1023,16 +1033,15 @@ fn build_voice_status(core: &ServiceCore, prefs: &UserPrefs) -> crate::voice::Vo
     if let Some(vc) = crate::VOICE_CTRL.get() {
         return vc.status(prefs);
     }
-    let key_path = core
-        .prefs_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("voice_api_key.bin");
+    let dir = core.prefs_dir().unwrap_or_else(|| PathBuf::from("."));
+    let key_path = dir.join("voice_api_key.bin");
+    let llm_key_path = dir.join("voice_llm_api_key.bin");
     crate::voice::VoiceStatusDto {
         model_installed: false,
         model_dir: String::new(),
         model_size_mb: 0.0,
         has_cloud_api_key: crate::voice::cloud::has_saved_api_key(&key_path),
-        has_llm_api_key: false,
+        has_llm_api_key: crate::voice::cloud::has_saved_api_key(&llm_key_path),
         conflict_with_deferred: crate::voice::is_right_alt_conflict(prefs),
         other_ime_supported: true,
         history_count: 0,
@@ -2113,6 +2122,13 @@ pub fn handle_settings_rpc(core: &Arc<ServiceCore>, action: &str, payload: &str)
         "voice_status" => {
             let prefs = core.snapshot_prefs();
             ok_json(&build_voice_status(core, &prefs))
+        }
+
+        "ai_usage_get" => ok_json(&core.ai_usage.snapshot()),
+
+        "ai_usage_reset" => {
+            core.ai_usage.reset();
+            ok_json(&core.ai_usage.snapshot())
         }
 
         "voice_save_api_key" => {

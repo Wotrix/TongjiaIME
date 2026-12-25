@@ -1753,6 +1753,7 @@ impl VoiceController {
         pcm_16k: &[f32],
         cloud_prompt: Option<&str>,
     ) -> Result<(String, Option<String>), String> {
+        let audio_ms = (pcm_16k.len() as u64) / 16;
         if prefs.voice_engine == "cloud" {
             let api_key = cloud::load_encrypted_api_key(&self.api_key_path);
             let cfg = CloudConfig {
@@ -1761,13 +1762,23 @@ impl VoiceController {
                 model: prefs.voice_cloud_model.clone(),
                 language: prefs.voice_language.clone(),
             };
+            let started = std::time::Instant::now();
             match cloud::transcribe_cloud_with_prompt(&cfg, pcm_16k, cloud_prompt) {
-                Ok(text) => return Ok((text, None)),
+                Ok(text) => {
+                    crate::record_voice_ai_usage(true, audio_ms, started.elapsed().as_millis() as u64);
+                    return Ok((text, None));
+                }
                 Err(cloud_err) => {
                     if prefs.voice_cloud_fallback_local && self.any_local_model_present() {
+                        let local_started = std::time::Instant::now();
                         let text = self
                             .transcribe_local(prefs, pcm_16k)
                             .map_err(|e| format!("云端失败且本地识别失败：{e}"))?;
+                        crate::record_voice_ai_usage(
+                            false,
+                            audio_ms,
+                            local_started.elapsed().as_millis() as u64,
+                        );
                         return Ok((text, Some("云端不可用，已自动改用本地离线识别".into())));
                     }
                     return Err(cloud_err);
@@ -1775,7 +1786,9 @@ impl VoiceController {
             }
         }
 
+        let started = std::time::Instant::now();
         let text = self.transcribe_local(prefs, pcm_16k)?;
+        crate::record_voice_ai_usage(false, audio_ms, started.elapsed().as_millis() as u64);
         Ok((text, None))
     }
 }

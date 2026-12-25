@@ -6034,6 +6034,152 @@
     background: var(--border-divider);
   }
 
+  /* ==================== AI 智能双擎用量概览卡 ==================== */
+  .ai-usage-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-card);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+    position: relative;
+  }
+  .ai-usage-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 76px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent);
+    pointer-events: none;
+  }
+  .ai-usage-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px 12px;
+    gap: 12px;
+  }
+  .ai-usage-grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px 18px 18px;
+    gap: 0;
+  }
+  .ai-usage-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .ai-usage-col:first-child {
+    padding-right: 22px;
+    border-right: 1px solid var(--border-divider);
+  }
+  .ai-usage-col:last-child {
+    padding-left: 22px;
+  }
+  .ai-usage-col-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ai-usage-col-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+  }
+  .ai-usage-big {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    line-height: 1.08;
+  }
+  .ai-usage-num {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+  }
+  .ai-usage-unit {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  .ai-usage-bar {
+    height: 5px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--border-divider) 85%, transparent);
+    overflow: hidden;
+    display: flex;
+    gap: 2px;
+  }
+  .ai-usage-col-top .count-tag.accent {
+    color: color-mix(in srgb, var(--accent-text) 68%, var(--text-primary));
+  }
+  [data-theme="dark"] .ai-usage-col-top .count-tag.accent {
+    color: var(--accent-text);
+  }
+  .ai-usage-bar-a {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+    transition: width 260ms var(--ease-out);
+  }
+  .ai-usage-bar-b {
+    height: 100%;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--accent) 42%, #38BDF8);
+    transition: width 260ms var(--ease-out);
+  }
+  .ai-usage-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+  }
+  .ai-usage-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .ai-usage-dot i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .ai-usage-dot.a i { background: var(--accent); }
+  .ai-usage-dot.b i { background: color-mix(in srgb, var(--accent) 42%, #38BDF8); }
+  .ai-nav-chevron {
+    width: 15px;
+    height: 15px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 640px) {
+    .ai-usage-grid {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .ai-usage-col:first-child {
+      padding-right: 0;
+      padding-bottom: 16px;
+      border-right: none;
+      border-bottom: 1px solid var(--border-divider);
+    }
+    .ai-usage-col:last-child {
+      padding-left: 0;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .demo-popover,
     .demo-cand,
@@ -6170,6 +6316,11 @@
       id: 'voice',
       label: '语音输入',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M9 21h6"/></svg>'
+    },
+    {
+      id: 'ai',
+      label: 'AI 智能',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></svg>'
     },
     {
       id: 'snippets',
@@ -6556,8 +6707,63 @@
       model_dir: 'data\\asr\\x-asr',
       model_size_mb: 167.5,
       has_cloud_api_key: false,
+      has_llm_api_key: true,
       conflict_with_deferred: false,
       other_ime_supported: true
+    },
+    neural_avg_ms: 1.4,
+    ai_usage: {
+      today: {
+        text_calls: 28,
+        prompt_tokens: 9420,
+        completion_tokens: 4180,
+        total_tokens: 13600,
+        estimated_calls: 0,
+        text_avg_ms: 480,
+        polish_calls: 9,
+        translate_calls: 14,
+        lookup_calls: 4,
+        rewrite_calls: 1,
+        voice_local_calls: 11,
+        voice_cloud_calls: 3,
+        voice_total_calls: 14,
+        voice_audio_ms: 146000,
+        voice_avg_ms: 260
+      },
+      month: {
+        text_calls: 342,
+        prompt_tokens: 118400,
+        completion_tokens: 52600,
+        total_tokens: 171000,
+        estimated_calls: 0,
+        text_avg_ms: 510,
+        polish_calls: 120,
+        translate_calls: 168,
+        lookup_calls: 41,
+        rewrite_calls: 13,
+        voice_local_calls: 164,
+        voice_cloud_calls: 28,
+        voice_total_calls: 192,
+        voice_audio_ms: 1840000,
+        voice_avg_ms: 245
+      },
+      total: {
+        text_calls: 1280,
+        prompt_tokens: 462000,
+        completion_tokens: 198000,
+        total_tokens: 660000,
+        estimated_calls: 0,
+        text_avg_ms: 495,
+        polish_calls: 450,
+        translate_calls: 610,
+        lookup_calls: 162,
+        rewrite_calls: 58,
+        voice_local_calls: 580,
+        voice_cloud_calls: 94,
+        voice_total_calls: 674,
+        voice_audio_ms: 6420000,
+        voice_avg_ms: 252
+      }
     }
   };
 
@@ -6638,6 +6844,18 @@
     if (action === 'voice_status') {
       mockDb.voice.conflict_with_deferred = Boolean(mockDb.prefs.voice_enabled && mockDb.prefs.deferred_mode && mockDb.prefs.deferred_trigger_key === 'right_alt');
       return { ok: true, data: structuredClone(mockDb.voice) };
+    }
+    if (action === 'ai_usage_get') {
+      return { ok: true, data: structuredClone(mockDb.ai_usage) };
+    }
+    if (action === 'ai_usage_reset') {
+      const zero = {
+        text_calls: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, estimated_calls: 0,
+        text_avg_ms: 0, polish_calls: 0, translate_calls: 0, lookup_calls: 0, rewrite_calls: 0,
+        voice_local_calls: 0, voice_cloud_calls: 0, voice_total_calls: 0, voice_audio_ms: 0, voice_avg_ms: 0
+      };
+      mockDb.ai_usage = { today: { ...zero }, month: { ...zero }, total: { ...zero } };
+      return { ok: true, data: structuredClone(mockDb.ai_usage) };
     }
     if (action === 'voice_list_mics') {
       return {
@@ -6739,6 +6957,18 @@
     if (action === 'voice_status') {
       mockDb.voice.conflict_with_deferred = Boolean(mockDb.prefs.voice_enabled && mockDb.prefs.deferred_mode && mockDb.prefs.deferred_trigger_key === 'right_alt');
       return { ok: true, data: structuredClone(mockDb.voice) };
+    }
+    if (action === 'ai_usage_get') {
+      return { ok: true, data: structuredClone(mockDb.ai_usage) };
+    }
+    if (action === 'ai_usage_reset') {
+      const zero = {
+        text_calls: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, estimated_calls: 0,
+        text_avg_ms: 0, polish_calls: 0, translate_calls: 0, lookup_calls: 0, rewrite_calls: 0,
+        voice_local_calls: 0, voice_cloud_calls: 0, voice_total_calls: 0, voice_audio_ms: 0, voice_avg_ms: 0
+      };
+      mockDb.ai_usage = { today: { ...zero }, month: { ...zero }, total: { ...zero } };
+      return { ok: true, data: structuredClone(mockDb.ai_usage) };
     }
     if (action === 'voice_list_mics') {
       return {
@@ -6852,6 +7082,7 @@
     recordingHotkey: null,
     hotkeyError: null,
     statsRange: 'today',
+    aiUsageRange: 'today',
     statsPrivacy: false,
     statsSceneTab: 'auto',
     data: null
@@ -7232,28 +7463,10 @@
       <div class="section-group">
         <div class="section-label"><span>拼写与候选</span></div>
         <div class="card">
-          <div class="setting-row" data-demo="typo">
-            <div class="row-title">智能拼写纠错</div>
-            <div class="row-right">
-              <div class="segmented" role="radiogroup" aria-label="智能拼写纠错强度">
-                <button class="seg-btn ${p.typo_level === 'off' ? 'active' : ''}" data-typo-level="off">关闭</button>
-                <button class="seg-btn ${p.typo_level === 'standard' || !p.typo_level ? 'active' : ''}" data-typo-level="standard">标准</button>
-                <button class="seg-btn ${p.typo_level === 'strong' ? 'active' : ''}" data-typo-level="strong">强力</button>
-              </div>
-            </div>
-          </div>
-
           <div class="setting-row" data-demo="correction_pinyin">
             <div class="row-title">纠错拼音提示</div>
             <div class="row-right">
               <button class="switch ${p.show_correction_pinyin ? 'on' : ''}" data-toggle="show_correction_pinyin" aria-label="纠错拼音提示"></button>
-            </div>
-          </div>
-
-          <div class="setting-row" data-demo="mixed_english">
-            <div class="row-title">中英混输候选</div>
-            <div class="row-right">
-              <button class="switch ${p.enable_mixed_english !== false ? 'on' : ''}" data-toggle="enable_mixed_english" aria-label="中英混输候选"></button>
             </div>
           </div>
 
@@ -7280,29 +7493,11 @@
             </div>
           </div>
 
-          <div class="setting-row" data-demo="backspace_revert">
-            <div class="row-title">误选退格自动降权</div>
-            <div class="row-right">
-              <button class="switch ${p.enable_backspace_revert !== false ? 'on' : ''}" data-toggle="enable_backspace_revert" aria-label="误选退格自动降权"></button>
-            </div>
-          </div>
-
-          <div class="setting-row" data-demo="auto_adapt">
-            <div class="row-title">智能调频</div>
-            <div class="row-right" style="gap:8px;">
-              <button class="btn" id="btnResetAutoAdapt" type="button" style="height:26px;padding:0 10px;font-size:12px;">重置</button>
-              <button class="switch ${p.enable_auto_adapt !== false ? 'on' : ''}" data-toggle="enable_auto_adapt" aria-label="智能调频"></button>
-            </div>
-          </div>
-          <div class="setting-row" data-demo="local_learning">
-            <div class="row-title">
-              <span>本地个性化重排</span>
-              <span class="beta-badge">Beta</span>
-            </div>
-            <div class="row-right" style="gap:8px;">
-              <span class="count-tag" id="localLearningStatus" aria-live="polite" style="display:none;"></span>
-              <button class="btn" id="btnResetPersonalRanker" type="button" style="height:26px;padding:0 10px;font-size:12px;">重置</button>
-              <button class="switch ${p.enable_local_learning ? 'on' : ''}" data-toggle="enable_local_learning" aria-label="本地个性化重排"></button>
+          <div class="setting-row clickable" id="btnGotoAiFromInput">
+            <div class="row-title">打字与排序优化</div>
+            <div class="row-right" style="gap:6px;">
+              <span class="count-tag ${p.enable_neural_rerank !== false ? 'accent' : ''}">AI 智能</span>
+              <svg class="ai-nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
             </div>
           </div>
         </div>
@@ -7321,23 +7516,13 @@
             </div>
           </div>
 
-          <div class="setting-row" data-demo="translate">
-            <div class="row-title">
-              <span>离线快捷翻译</span>
-              <span class="inline-demo">fy</span>
-            </div>
-            <div class="row-right">
-              <button class="switch ${Boolean(p.enable_offline_translate) ? 'on' : ''}" data-toggle="enable_offline_translate" aria-label="离线快捷翻译"></button>
-            </div>
-          </div>
-
           <div class="setting-row" data-demo="vmode">
             <div class="row-title">
-              <span>V 模式计算与换算</span>
+              <span>V 模式菜单与换算</span>
               <span class="inline-demo">v</span>
             </div>
             <div class="row-right">
-              <button class="switch ${p.enable_v_mode !== false ? 'on' : ''}" data-toggle="enable_v_mode" aria-label="V 模式计算与换算"></button>
+              <button class="switch ${p.enable_v_mode !== false ? 'on' : ''}" data-toggle="enable_v_mode" aria-label="V 模式菜单与换算"></button>
             </div>
           </div>
 
@@ -7700,71 +7885,8 @@
       </div>
 
       <div class="section-group">
-        <div class="section-label"><span>语音识别</span></div>
+        <div class="section-label"><span>转写与呈现</span></div>
         <div class="card">
-          <div class="setting-row" data-demo="voice_engine">
-            <div class="row-title">识别方式</div>
-            <div class="row-right">
-              <div class="segmented" role="radiogroup" aria-label="语音识别方式">
-                <button class="seg-btn ${!isCloud ? 'active' : ''}" data-voice-engine="local">本地</button>
-                <button class="seg-btn ${isCloud ? 'active' : ''}" data-voice-engine="cloud">云端 API</button>
-              </div>
-            </div>
-          </div>
-
-          ${isCloud ? `
-          <div class="voice-subpanel">
-            <div class="setting-row">
-              <div class="row-title">服务商</div>
-              <div class="row-right">
-                <div class="segmented" role="radiogroup" aria-label="云端语音服务商">
-                  ${VOICE_CLOUD_PRESETS.map(pr => `
-                    <button type="button" class="seg-btn ${activePreset && activePreset.id === pr.id ? 'active' : ''}" data-voice-preset="${pr.id}">${pr.label}</button>
-                  `).join('')}
-                </div>
-              </div>
-            </div>
-
-            <div class="voice-form-body">
-              <div class="voice-form-grid">
-                <div class="voice-field">
-                  <span class="voice-field-label">API 地址</span>
-                  <input class="voice-input" id="voiceCloudUrl" type="text" value="${escapeHtml(p.voice_cloud_base_url || 'https://api.openai.com/v1')}" placeholder="https://api.openai.com/v1" spellcheck="false" />
-                </div>
-                <div class="voice-field">
-                  <span class="voice-field-label">模型</span>
-                  <input class="voice-input" id="voiceCloudModel" type="text" value="${escapeHtml(p.voice_cloud_model || 'whisper-1')}" placeholder="whisper-1" spellcheck="false" />
-                </div>
-              </div>
-
-              <div class="voice-field">
-                <div class="voice-field-label">
-                  <span>API Key</span>
-                  <span class="voice-field-status">
-                    ${state.voiceTestState ? `<span class="voice-test-msg ${state.voiceTestState.ok ? 'ok' : 'err'}">${escapeHtml(state.voiceTestState.msg)}</span>` : ''}
-                    ${v.has_cloud_api_key ? '<span class="voice-badge ok">已保存</span>' : '<span class="voice-badge warn">未配置</span>'}
-                  </span>
-                </div>
-                <div class="voice-input-row">
-                  <div class="voice-key-wrap ${v.has_cloud_api_key ? 'has-clear' : ''}">
-                    <input class="voice-input" id="voiceCloudKey" type="password" value="" placeholder="${v.has_cloud_api_key ? '输入新密钥覆盖' : 'sk-...'}" autocomplete="off" />
-                    ${v.has_cloud_api_key ? `<button type="button" class="voice-key-clear" id="btnClearVoiceKey" title="清除密钥" aria-label="清除密钥">${clearSvg}</button>` : ''}
-                  </div>
-                  <button type="button" class="btn" id="btnTestVoiceCloud" ${state.voiceTesting ? 'disabled' : ''}>${state.voiceTesting ? '测试中…' : '测试'}</button>
-                  <button type="button" class="btn btn-primary" id="btnSaveVoiceKey">保存</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="setting-row">
-              <div class="row-title">异常时切回本地</div>
-              <div class="row-right">
-                <button class="switch ${p.voice_cloud_fallback_local !== false ? 'on' : ''}" data-toggle="voice_cloud_fallback_local" aria-label="异常时切回本地"></button>
-              </div>
-            </div>
-          </div>
-          ` : ''}
-
           <div class="setting-row">
             <div class="row-title">识别语言</div>
             <div class="row-right">
@@ -7829,83 +7951,139 @@
           </div>
         </div>
       </div>
+      </div>
 
       <div class="section-group">
         <div class="card">
-          <div class="setting-row clickable" id="btnToggleVoiceAiSection">
-            <div class="row-title">AI 整理与翻译</div>
-            <div class="row-right" style="gap:8px">
-              <span class="count-tag ${aiPolish ? 'accent' : ''}">${aiPolish ? '已开启' : '未启用'}</span>
-              <span class="btn">${aiSectionOpen ? '收起' : '展开'}</span>
+          <div class="setting-row clickable" id="btnGotoAiTab">
+            <div class="row-title">AI 引擎与润色翻译</div>
+            <div class="row-right" style="gap:6px">
+              <span class="count-tag ${aiReady ? 'accent' : ''}">${isCloud ? '云端语音' : '本地语音'} · ${aiReady ? escapeHtml(p.voice_ai_model || '已配置') : '未配置文字 AI'}</span>
+              <svg class="ai-nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
             </div>
           </div>
+        </div>
+      </div>
+    `;
+  }
 
-          ${aiSectionOpen ? `
-          <div class="setting-row" data-demo="voice_ai_polish">
-            <div class="row-title">AI 口述整理</div>
-            <div class="row-right">
-              <button class="switch ${aiPolish ? 'on' : ''}" data-toggle="voice_ai_polish" aria-label="AI 口述整理"></button>
+  function formatCompactTokens(n) {
+    const v = Number(n || 0);
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
+    if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+    return String(v);
+  }
+
+  function formatDurationShort(ms) {
+    const sec = Math.round(Number(ms || 0) / 1000);
+    if (sec <= 0) return '0s';
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (m < 60) return s > 0 ? `${m}m ${s}s` : `${m}m`;
+    const h = Math.floor(m / 60);
+    const rm = m % 60;
+    return rm > 0 ? `${h}h ${rm}m` : `${h}h`;
+  }
+
+  function renderAiTab() {
+    const p = state.data.prefs || {};
+    const v = state.data.voice || {};
+    const usageAll = state.data.ai_usage || {};
+    const range = state.aiUsageRange || 'today';
+    const u = usageAll[range] || {
+      text_calls: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0,
+      estimated_calls: 0, text_avg_ms: 0, voice_local_calls: 0, voice_cloud_calls: 0,
+      voice_total_calls: 0, voice_audio_ms: 0, voice_avg_ms: 0
+    };
+
+    const isCloud = p.voice_engine === 'cloud';
+    const aiPolish = Boolean(p.voice_ai_polish);
+    const aiStyle = p.voice_ai_style || 'auto';
+    const transTarget = p.voice_translate_target || 'en';
+    const lookupEnabled = Boolean(p.voice_lookup_enabled);
+    const selRewrite = Boolean(p.voice_selection_rewrite);
+    const aiIsLocal = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test((p.voice_ai_base_url || '').trim());
+    const aiReady = Boolean(v.has_llm_api_key) || aiIsLocal;
+    const aiCfgOpen = state.voiceAiConfigOpen !== undefined ? state.voiceAiConfigOpen : !aiReady;
+    const activeLlmPreset = VOICE_LLM_PRESETS.find(pr => pr.url === (p.voice_ai_base_url || '').trim());
+    const activePreset = VOICE_CLOUD_PRESETS.find(pr => pr.url === (p.voice_cloud_base_url || '').trim());
+    const neuralOn = p.enable_neural_rerank !== false;
+    const neuralMs = Number(state.data.neural_avg_ms || 0);
+    const hasUsageAny = Number(usageAll.total?.text_calls || 0) > 0 || Number(usageAll.total?.voice_total_calls || 0) > 0;
+
+    const tokTotal = Math.max(Number(u.total_tokens || 0), 0);
+    const promptPct = tokTotal > 0 ? Math.round((Number(u.prompt_tokens || 0) / tokTotal) * 100) : 0;
+    const compPct = tokTotal > 0 ? Math.max(0, 100 - promptPct) : 0;
+
+    const vTotal = Math.max(Number(u.voice_total_calls || 0), 0);
+    const localPct = vTotal > 0 ? Math.round((Number(u.voice_local_calls || 0) / vTotal) * 100) : 0;
+    const cloudPct = vTotal > 0 ? Math.max(0, 100 - localPct) : 0;
+
+    const checkSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
+    const chevSvg = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+    const clearSvg = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M2.8 2.8l6.4 6.4M9.2 2.8l-6.4 6.4"/></svg>';
+
+    return `
+      <div class="section-group">
+        <div class="ai-usage-card">
+          <div class="ai-usage-head">
+            <div class="segmented" role="radiogroup" aria-label="AI 用量统计范围">
+              <button type="button" class="seg-btn ${range === 'today' ? 'active' : ''}" data-ai-range="today">今日</button>
+              <button type="button" class="seg-btn ${range === 'month' ? 'active' : ''}" data-ai-range="month">本月</button>
+              <button type="button" class="seg-btn ${range === 'total' ? 'active' : ''}" data-ai-range="total">全部</button>
             </div>
+            <button type="button" class="btn" id="btnResetAiUsage" style="height:28px;padding:0 11px;font-size:12px;" ${hasUsageAny ? '' : 'disabled'}>清空</button>
           </div>
 
-          ${aiPolish ? `
-          <div class="setting-row">
-            <div class="row-title">整理风格</div>
-            <div class="row-right">
-              <div class="dropdown-wrap" id="voiceStyleDropWrap">
-                <button type="button" class="select-trigger" id="btnVoiceStyleDrop" aria-haspopup="listbox" aria-expanded="${state.voiceStyleOpen ? 'true' : 'false'}">
-                  <span>${voiceAiStyleName(aiStyle)}</span>
-                  ${chevSvg}
-                </button>
-                <div class="dropdown-menu ${state.voiceStyleOpen ? 'open' : ''}" id="voiceStyleMenu" role="listbox">
-                  ${VOICE_AI_STYLES.map(it => `
-                    <button type="button" class="dropdown-item ${aiStyle === it.key ? 'selected' : ''}" data-voice-style="${it.key}">
-                      <span>${it.name}</span>
-                      ${aiStyle === it.key ? checkSvg : ''}
-                    </button>
-                  `).join('')}
-                </div>
+          <div class="ai-usage-grid">
+            <div class="ai-usage-col">
+              <div class="ai-usage-col-top">
+                <span class="ai-usage-col-title">文字 AI</span>
+                <span class="count-tag ${aiReady ? 'accent' : ''}">${aiReady ? escapeHtml(p.voice_ai_model || '已就绪') : '未配置'}</span>
+              </div>
+              <div class="ai-usage-big">
+                <span class="ai-usage-num">${u.estimated_calls > 0 && tokTotal > 0 ? '~' : ''}${formatCompactTokens(tokTotal)}</span>
+                <span class="ai-usage-unit">Token</span>
+              </div>
+              <div class="ai-usage-bar" aria-hidden="true">
+                ${promptPct > 0 ? `<span class="ai-usage-bar-a" style="width:${promptPct}%"></span>` : ''}
+                ${compPct > 0 ? `<span class="ai-usage-bar-b" style="width:${compPct}%"></span>` : ''}
+              </div>
+              <div class="ai-usage-meta">
+                <span class="ai-usage-dot a"><i></i>输入 ${formatCompactTokens(u.prompt_tokens)}</span>
+                <span class="ai-usage-dot b"><i></i>输出 ${formatCompactTokens(u.completion_tokens)}</span>
+                <span>${u.text_calls || 0} 次</span>
+                ${u.text_avg_ms ? `<span>${u.text_avg_ms} ms</span>` : ''}
+              </div>
+            </div>
+
+            <div class="ai-usage-col">
+              <div class="ai-usage-col-top">
+                <span class="ai-usage-col-title">语音 AI</span>
+                <span class="count-tag ${isCloud ? (v.has_cloud_api_key ? 'accent' : '') : (v.model_installed ? 'accent' : '')}">${isCloud ? '云端 API' : '本地离线'}</span>
+              </div>
+              <div class="ai-usage-big">
+                <span class="ai-usage-num">${vTotal}</span>
+                <span class="ai-usage-unit">次 · ${formatDurationShort(u.voice_audio_ms)}</span>
+              </div>
+              <div class="ai-usage-bar" aria-hidden="true">
+                ${localPct > 0 ? `<span class="ai-usage-bar-a" style="width:${localPct}%"></span>` : ''}
+                ${cloudPct > 0 ? `<span class="ai-usage-bar-b" style="width:${cloudPct}%"></span>` : ''}
+              </div>
+              <div class="ai-usage-meta">
+                <span class="ai-usage-dot a"><i></i>本地 ${u.voice_local_calls || 0}</span>
+                <span class="ai-usage-dot b"><i></i>云端 ${u.voice_cloud_calls || 0}</span>
+                ${u.voice_avg_ms ? `<span>${u.voice_avg_ms} ms</span>` : ''}
               </div>
             </div>
           </div>
+        </div>
+      </div>
 
-          <div class="setting-row" data-demo="voice_selection_rewrite">
-            <div class="row-title">选中文字语音改写</div>
-            <div class="row-right">
-              <button class="switch ${selRewrite ? 'on' : ''}" data-toggle="voice_selection_rewrite" aria-label="选中文字语音改写"></button>
-            </div>
-          </div>
-          ` : ''}
-
-          <div class="setting-row" data-demo="voice_lookup">
-            <div class="row-title">划词翻译</div>
-            <div class="row-right" style="gap:10px">
-              <span class="kbd-group" aria-hidden="true"><kbd>右 Alt</kbd><span class="kbd-plus">+</span><kbd>回车</kbd></span>
-              <button class="switch ${lookupEnabled ? 'on' : ''}" data-toggle="voice_lookup_enabled" aria-label="划词翻译"></button>
-            </div>
-          </div>
-
-          <div class="setting-row" data-demo="voice_translate">
-            <div class="row-title">语音翻译目标语言</div>
-            <div class="row-right" style="gap:10px">
-              <span class="kbd-group" aria-hidden="true"><kbd>右 Alt</kbd><span class="kbd-plus">+</span><kbd>空格</kbd></span>
-              <div class="dropdown-wrap" id="voiceTransDropWrap">
-                <button type="button" class="select-trigger" id="btnVoiceTransDrop" aria-haspopup="listbox" aria-expanded="${state.voiceTransOpen ? 'true' : 'false'}">
-                  <span>${voiceTranslateLangName(transTarget)}</span>
-                  ${chevSvg}
-                </button>
-                <div class="dropdown-menu ${state.voiceTransOpen ? 'open' : ''}" id="voiceTransMenu" role="listbox">
-                  ${VOICE_TRANSLATE_LANGS.map(it => `
-                    <button type="button" class="dropdown-item ${transTarget === it.key ? 'selected' : ''}" data-voice-trans="${it.key}">
-                      <span>${it.name}</span>
-                      ${transTarget === it.key ? checkSvg : ''}
-                    </button>
-                  `).join('')}
-                </div>
-              </div>
-            </div>
-          </div>
-
+      <div class="section-group">
+        <div class="section-label"><span>文字 AI</span></div>
+        <div class="card">
           <div class="setting-row clickable" id="btnToggleVoiceAiCfg">
             <div class="row-title">模型接口</div>
             <div class="row-right" style="gap:8px">
@@ -7943,7 +8121,7 @@
               <div class="voice-field">
                 <div class="voice-field-label">
                   <span>API Key</span>
-                  ${v.has_llm_api_key ? '<span class="voice-badge ok">已保存</span>' : '<span class="voice-badge warn">未配置</span>'}
+                  ${v.has_llm_api_key ? '<span class="voice-badge ok">已保存</span>' : (aiIsLocal ? '<span class="voice-badge ok">本地免密</span>' : '<span class="voice-badge warn">未配置</span>')}
                 </div>
                 <div class="voice-input-row">
                   <div class="voice-key-wrap ${v.has_llm_api_key ? 'has-clear' : ''}">
@@ -7957,14 +8135,220 @@
 
               <div class="voice-field">
                 <span class="voice-field-label">自定义提示词</span>
-                <textarea class="voice-textarea" id="voiceAiPrompt" placeholder="可选，如：术语保留英文">${escapeHtml(p.voice_ai_custom_prompt || '')}</textarea>
+                <textarea class="voice-textarea" id="voiceAiPrompt" placeholder="可选">${escapeHtml(p.voice_ai_custom_prompt || '')}</textarea>
               </div>
             </div>
           </div>
           ` : ''}
+
+          <div class="setting-row" data-demo="voice_ai_polish">
+            <div class="row-title">口述润色</div>
+            <div class="row-right">
+              <button class="switch ${aiPolish ? 'on' : ''}" data-toggle="voice_ai_polish" aria-label="口述润色"></button>
+            </div>
+          </div>
+
+          ${aiPolish ? `
+          <div class="setting-row">
+            <div class="row-title">润色风格</div>
+            <div class="row-right">
+              <div class="dropdown-wrap" id="voiceStyleDropWrap">
+                <button type="button" class="select-trigger" id="btnVoiceStyleDrop" aria-haspopup="listbox" aria-expanded="${state.voiceStyleOpen ? 'true' : 'false'}">
+                  <span>${voiceAiStyleName(aiStyle)}</span>
+                  ${chevSvg}
+                </button>
+                <div class="dropdown-menu ${state.voiceStyleOpen ? 'open' : ''}" id="voiceStyleMenu" role="listbox">
+                  ${VOICE_AI_STYLES.map(it => `
+                    <button type="button" class="dropdown-item ${aiStyle === it.key ? 'selected' : ''}" data-voice-style="${it.key}">
+                      <span>${it.name}</span>
+                      ${aiStyle === it.key ? checkSvg : ''}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="voice_selection_rewrite">
+            <div class="row-title">选区语音改写</div>
+            <div class="row-right">
+              <button class="switch ${selRewrite ? 'on' : ''}" data-toggle="voice_selection_rewrite" aria-label="选区语音改写"></button>
+            </div>
+          </div>
+          ` : ''}
+
+          <div class="setting-row" data-demo="voice_translate">
+            <div class="row-title">
+              <span>边打边译与语音翻译</span>
+              <span class="inline-demo">v</span>
+            </div>
+            <div class="row-right" style="gap:10px">
+              <span class="kbd-group" aria-hidden="true"><kbd>右 Alt</kbd><span class="kbd-plus">+</span><kbd>空格</kbd></span>
+              <div class="dropdown-wrap" id="voiceTransDropWrap">
+                <button type="button" class="select-trigger" id="btnVoiceTransDrop" aria-haspopup="listbox" aria-expanded="${state.voiceTransOpen ? 'true' : 'false'}">
+                  <span>${voiceTranslateLangName(transTarget)}</span>
+                  ${chevSvg}
+                </button>
+                <div class="dropdown-menu ${state.voiceTransOpen ? 'open' : ''}" id="voiceTransMenu" role="listbox">
+                  ${VOICE_TRANSLATE_LANGS.map(it => `
+                    <button type="button" class="dropdown-item ${transTarget === it.key ? 'selected' : ''}" data-voice-trans="${it.key}">
+                      <span>${it.name}</span>
+                      ${transTarget === it.key ? checkSvg : ''}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="voice_lookup">
+            <div class="row-title">划词翻译</div>
+            <div class="row-right" style="gap:10px">
+              <span class="kbd-group" aria-hidden="true"><kbd>右 Alt</kbd><span class="kbd-plus">+</span><kbd>回车</kbd></span>
+              <button class="switch ${lookupEnabled ? 'on' : ''}" data-toggle="voice_lookup_enabled" aria-label="划词翻译"></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-group">
+        <div class="section-label"><span>语音 AI</span></div>
+        <div class="card">
+          <div class="setting-row" data-demo="voice_engine">
+            <div class="row-title">识别方式</div>
+            <div class="row-right" style="gap:8px">
+              ${!isCloud && v.model_installed === false ? `
+                <button type="button" class="btn btn-primary" id="btnDownloadVoice" aria-live="polite"
+                  ${state.voiceDownload ? 'disabled' : ''}>${state.voiceDownload || '下载 · 131 MB'}</button>
+              ` : ''}
+              <div class="segmented" role="radiogroup" aria-label="语音识别方式">
+                <button class="seg-btn ${!isCloud ? 'active' : ''}" data-voice-engine="local">本地</button>
+                <button class="seg-btn ${isCloud ? 'active' : ''}" data-voice-engine="cloud">云端 API</button>
+              </div>
+            </div>
+          </div>
+
+          ${isCloud ? `
+          <div class="voice-subpanel">
+            <div class="setting-row">
+              <div class="row-title">服务商</div>
+              <div class="row-right">
+                <div class="segmented" role="radiogroup" aria-label="云端语音服务商">
+                  ${VOICE_CLOUD_PRESETS.map(pr => `
+                    <button type="button" class="seg-btn ${activePreset && activePreset.id === pr.id ? 'active' : ''}" data-voice-preset="${pr.id}">${pr.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="voice-form-body">
+              <div class="voice-form-grid">
+                <div class="voice-field">
+                  <span class="voice-field-label">API 地址</span>
+                  <input class="voice-input" id="voiceCloudUrl" type="text" value="${escapeHtml(p.voice_cloud_base_url || 'https://api.openai.com/v1')}" placeholder="https://api.openai.com/v1" spellcheck="false" />
+                </div>
+                <div class="voice-field">
+                  <span class="voice-field-label">模型</span>
+                  <input class="voice-input" id="voiceCloudModel" type="text" value="${escapeHtml(p.voice_cloud_model || 'whisper-1')}" placeholder="whisper-1" spellcheck="false" />
+                </div>
+              </div>
+
+              <div class="voice-field">
+                <div class="voice-field-label">
+                  <span>API Key</span>
+                  <span class="voice-field-status">
+                    ${state.voiceTestState ? `<span class="voice-test-msg ${state.voiceTestState.ok ? 'ok' : 'err'}">${escapeHtml(state.voiceTestState.msg)}</span>` : ''}
+                    ${v.has_cloud_api_key ? '<span class="voice-badge ok">已保存</span>' : '<span class="voice-badge warn">未配置</span>'}
+                  </span>
+                </div>
+                <div class="voice-input-row">
+                  <div class="voice-key-wrap ${v.has_cloud_api_key ? 'has-clear' : ''}">
+                    <input class="voice-input" id="voiceCloudKey" type="password" value="" placeholder="${v.has_cloud_api_key ? '输入新密钥覆盖' : 'sk-...'}" autocomplete="off" />
+                    ${v.has_cloud_api_key ? `<button type="button" class="voice-key-clear" id="btnClearVoiceKey" title="清除密钥" aria-label="清除密钥">${clearSvg}</button>` : ''}
+                  </div>
+                  <button type="button" class="btn" id="btnTestVoiceCloud" ${state.voiceTesting ? 'disabled' : ''}>${state.voiceTesting ? '测试中…' : '测试'}</button>
+                  <button type="button" class="btn btn-primary" id="btnSaveVoiceKey">保存</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="row-title">异常时切回本地</div>
+              <div class="row-right">
+                <button class="switch ${p.voice_cloud_fallback_local !== false ? 'on' : ''}" data-toggle="voice_cloud_fallback_local" aria-label="异常时切回本地"></button>
+              </div>
+            </div>
+          </div>
           ` : ''}
         </div>
       </div>
+
+      <div class="section-group">
+        <div class="section-label"><span>打字与排序优化</span></div>
+        <div class="card">
+          <div class="setting-row" data-demo="neural_rerank">
+            <div class="row-title">语义上下文重排</div>
+            <div class="row-right" style="gap:8px">
+              ${neuralOn && neuralMs > 0 ? `<span class="count-tag accent">${neuralMs.toFixed(1)} ms</span>` : ''}
+              <button class="switch ${neuralOn ? 'on' : ''}" data-toggle="enable_neural_rerank" aria-label="语义上下文重排"></button>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="local_learning">
+            <div class="row-title">
+              <span>本地个性化重排</span>
+              <span class="beta-badge">Beta</span>
+            </div>
+            <div class="row-right" style="gap:8px">
+              <span class="count-tag" id="localLearningStatus" aria-live="polite" style="display:none;"></span>
+              <button class="btn" id="btnResetPersonalRanker" type="button" style="height:26px;padding:0 10px;font-size:12px;">重置</button>
+              <button class="switch ${p.enable_local_learning ? 'on' : ''}" data-toggle="enable_local_learning" aria-label="本地个性化重排"></button>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="auto_adapt">
+            <div class="row-title">智能调频</div>
+            <div class="row-right" style="gap:8px">
+              <button class="btn" id="btnResetAutoAdapt" type="button" style="height:26px;padding:0 10px;font-size:12px;">重置</button>
+              <button class="switch ${p.enable_auto_adapt !== false ? 'on' : ''}" data-toggle="enable_auto_adapt" aria-label="智能调频"></button>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="backspace_revert">
+            <div class="row-title">误选退格自动降权</div>
+            <div class="row-right">
+              <button class="switch ${p.enable_backspace_revert !== false ? 'on' : ''}" data-toggle="enable_backspace_revert" aria-label="误选退格自动降权"></button>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="typo">
+            <div class="row-title">智能拼写纠错</div>
+            <div class="row-right">
+              <div class="segmented" role="radiogroup" aria-label="智能拼写纠错强度">
+                <button class="seg-btn ${p.typo_level === 'off' ? 'active' : ''}" data-typo-level="off">关闭</button>
+                <button class="seg-btn ${p.typo_level === 'standard' || !p.typo_level ? 'active' : ''}" data-typo-level="standard">标准</button>
+                <button class="seg-btn ${p.typo_level === 'strong' ? 'active' : ''}" data-typo-level="strong">强力</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="mixed_english">
+            <div class="row-title">中英混输候选</div>
+            <div class="row-right">
+              <button class="switch ${p.enable_mixed_english !== false ? 'on' : ''}" data-toggle="enable_mixed_english" aria-label="中英混输候选"></button>
+            </div>
+          </div>
+
+          <div class="setting-row" data-demo="translate">
+            <div class="row-title">
+              <span>离线词典翻译</span>
+              <span class="inline-demo">fy</span>
+            </div>
+            <div class="row-right">
+              <button class="switch ${Boolean(p.enable_offline_translate) ? 'on' : ''}" data-toggle="enable_offline_translate" aria-label="离线词典翻译"></button>
+            </div>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -8903,12 +9287,6 @@
       <div class="section-group">
         <div class="section-label"><span>数据与迁移</span></div>
         <div class="card">
-          <div class="setting-row" data-demo="neural_rerank">
-            <div class="row-title">离线神经候选重排</div>
-            <div class="row-right">
-              <button class="switch ${neuralOn ? 'on' : ''}" data-toggle="enable_neural_rerank" aria-label="离线神经候选重排"></button>
-            </div>
-          </div>
           <div class="setting-row">
             <div class="row-title">
               <span>导入外部词库</span>
@@ -9306,16 +9684,18 @@
       { tab: 'input', kw: '拼音 全拼 双拼 音形 小鹤 小鹤音形 自然码 微软 五笔 86 98 新世纪 06 仓颉 三代 五代 六代 方案', title: '输入方案', desc: schemeDisplayName(p.shuangpin), action: 'goto', target: 'input' },
       { tab: 'input', kw: '五笔 仓颉 拼音 混输 反查 编码', title: '形码拼音混输', desc: 'wubi → 五笔 · ggtt / ming → 仓颉 · 日月 ab', toggle: 'wubi_pinyin_mix' },
       { tab: 'input', kw: '五笔 仓颉 四码 五码 自动上屏 顶字 万能 z键', title: '满码唯一自动上屏', desc: '五笔四码或仓颉五码无重码时自动上屏', toggle: 'wubi_auto_commit_unique' },
-      { tab: 'input', kw: '智能拼写 纠错 容错 漏键 误触 强力 标准 typo', title: '智能拼写纠错强度', desc: p.typo_level === 'off' ? '已关闭' : (p.typo_level === 'strong' ? '强力纠错' : '标准纠错'), action: 'goto', target: 'input' },
-      { tab: 'input', kw: '纠错拼音 提示 读音 标注', title: '纠错拼音提示', desc: '触发纠错时在候选项旁标注读音', toggle: 'show_correction_pinyin' },
-      { tab: 'input', kw: '中英 混输 英文 单词 vscode B站', title: '中英混输候选', desc: '拼音输入时自动召回常用英文词与中英混合词', toggle: 'enable_mixed_english' },
+      { tab: 'ai', kw: 'ai 智能 token 用量 统计 润色 翻译 边打边译 划词 大模型 deepseek ollama 语音云端 排序 重排 上下文', title: 'AI 智能（文字 AI / 语音 AI / Token 用量）', desc: '', action: 'goto', target: 'ai' },
+      { tab: 'ai', kw: '语义 上下文 神经 重排 排序 优化', title: '语义上下文重排', desc: '', toggle: 'enable_neural_rerank' },
+      { tab: 'ai', kw: '智能拼写 纠错 容错 漏键 误触 强力 标准 typo', title: '智能拼写纠错强度', desc: p.typo_level === 'off' ? '已关闭' : (p.typo_level === 'strong' ? '强力纠错' : '标准纠错'), action: 'goto', target: 'ai' },
+      { tab: 'input', kw: '纠错拼音 提示 读音 标注', title: '纠错拼音提示', desc: '', toggle: 'show_correction_pinyin' },
+      { tab: 'ai', kw: '中英 混输 英文 单词 vscode B站', title: '中英混输候选', desc: '', toggle: 'enable_mixed_english' },
       { tab: 'input', kw: '表情 颜文字 emoji 推荐 联想', title: '表情和颜文字推荐', desc: emojiHintSummary(p), action: 'modal-emoji' },
       { tab: 'input', kw: '模糊音 模糊拼音 平翘舌 前后鼻音 zh ch sh ang eng ing', title: '模糊拼音', desc: p.fuzzy_enabled ? `已开 ${fuzzyEnabledCount()} 项` : '已关闭', action: 'modal-fuzzy' },
-      { tab: 'input', kw: '误选 退格 回撤 降权 词频 自动学习', title: '误选退格自动降权', desc: '上屏后立刻退格删光时自动扣回错误学习权重', toggle: 'enable_backspace_revert' },
-      { tab: 'input', kw: '个人自适应调节 个人 自适应 自动调节 习惯 负反馈 离线 智能调频', title: '智能调频', desc: '离线根据选词与跳过反馈自动调节排序', toggle: 'enable_auto_adapt' },
-      { tab: 'input', kw: '个人 本地 学习 重排 排序 选词 模型 lightgbm', title: '本地个性化重排', desc: '仅保存数值特征，闲时在本机训练', toggle: 'enable_local_learning' },
-      { tab: 'input', kw: '日期 时间 星期 rq sj sjian xq 快捷', title: '日期时间快捷输入', desc: '输入 rq / sj / xq 快速展开日期与时间', toggle: 'enable_datetime_shortcut' },
-      { tab: 'input', kw: '翻译 fy 离线 中译英 英译中 快捷翻译', title: '离线快捷翻译', desc: '输入 fyapple / fyxigua 纯离线中英互译', toggle: 'enable_offline_translate' },
+      { tab: 'ai', kw: '误选 退格 回撤 降权 词频 自动学习', title: '误选退格自动降权', desc: '', toggle: 'enable_backspace_revert' },
+      { tab: 'ai', kw: '个人自适应调节 个人 自适应 自动调节 习惯 负反馈 离线 智能调频', title: '智能调频', desc: '', toggle: 'enable_auto_adapt' },
+      { tab: 'ai', kw: '个人 本地 学习 重排 排序 选词 模型 lightgbm', title: '本地个性化重排', desc: '', toggle: 'enable_local_learning' },
+      { tab: 'input', kw: '日期 时间 星期 rq sj sjian xq 快捷', title: '日期时间快捷输入', desc: '', toggle: 'enable_datetime_shortcut' },
+      { tab: 'ai', kw: '翻译 fy 离线 中译英 英译中 快捷翻译', title: '离线词典翻译', desc: '', toggle: 'enable_offline_translate' },
       { tab: 'input', kw: 'v模式 计算器 人民币 大写 单位 换算 进制 v12', title: 'V 模式计算与换算', desc: 'v 开头支持四则运算、大写金额、单位与进制换算', toggle: 'enable_v_mode' },
       { tab: 'input', kw: 'u模式 拆字 生僻字 部件 umumu', title: 'U 模式拆字输入', desc: 'u 开头按字根拆字反查生僻字', toggle: 'enable_u_mode' },
       { tab: 'input', kw: '邮箱 网址 域名 扩展名 智能补全 @ https', title: '邮箱网址智能补全', desc: '输入 @ / https: / . 后自动补全邮箱域名与常见后缀', toggle: 'enable_smart_format' },
@@ -9943,6 +10323,38 @@
       };
     });
 
+    // AI 用量范围切换 & 一键清空 & 跨页直达 AI 智能
+    root.querySelectorAll('[data-ai-range]').forEach(btn => {
+      btn.onclick = () => {
+        state.aiUsageRange = btn.dataset.aiRange || 'today';
+        render();
+      };
+    });
+    const btnResetAiUsage = $('#btnResetAiUsage');
+    if (btnResetAiUsage) {
+      btnResetAiUsage.onclick = () => {
+        openConfirm('清空 AI 用量统计', '将清空本地记录的 Token 与调用次数统计，不影响接口配置与密钥。', '清空', async () => {
+          const res = await rpc('ai_usage_reset', {});
+          if (res && res.ok && res.data) {
+            state.data.ai_usage = res.data;
+            showToast('已清空 AI 用量统计');
+            render();
+          }
+        });
+      };
+    }
+    const gotoAi = () => {
+      state.search = '';
+      state.tab = 'ai';
+      render();
+      const body = $('#contentBody');
+      if (body) body.scrollTop = 0;
+    };
+    const btnGotoAi = $('#btnGotoAiTab');
+    if (btnGotoAi) btnGotoAi.onclick = gotoAi;
+    const btnGotoAiFromInput = $('#btnGotoAiFromInput');
+    if (btnGotoAiFromInput) btnGotoAiFromInput.onclick = gotoAi;
+
     // 展开/收起 AI 模型配置面板
     const btnToggleAiCfg = $('#btnToggleVoiceAiCfg');
     if (btnToggleAiCfg) {
@@ -9951,7 +10363,7 @@
         const v = state.data.voice || {};
         const aiIsLocal = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test((p.voice_ai_base_url || '').trim());
         const aiReady = Boolean(v.has_llm_api_key) || aiIsLocal;
-        const cur = state.voiceAiConfigOpen !== undefined ? state.voiceAiConfigOpen : (Boolean(p.voice_ai_polish) && !aiReady);
+        const cur = state.voiceAiConfigOpen !== undefined ? state.voiceAiConfigOpen : !aiReady;
         state.voiceAiConfigOpen = !cur;
         render();
       };
@@ -11784,6 +12196,8 @@
       html = renderInputTab();
     } else if (state.tab === 'voice') {
       html = renderVoiceTab();
+    } else if (state.tab === 'ai') {
+      html = renderAiTab();
     } else if (state.tab === 'snippets') {
       html = renderSnippetsTab();
     } else if (state.tab === 'appearance') {

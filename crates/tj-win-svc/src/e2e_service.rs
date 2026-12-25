@@ -122,8 +122,54 @@ fn test_live_win_svc_ipc_end_to_end() {
     assert_eq!(commit.commit_text.as_deref(), Some("今天天气不错"));
     assert!(!commit.is_composing);
 
-    // 4. 直接输入和从菜单按空格进入计算器都要保留首位数字。
-    for (input, expected) in [("v 123+456", "579"), ("v123+456", "579"), ("v1123+456", "1579")] {
+    // 4. 直接输入和从菜单选「计算」(idx 5) 按空格进入计算器都要保留首位数字。
+    {
+        let r = client
+            .call(&IpcRequest::HandleChar {
+                session_id: sid,
+                ch: 'v',
+                shift_held: false,
+                caret,
+                host_hwnd: 0,
+            })
+            .expect("V-mode menu failed");
+        assert_eq!(r.kind, OutcomeKind::Consumed);
+        for action in [SpecialAction::Down, SpecialAction::Down, SpecialAction::Right] {
+            let nav = client
+                .call(&IpcRequest::HandleSpecial {
+                    session_id: sid,
+                    action,
+                    caret,
+                    host_hwnd: 0,
+                })
+                .expect("V-mode nav failed");
+            assert_eq!(nav.kind, OutcomeKind::Consumed);
+        }
+        for ch in " 123+456".chars() {
+            let r = client
+                .call(&IpcRequest::HandleChar {
+                    session_id: sid,
+                    ch,
+                    shift_held: false,
+                    caret,
+                    host_hwnd: 0,
+                })
+                .expect("V-mode char failed");
+            assert_eq!(r.kind, OutcomeKind::Consumed);
+        }
+        let result = client
+            .call(&IpcRequest::HandleChar {
+                session_id: sid,
+                ch: ' ',
+                shift_held: false,
+                caret,
+                host_hwnd: 0,
+            })
+            .expect("V-mode commit failed");
+        assert_eq!(result.kind, OutcomeKind::Commit);
+        assert_eq!(result.commit_text.as_deref(), Some("579"));
+    }
+    for (input, expected) in [("v123+456", "579"), ("v1123+456", "1579")] {
         for ch in input.chars() {
             let r = client
                 .call(&IpcRequest::HandleChar {

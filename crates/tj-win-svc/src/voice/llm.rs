@@ -182,7 +182,7 @@ pub fn polish_dictation(
          4. 严禁回答、解释、扩写或添加任何前后缀说明，只输出整理后的最终文本。\n\
          风格要求：{style_rule}{vocab_block}{custom_block}"
     );
-    call_chat_completion(cfg, &system, raw_text, 0.2, 10_000)
+    call_chat_completion(cfg, "polish", &system, raw_text, 0.2, 10_000)
 }
 
 /// 2. 语音翻译（先去口癖与改口，再直接输出地道目标语言）
@@ -198,7 +198,7 @@ pub fn translate_speech(
         "你是桐家输入法的实时语音翻译助手。请先清理语音草稿中的语气词、重复与中途改口，再将其直接翻译为自然、地道的{lang_name}。\n\
          要求：只输出最终译文，不要包含原文、解释、引号或任何额外说明。{vocab_block}"
     );
-    call_chat_completion(cfg, &system, raw_text, 0.2, 12_000)
+    call_chat_completion(cfg, "voice_translate", &system, raw_text, 0.2, 12_000)
 }
 
 /// 3. 选区语音改写（选中任意文本 + 语音指令 → 原地改写/润色/翻译/摘要）
@@ -214,7 +214,7 @@ pub fn rewrite_selection(
          请严格按指令处理原文，只输出最终可直接替换原文的文本，不要输出任何解释、标题或代码块围栏。{vocab_block}"
     );
     let user = format!("【选中原文】\n{selected_text}\n\n【语音指令】\n{voice_instruction}");
-    call_chat_completion(cfg, &system, &user, 0.25, 14_000)
+    call_chat_completion(cfg, "rewrite", &system, &user, 0.25, 14_000)
 }
 
 /// 4. 划词翻译（自动双向互译：原文已是目标语时自动互译中/英），返回 `(译文, 实际目标语言标签)`。
@@ -237,14 +237,62 @@ pub fn lookup_translate(
         "你是精准简洁的划词翻译助手。请将用户选中的内容准确、自然地翻译为{lang_name}。\n\
          若是单个词或短语，给出核心释义即可；若是句子或段落，保留原有格式与术语。只输出译文，不加任何前缀。"
     );
-    let translated = call_chat_completion(cfg, &system, selected_text, 0.15, 12_000)?;
+    let translated = call_chat_completion(cfg, "lookup", &system, selected_text, 0.15, 12_000)?;
     Ok((translated, lang_name))
+}
+
+/// 目标翻译语言短标签（供紧凑候选条/语种胶囊显示）
+pub fn short_lang_label(code: &str) -> &'static str {
+    match code.trim().to_ascii_lowercase().as_str() {
+        "auto" | "" => "自动",
+        "en" => "英",
+        "zh" => "中",
+        "ja" => "日",
+        "ko" => "韩",
+        "fr" => "法",
+        "de" => "德",
+        "es" => "西",
+        "ru" => "俄",
+        "zh-tw" => "繁",
+        _ => "英",
+    }
+}
+
+/// 根据原文与用户选择的目标语解析实际目标语代码（`auto` 时自动中↔英双向互译）
+pub fn resolve_inline_target_code<'a>(text: &str, preferred_target: &'a str) -> &'a str {
+    let pref = preferred_target.trim();
+    if pref.is_empty() || pref.eq_ignore_ascii_case("auto") {
+        if is_mostly_chinese(text) {
+            "en"
+        } else {
+            "zh"
+        }
+    } else {
+        pref
+    }
+}
+
+/// 5. 输入法内「边打边译」（单句/多语种轻量直译，仅返回可直接上屏的译文与目标语短标签）。
+pub fn inline_translate(
+    cfg: &LlmConfig,
+    text: &str,
+    preferred_target: &str,
+) -> Result<(String, &'static str), String> {
+    let actual_code = resolve_inline_target_code(text, preferred_target);
+    let lang_name = target_lang_label(actual_code);
+    let system = format!(
+        "你是输入法实时边打边译助手。请将用户输入准确、自然地翻译为{lang_name}。\n\
+         要求：只输出最终可直接发送的译文，不要包含原文、解释、引号或任何前后缀；保持原句口语或书面语气与末尾标点风格。"
+    );
+    let translated = call_chat_completion(cfg, "inline_translate", &system, text, 0.15, 10_000)?;
+    Ok((translated, short_lang_label(actual_code)))
 }
 
 /// 设置页「测试 AI 连接」
 pub fn test_llm_connection(cfg: &LlmConfig) -> Result<String, String> {
     let out = call_chat_completion(
         cfg,
+        "test",
         "Reply with OK only.",
         "ping",
         0.0,
@@ -272,6 +320,17 @@ struct ChatReq<'a> {
 struct ChatResp {
     choices: Option<Vec<ChatChoice>>,
     error: Option<ChatErr>,
+    usage: Option<ChatUsage>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct ChatUsage {
+    #[serde(default)]
+    pub prompt_tokens: u64,
+    #[serde(default)]
+    pub completion_tokens: u64,
+    #[serde(default)]
+    pub total_tokens: u64,
 }
 
 #[derive(Deserialize)]
@@ -289,8 +348,22 @@ struct ChatErr {
     message: Option<String>,
 }
 
+fn estimate_tokens(text: &str) -> u64 {
+    let mut cjk = 0u64;
+    let mut other = 0u64;
+    for ch in text.chars() {
+        if ('\u{4E00}'..='\u{9FFF}').contains(&ch) || ('\u{3000}'..='\u{30FF}').contains(&ch) {
+            cjk += 1;
+        } else if !ch.is_whitespace() {
+            other += 1;
+        }
+    }
+    ((cjk * 3).div_ceil(2) + other.div_ceil(4)).max(1)
+}
+
 fn call_chat_completion(
     cfg: &LlmConfig,
+    scene: &'static str,
     system_prompt: &str,
     user_text: &str,
     temperature: f32,
@@ -327,12 +400,43 @@ fn call_chat_completion(
         headers.push_str(&format!("Authorization: Bearer {key}\r\n"));
     }
 
+    let started = std::time::Instant::now();
     let (status, resp_bytes) = winhttp_post(&url, &headers, &body, timeout_ms)?;
-    parse_chat_response(status, &resp_bytes)
+    let (text, usage_opt) = parse_chat_response_with_usage(status, &resp_bytes)?;
+    if scene != "test" {
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let (prompt_tok, comp_tok, estimated) = match usage_opt {
+            Some(u) if u.prompt_tokens > 0 || u.completion_tokens > 0 || u.total_tokens > 0 => {
+                let p = u.prompt_tokens;
+                let c = if u.completion_tokens > 0 {
+                    u.completion_tokens
+                } else {
+                    u.total_tokens.saturating_sub(p)
+                };
+                (p, c, false)
+            }
+            _ => (
+                estimate_tokens(system_prompt) + estimate_tokens(user_text),
+                estimate_tokens(&text),
+                true,
+            ),
+        };
+        crate::record_text_ai_usage(scene, prompt_tok, comp_tok, estimated, elapsed_ms);
+    }
+    Ok(text)
 }
 
 /// 解析 OpenAI 兼容响应并剥离推理模型可能附带的 `<think>...</think>` 思考块。
+#[cfg(test)]
 pub fn parse_chat_response(status: u32, body: &[u8]) -> Result<String, String> {
+    parse_chat_response_with_usage(status, body).map(|(text, _)| text)
+}
+
+/// 解析 OpenAI 兼容响应正文及可选 Token 用量（`usage`）。
+pub fn parse_chat_response_with_usage(
+    status: u32,
+    body: &[u8],
+) -> Result<(String, Option<ChatUsage>), String> {
     let raw = String::from_utf8_lossy(body);
     let parsed: Result<ChatResp, _> = serde_json::from_slice(body);
     if !(200..300).contains(&status) {
@@ -345,13 +449,14 @@ pub fn parse_chat_response(status: u32, body: &[u8]) -> Result<String, String> {
         return Err(format!("AI 接口返回 HTTP {status}：{snippet}"));
     }
     let resp = parsed.map_err(|e| format!("解析 AI 返回失败：{e}"))?;
+    let usage = resp.usage;
     let content = resp
         .choices
         .and_then(|mut c| c.drain(..).next())
         .and_then(|c| c.message)
         .and_then(|m| m.content)
         .unwrap_or_default();
-    Ok(strip_think_tags(&content).trim().to_string())
+    Ok((strip_think_tags(&content).trim().to_string(), usage))
 }
 
 fn strip_think_tags(s: &str) -> String {
@@ -403,5 +508,28 @@ mod tests {
     fn detects_chinese_majority_for_bidirectional_lookup() {
         assert!(is_mostly_chinese("这是一个测试句子"));
         assert!(!is_mostly_chinese("This is an English paragraph with API"));
+    }
+
+    #[test]
+    fn resolves_inline_target_lang_and_short_labels() {
+        assert_eq!(resolve_inline_target_code("明天下午开会", "auto"), "en");
+        assert_eq!(resolve_inline_target_code("see you tomorrow", "auto"), "zh");
+        assert_eq!(resolve_inline_target_code("明天见", "ja"), "ja");
+        assert_eq!(short_lang_label("auto"), "自动");
+        assert_eq!(short_lang_label("en"), "英");
+        assert_eq!(short_lang_label("zh"), "中");
+        assert_eq!(short_lang_label("ja"), "日");
+        assert_eq!(short_lang_label("zh-tw"), "繁");
+    }
+
+    #[test]
+    fn parses_usage_tokens_from_chat_response() {
+        let json = r#"{"choices":[{"message":{"content":"Hello"}}],"usage":{"prompt_tokens":42,"completion_tokens":8,"total_tokens":50}}"#.as_bytes();
+        let (text, usage) = parse_chat_response_with_usage(200, json).unwrap();
+        assert_eq!(text, "Hello");
+        let u = usage.unwrap();
+        assert_eq!(u.prompt_tokens, 42);
+        assert_eq!(u.completion_tokens, 8);
+        assert_eq!(u.total_tokens, 50);
     }
 }

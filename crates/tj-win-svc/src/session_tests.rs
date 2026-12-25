@@ -170,6 +170,8 @@ pub(super) fn test_core() -> Option<Arc<ServiceCore>> {
         last_userdb_domain: AtomicU8::new(u8::MAX),
         clip_tx: OnceLock::new(),
         slow_reranker: OnceLock::new(),
+        translate_worker: OnceLock::new(),
+        translate_last_lang: Mutex::new(String::new()),
         learning: learning::Learning::default(),
         prefs_path: PathBuf::new(),
         app_modes_path: PathBuf::new(),
@@ -178,6 +180,7 @@ pub(super) fn test_core() -> Option<Arc<ServiceCore>> {
         clipboard_meta_path: PathBuf::new(),
         clipboard_images_dir: PathBuf::new(),
         typing_stats: typing_stats::TypingStatsStore::load(None),
+        ai_usage: ai_usage::AiUsageStore::load(None),
         fg_tracker: Mutex::default(),
         traditional_mode: AtomicBool::new(false),
         auto_space: AtomicBool::new(false),
@@ -792,7 +795,7 @@ fn pair_picker_keyboard_mouse_and_literal_commits() {
 fn picker_paging_keys_consume_at_bounds_without_leaking_chars() {
     let Some(core) = test_core() else { return };
     let sid = 8801u64;
-    // 工具菜单向下一行进入常用语，数字键留给计算器。
+    // 工具菜单向下一行再向右进入常用语（idx 3），数字键留给计算器。
     for ch in ['v', ' '] {
         let r = core.handle_request(IpcRequest::HandleChar {
             session_id: sid,
@@ -803,13 +806,15 @@ fn picker_paging_keys_consume_at_bounds_without_leaking_chars() {
         });
         assert_eq!(r.kind, OutcomeKind::Consumed);
         if ch == 'v' {
-            let down = core.handle_request(IpcRequest::HandleSpecial {
-                session_id: sid,
-                action: SpecialAction::Down,
-                caret: None,
-                host_hwnd: 0,
-            });
-            assert_eq!(down.kind, OutcomeKind::Consumed);
+            for action in [SpecialAction::Down, SpecialAction::Right] {
+                let nav = core.handle_request(IpcRequest::HandleSpecial {
+                    session_id: sid,
+                    action,
+                    caret: None,
+                    host_hwnd: 0,
+                });
+                assert_eq!(nav.kind, OutcomeKind::Consumed);
+            }
         }
     }
     assert!(core.sessions.lock().unwrap()[&sid].view == PopupView::SnippetPicker);
@@ -1153,4 +1158,224 @@ fn update_check_preference_survives_reopening_settings() {
     try_save_prefs(&path, &p).unwrap();
     assert!(load_prefs(&path).auto_update);
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn v_mode_tools_menu_has_seven_items_and_remembers_column_for_settings_row() {
+    let Some(core) = test_core() else { return };
+    let sid = 9001u64;
+    let send_char = |ch: char| {
+        core.handle_request(IpcRequest::HandleChar {
+            session_id: sid,
+            ch,
+            shift_held: false,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+    let send_special = |action: SpecialAction| {
+        core.handle_request(IpcRequest::HandleSpecial {
+            session_id: sid,
+            action,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+
+    // 单按 v 弹出 7 项菜单，默认高亮 #0（翻译）
+    let r = send_char('v');
+    assert_eq!(r.kind, OutcomeKind::Consumed);
+    {
+        let map = core.sessions.lock().unwrap();
+        assert_eq!(map[&sid].view, PopupView::ToolsMenu);
+        assert_eq!(map[&sid].tool_selected, 0);
+    }
+
+    // 0 -> 右到 1 -> 下到 3 -> 下到 5 -> 下落入通栏设置 6 -> 上回到右列 5
+    send_special(SpecialAction::Right);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 1);
+    send_special(SpecialAction::Down);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 3);
+    send_special(SpecialAction::Down);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 5);
+    send_special(SpecialAction::Down);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 6);
+    send_special(SpecialAction::Up);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 5);
+
+    // 左到 4 -> 下落入通栏 6 -> 上回到左列 4 -> 左移自 6 落到 5
+    send_special(SpecialAction::Left);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 4);
+    send_special(SpecialAction::Down);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 6);
+    send_special(SpecialAction::Up);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 4);
+    send_special(SpecialAction::Down);
+    send_special(SpecialAction::Left);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].tool_selected, 5);
+
+    // 紧跟数字无缝退出菜单进入 V 模式计算
+    send_char('1');
+    send_char('2');
+    send_char('*');
+    send_char('3');
+    let map = core.sessions.lock().unwrap();
+    assert_eq!(map[&sid].view, PopupView::Compact);
+    assert_eq!(
+        map[&sid].session.candidates().first().map(|c| c.text.as_str()),
+        Some("36")
+    );
+}
+
+#[test]
+fn v_mode_inline_translate_end_to_end_pinyin_commit_and_exit() {
+    let Some(core) = test_core() else { return };
+    let sid = 9002u64;
+    let send_char = |ch: char| {
+        core.handle_request(IpcRequest::HandleChar {
+            session_id: sid,
+            ch,
+            shift_held: false,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+    let send_special = |action: SpecialAction| {
+        core.handle_request(IpcRequest::HandleSpecial {
+            session_id: sid,
+            action,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+
+    // v + Space 秒进边打边译，TSF 侧维持 is_composing=true 且不残留 preedit
+    send_char('v');
+    let enter_tr = send_char(' ');
+    assert_eq!(enter_tr.kind, OutcomeKind::Consumed);
+    assert!(enter_tr.is_composing);
+    assert!(enter_tr.preedit.is_empty());
+    assert_eq!(core.sessions.lock().unwrap()[&sid].view, PopupView::TranslateBar);
+
+    // 敲拼音并空格选词进入 source_text，绝不提前把中文上屏给宿主，也绝不污染 userdb
+    for ch in "jintiantianqizhenhao".chars() {
+        let r = send_char(ch);
+        assert_eq!(r.kind, OutcomeKind::Consumed);
+        assert!(r.is_composing);
+        assert!(r.preedit.is_empty());
+    }
+    let pick = send_char(' ');
+    assert_eq!(pick.kind, OutcomeKind::Consumed);
+    assert_eq!(core.userdb_dirty_gen.load(Ordering::Relaxed), 0);
+
+    let (src_snapshot, seq) = {
+        let map = core.sessions.lock().unwrap();
+        let st = &map[&sid].translate;
+        assert!(!st.source_text.is_empty());
+        assert_eq!(st.status, translate::TranslateStatus::Translating);
+        (st.source_text.clone(), st.seq)
+    };
+
+    // 过期 seq 回调必须被丢弃
+    core.apply_translate_result(translate::TranslateResponse {
+        session_id: sid,
+        seq: seq.wrapping_sub(1),
+        source_text: src_snapshot.clone(),
+        translated: Ok(("STALE".to_string(), "英".to_string())),
+    });
+    assert_eq!(
+        core.sessions.lock().unwrap()[&sid].translate.status,
+        translate::TranslateStatus::Translating
+    );
+
+    // 正常 seq 回调就绪后，按 Enter 上屏译文并保持连续翻译模式
+    core.apply_translate_result(translate::TranslateResponse {
+        session_id: sid,
+        seq,
+        source_text: src_snapshot,
+        translated: Ok(("The weather is really nice today.".to_string(), "英".to_string())),
+    });
+    let commit = send_special(SpecialAction::Enter);
+    assert_eq!(commit.kind, OutcomeKind::Commit);
+    assert_eq!(
+        commit.commit_text.as_deref(),
+        Some("The weather is really nice today.")
+    );
+    assert!(commit.literal_commit);
+    assert!(commit.is_composing);
+    assert_eq!(core.userdb_dirty_gen.load(Ordering::Relaxed), 0);
+    {
+        let map = core.sessions.lock().unwrap();
+        assert_eq!(map[&sid].view, PopupView::TranslateBar);
+        assert!(map[&sid].translate.source_text.is_empty());
+    }
+
+    // Tab 切语种并记忆；Esc 退出恢复普通态
+    send_special(SpecialAction::TabToggleExpand);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].translate.target_lang, "en");
+    let exit = send_special(SpecialAction::Escape);
+    assert_eq!(exit.kind, OutcomeKind::Consumed);
+    assert!(!exit.is_composing);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].view, PopupView::Compact);
+}
+
+#[test]
+fn v_mode_inline_translate_commit_on_ready_and_focus_lost_cleanup() {
+    let Some(core) = test_core() else { return };
+    let sid = 9003u64;
+    let send_char = |ch: char| {
+        core.handle_request(IpcRequest::HandleChar {
+            session_id: sid,
+            ch,
+            shift_held: false,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+    let send_special = |action: SpecialAction| {
+        core.handle_request(IpcRequest::HandleSpecial {
+            session_id: sid,
+            action,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+
+    // 进入翻译态并切英文模式输入整句
+    send_char('v');
+    send_char(' ');
+    send_special(SpecialAction::ShiftTap);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].view, PopupView::TranslateBar);
+    for ch in "see you tomorrow afternoon".chars() {
+        send_char(ch);
+    }
+
+    // 译文尚未返回就先按 Enter -> 标记 commit_on_ready，回调到达后通过 PollPendingCommit 上屏并留在翻译态
+    let wait_enter = send_special(SpecialAction::Enter);
+    assert_eq!(wait_enter.kind, OutcomeKind::Consumed);
+    let (src, seq) = {
+        let map = core.sessions.lock().unwrap();
+        let st = &map[&sid].translate;
+        assert!(st.commit_on_ready);
+        (st.source_text.clone(), st.seq)
+    };
+    core.apply_translate_result(translate::TranslateResponse {
+        session_id: sid,
+        seq,
+        source_text: src,
+        translated: Ok(("明天下午见".to_string(), "中".to_string())),
+    });
+    let polled = core.handle_request(IpcRequest::PollPendingCommit { session_id: sid });
+    assert_eq!(polled.kind, OutcomeKind::Commit);
+    assert_eq!(polled.commit_text.as_deref(), Some("明天下午见"));
+    assert!(polled.is_composing);
+
+    // 再次输入后失焦：必须立即退出翻译模式并清空内存原文
+    send_char('h');
+    send_char('i');
+    send_special(SpecialAction::FocusLost);
+    let map = core.sessions.lock().unwrap();
+    assert_eq!(map[&sid].view, PopupView::Compact);
+    assert!(map[&sid].translate.source_text.is_empty());
+    assert!(map[&sid].translate.translated.is_empty());
 }
