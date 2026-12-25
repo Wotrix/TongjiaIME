@@ -383,7 +383,46 @@ fn is_non_name_head_syllable(syl: &str) -> bool {
     )
 }
 
-/// 统一入口：为精确全拼输入按语言学形态生成高可信「姓氏+称呼」与「未收录 3 字素人姓名」。
+/// 排行前缀 + 亲属称谓映射（仅在称呼/人名语境下激活，绝不干扰无上文常规高频词如 打鼓/效益/而就）。
+const KINSHIP_RANKS: &[(&str, char)] = &[
+    ("da", '大'),
+    ("er", '二'),
+    ("san", '三'),
+    ("si", '四'),
+    ("wu", '五'),
+    ("xiao", '小'),
+    ("lao", '老'),
+];
+
+const KINSHIP_ROLES: &[(&str, char)] = &[
+    ("ge", '哥'),
+    ("jie", '姐'),
+    ("di", '弟'),
+    ("mei", '妹'),
+    ("shu", '叔'),
+    ("bo", '伯'),
+    ("gu", '姑'),
+    ("yi", '姨'),
+    ("jiu", '舅'),
+    ("ye", '爷'),
+    ("nai", '奶'),
+    ("sao", '嫂'),
+];
+
+/// 常见地理/建筑通名尾字：当主词典已收录以这些字结尾的 3 字真词（如 天河路 f=160）时，
+/// 3 字素人姓名合成必须主动退让，绝不生成假人名（如 田赫璐）反压真实地名/路名/站名。
+fn is_place_suffix_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '路' | '街' | '道' | '站' | '区' | '镇' | '村' | '县' | '市' | '省' | '桥' | '湾'
+            | '港' | '湖' | '山' | '河' | '江' | '海' | '岛' | '园' | '院' | '馆' | '校'
+            | '厂' | '场' | '城' | '门' | '口' | '厦' | '楼' | '亭' | '寺' | '庙' | '宫'
+            | '塔' | '岭' | '坡' | '坪' | '坝' | '塘' | '沟' | '庄' | '屯' | '堡' | '营'
+            | '关' | '峡' | '谷' | '峰' | '滩' | '洲'
+    )
+}
+
+/// 统一入口：为精确全拼输入按语言学形态生成高可信「姓氏+称呼」、「亲属排行称谓」与「未收录 3 字素人姓名」。
 /// - 仅在 `lattice.has_exact_full_cover` 且输入无非字母字符时运行，零额外延迟；
 /// - 严格遵循「不覆盖主词典已有高频常规普通词」及「向主词典真实 1-Edit 高频纠错词退让」原则。
 pub(crate) fn synthesize_for_exact_input(
@@ -509,11 +548,37 @@ pub(crate) fn synthesize_for_exact_input(
         return out;
     }
 
+    // 1c. 亲属排行称谓（大姑 / 二舅 / 小姨 / 三叔 / 二姐 / 老舅…）：
+    //     仅在明确人名/称呼语境（联系一下 / 找一下 / 问一下 / 发给…）下激活词频对齐与上文托底，
+    //     无上文时零侵入，不抢 打鼓/效益/而就 等高频常规词。
+    if in_name_ctx {
+        for &(rank_py, rank_ch) in KINSHIP_RANKS {
+            let Some(role_py) = clean.strip_prefix(rank_py) else {
+                continue;
+            };
+            if let Some(&(_, role_ch)) = KINSHIP_ROLES.iter().find(|&&(py, _)| py == role_py) {
+                let mut word = String::with_capacity(6);
+                word.push(rank_ch);
+                word.push(role_ch);
+                out.push(SynthesizedName {
+                    word,
+                    pinyin: format!("{rank_py}'{role_py}"),
+                    freq: 3_600,
+                    solo_floor: None,
+                    ctx_floor: Some(-4.2),
+                });
+                return out;
+            }
+        }
+    }
+
     // 2. 未收录 3 字素人姓名动态合成（如 zhouyichen -> 周亦辰/周奕辰、wangjunhao -> 王俊豪、zhangzixuan -> 张梓萱）
     //    严格退让与纯净度门禁：
     //    a) 无人名引导上文时，若已存在主词典 1-Edit 高频全覆盖纠错词（如 wangwanhui->往往会、baikemeng->宝可梦、
     //       dingnanya->东南亚、weihengjian->卫生间），直接退让，绝不以假素人名抢占纠错词；
-    //    b) 仅当无撇号、恰切为 3 音节、主词典无 freq >= 500 的 3 字整词、首音节为常见单姓（无上文限核心大姓）
+    //    b) 若主词典已收录真实地名/路名/站名（尾字为地理通名且 freq >= 80，如 天河路 f=160），
+    //       或已存在首字异于待合成姓氏的 3 字真词（freq >= 150），直接退让，严禁假人名压制真实词；
+    //    c) 仅当无撇号、恰切为 3 音节、主词典无 freq >= 500 的 3 字整词、首音节为常见单姓（无上文限核心大姓）
     //       且后两音节均命中高辨识现代起名用字时触发。
     if !in_name_ctx && has_high_freq_typo_cover {
         return out;
@@ -530,6 +595,22 @@ pub(crate) fn synthesize_for_exact_input(
     let surnames = single_surnames_for_syllable(syls[0]);
     if surnames.is_empty() {
         return out;
+    }
+    let sur = surnames[0];
+    if !in_name_ctx {
+        if let Some((start, count)) = dict.phrase_span(clean) {
+            for i in start..start.saturating_add(count) {
+                if let Some(h) = dict.phrase_entry_at(i) {
+                    if h.word.chars().count() == 3 {
+                        let ends_place = h.word.chars().last().is_some_and(is_place_suffix_char);
+                        let diff_head = h.word.chars().next().is_some_and(|c| c != sur);
+                        if (ends_place && h.freq >= 80) || (diff_head && h.freq >= 150) {
+                            return out;
+                        }
+                    }
+                }
+            }
+        }
     }
     let g1 = given_name_chars_for_syllable(syls[1]);
     let g2 = given_name_chars_for_syllable(syls[2]);
@@ -559,8 +640,6 @@ pub(crate) fn synthesize_for_exact_input(
         return out;
     }
 
-    let sur = surnames[0];
-    let seg_py = format!("{}'{}'{}", syls[0], syls[1], syls[2]);
     // 组合生成最多 3 个最自然的高频起名候选（避免与主词典已有条目重复）
     let mut combos: SmallVec<[(char, char, u32); 4]> = SmallVec::new();
     for (i, &c1) in g1.iter().take(2).enumerate() {
@@ -573,6 +652,7 @@ pub(crate) fn synthesize_for_exact_input(
         }
     }
     combos.sort_by(|a, b| b.2.cmp(&a.2));
+    let seg_py = format!("{}'{}'{}", syls[0], syls[1], syls[2]);
     for (idx, (c1, c2, freq)) in combos.into_iter().take(3).enumerate() {
         let mut word = String::with_capacity(9);
         word.push(sur);

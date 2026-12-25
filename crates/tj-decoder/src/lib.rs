@@ -17,6 +17,7 @@ pub use correction::{missing_key_word, single_edit_word};
 mod english;
 mod graph;
 mod long_recovery;
+mod morphology;
 mod omission;
 mod pager;
 pub use pager::CandidatePager;
@@ -397,16 +398,20 @@ impl SentenceDecoder {
                 }
             }
         }
-        // 人名与称呼形态学动态合成（覆盖 3,500+ 姓氏称呼组合、未收录 3 字素人姓名及多音姓氏单字语境）：
+        // 人名与称呼 + 现代构词形态学动态合成（姓氏称呼、亲属排行、未收录 3 字素人姓名、动+一下口语纠偏、~搭子构词）：
         // 位于增量指纹计算之前，确保增量缓存 0 equivalence mismatch，且严格尊重用户屏蔽与 1-Edit 高频纠错词退让。
+        let has_high_freq_typo_cover = lattice.has_exact_full_cover
+            && !lattice.input.has_non_alpha
+            && (4..=18).contains(&n)
+            && !word_edges.is_empty()
+            && word_edges[0].iter().any(|e| {
+                e.end as usize == n && e.edits.total_typos() == 1 && e.freq >= 1_500
+            });
         let synthesized_names = if lattice.has_exact_full_cover
             && !lattice.input.has_non_alpha
             && (4..=16).contains(&n)
             && !word_edges.is_empty()
         {
-            let has_high_freq_typo_cover = word_edges[0].iter().any(|e| {
-                e.end as usize == n && e.edits.total_typos() == 1 && e.freq >= 1_500
-            });
             person_name::synthesize_for_exact_input(
                 dict,
                 &lattice,
@@ -416,7 +421,22 @@ impl SentenceDecoder {
         } else {
             SmallVec::new()
         };
-        let mut name_boosts: SmallVec<[(&str, Option<f64>, Option<f64>); 4]> = SmallVec::new();
+        let synthesized_morphs = if lattice.has_exact_full_cover
+            && !lattice.input.has_non_alpha
+            && (6..=18).contains(&n)
+            && !word_edges.is_empty()
+        {
+            morphology::synthesize_for_exact_input(
+                dict,
+                lm,
+                &lattice,
+                cjk_ctx,
+                has_high_freq_typo_cover,
+            )
+        } else {
+            SmallVec::new()
+        };
+        let mut name_boosts: SmallVec<[(&str, Option<f64>, Option<f64>); 6]> = SmallVec::new();
         if !synthesized_names.is_empty() && !word_edges.is_empty() {
             for item in &synthesized_names {
                 if userdb.is_blocked(&lattice.input.clean, &item.word)
@@ -453,6 +473,41 @@ impl SentenceDecoder {
                 }
                 if item.solo_floor.is_some() || item.ctx_floor.is_some() {
                     name_boosts.push((item.word.as_str(), item.solo_floor, item.ctx_floor));
+                }
+            }
+        }
+        if !synthesized_morphs.is_empty() && !word_edges.is_empty() {
+            for item in &synthesized_morphs {
+                if userdb.is_blocked(&lattice.input.clean, &item.word)
+                    || userdb.is_blocked("*", &item.word)
+                {
+                    continue;
+                }
+                let mut found_existing = false;
+                for edge in &mut word_edges[0] {
+                    if edge.end as usize == n
+                        && edge.word == item.word
+                        && edge.edits.total_typos() == 0
+                    {
+                        edge.freq = edge.freq.max(item.freq);
+                        found_existing = true;
+                    }
+                }
+                if !found_existing {
+                    word_edges[0].push(make_word_edge(
+                        0,
+                        n as u16,
+                        item.word.clone(),
+                        item.pinyin.clone(),
+                        item.freq,
+                        EdgeKind::Exact,
+                        EditVector::default(),
+                        0.0,
+                        WordFlags::COMMON,
+                    ));
+                }
+                if item.solo_floor.is_some() {
+                    name_boosts.push((item.word.as_str(), item.solo_floor, None));
                 }
             }
         }

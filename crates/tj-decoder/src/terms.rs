@@ -496,8 +496,127 @@ fn dev_prefix(key: &str) -> bool {
     }).contains(key)
 }
 
+fn is_ai_compound_tail(tail: &str) -> bool {
+    matches!(
+        tail,
+        "shurufa"
+            | "srf"
+            | "yuyinshurufa"
+            | "yuyinsrf"
+            | "yuyinshibie"
+            | "damoxing"
+            | "moxing"
+            | "zhushou"
+            | "huitu"
+            | "shengcheng"
+            | "yingyong"
+            | "gongju"
+            | "biancheng"
+            | "daima"
+            | "fanyi"
+            | "xiezuo"
+            | "sousuo"
+            | "huihua"
+            | "shengtu"
+            | "shipin"
+            | "yinpin"
+            | "yuyin"
+            | "kefu"
+            | "wenda"
+            | "duihua"
+            | "jishu"
+            | "chanpin"
+            | "xitong"
+            | "pingtai"
+            | "xinpian"
+            | "suanli"
+            | "suanfa"
+            | "yinqing"
+            | "kuangjia"
+            | "nengli"
+            | "gongneng"
+            | "fuwu"
+            | "shidai"
+            | "anquan"
+            | "ruanjian"
+            | "chajian"
+            | "wangye"
+            | "jiaocheng"
+            | "kecheng"
+            | "chuangzuo"
+            | "sheji"
+            | "bangong"
+            | "fenxi"
+            | "shibie"
+            | "tuijian"
+            | "jiance"
+            | "chuli"
+            | "shenhe"
+            | "zongjie"
+            | "gaixie"
+            | "runse"
+            | "jianji"
+            | "peiyin"
+            | "kelong"
+            | "shuziren"
+            | "zhinengti"
+            | "daili"
+    )
+}
+
+/// 句首高置信短缩写（仅在整串无法纯中文全拼覆盖且无高频 1-Edit 中文纠错词时触发，
+/// 让 `appduan -> App端`、`abceshi -> AB测试`、`prhebing -> PR合并`、`okde -> OK的` 零切换直出）。
+const HEAD_ACRONYMS: &[(&str, &str)] = &[
+    ("app", "App"),
+    ("web", "Web"),
+    ("ios", "iOS"),
+    ("mac", "Mac"),
+    ("api", "API"),
+    ("sdk", "SDK"),
+    ("gpu", "GPU"),
+    ("cpu", "CPU"),
+    ("sql", "SQL"),
+    ("pdf", "PDF"),
+    ("ppt", "PPT"),
+    ("csv", "CSV"),
+    ("llm", "LLM"),
+    ("mcp", "MCP"),
+    ("bgm", "BGM"),
+    ("ab", "AB"),
+    ("pr", "PR"),
+    ("pm", "PM"),
+    ("hr", "HR"),
+    ("qa", "QA"),
+    ("ok", "OK"),
+    ("ui", "UI"),
+    ("ux", "UX"),
+    ("pc", "PC"),
+    ("ip", "IP"),
+];
+
+/// 单字母/短缩写固定中文构词（仅在整串非合法纯中文全拼时召回，无上文对高频简拼词主动礼让，有上文交由 8×448 升首）。
+const SINGLE_LETTER_CN_COMPOUNDS: &[(&str, &str, f64)] = &[
+    ("bduan", "B端", 1.8),
+    ("cduan", "C端", 2.6),
+    ("gduan", "G端", 1.8),
+    ("aduan", "A端", 1.8),
+    ("nbei", "N倍", 2.2),
+    ("qban", "Q版", 1.2),
+    ("kge", "K歌", 1.2),
+    ("txu", "T恤", 1.2),
+    ("xguang", "X光", 1.2),
+    ("appduan", "App端", 0.0),
+    ("webduan", "Web端", 0.0),
+    ("pcduan", "PC端", 0.0),
+    ("okde", "OK的", 0.0),
+    ("okle", "OK了", 0.0),
+    ("okba", "OK吧", 0.0),
+    ("okma", "OK吗", 0.0),
+];
+
 pub(super) fn mixed(
     lattice: &SpellingLattice,
+    dict: &TjDict,
     prefix: &[bool],
     db: &UserDb,
     graph: &mut [Vec<WordEdge>],
@@ -505,23 +624,15 @@ pub(super) fn mixed(
     let s = &lattice.input;
     let raw = &s.clean;
     let n = raw.len();
-    // ai 单独输入仍按「爱」处理。只有明确的技术名词紧随其后才引入 AI。
+    // ai 单独输入仍按「爱」处理。当后缀属于高置信科技/产品语义尾且整串无纯中文高频整词撞车时引入 AI。
     if n >= 4
         && s.raw_no_apos.starts_with("ai")
         && !s.crosses_soft_boundary(0, 2)
-        && matches!(
-            &raw[2..],
-            "shurufa"
-                | "srf"
-                | "yuyinshurufa"
-                | "yuyinsrf"
-                | "yuyinshibie"
-                | "damoxing"
-                | "moxing"
-                | "zhushou"
-                | "huitu"
-                | "shengcheng"
-        )
+        && is_ai_compound_tail(&raw[2..])
+        && dict
+            .phrase_span(raw)
+            .and_then(|(st, _)| dict.phrase_entry_at(st))
+            .is_none_or(|h| h.freq < 500)
         && !db.is_blocked("ai", "AI")
         && !graph[0]
             .iter()
@@ -543,13 +654,45 @@ pub(super) fn mixed(
         edge.cue = Some(Cue::AiPrefix);
         graph[0].push(edge);
     }
-    if n < 4
+    if n < 3
         || (lattice.has_exact_full_cover && !s.soft_boundaries.iter().any(|&b| b))
         || !s
             .raw_no_apos
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
     {
+        return;
+    }
+    // 单字母/短缩写固定中文构词（B端 / C端 / App端 / OK的 / Q版 / K歌 / T恤 / X光 等）：
+    // 仅在非合法纯中文全拼（!has_exact_full_cover）时精确整串注入，不干扰高频纯中文简拼首选；
+    // 命中固定整词后直接返回，避免后续 `HEAD_ACRONYMS` 再拆出 `App段/OK德` 等分段噪音反压整词。
+    if !lattice.has_exact_full_cover && !s.soft_boundaries.iter().any(|&b| b) {
+        if let Some(&(_, display, pen)) = SINGLE_LETTER_CN_COMPOUNDS
+            .iter()
+            .find(|&&(k, _, _)| k == raw)
+        {
+            if !db.is_blocked(raw, display)
+                && !db.is_blocked("*", display)
+                && !graph[0]
+                    .iter()
+                    .any(|e| e.end as usize == n && e.word == display)
+            {
+                graph[0].push(make_word_edge(
+                    0,
+                    n as u16,
+                    display.into(),
+                    raw.clone(),
+                    15_000,
+                    EdgeKind::Exact,
+                    EditVector::default(),
+                    pen,
+                    WordFlags::COMMON,
+                ));
+            }
+            return;
+        }
+    }
+    if n < 4 {
         return;
     }
     // 反向做一次可达性检查，拒绝只识别了开头、留下拼不成音节的尾巴。
@@ -559,6 +702,51 @@ pub(super) fn mixed(
         suffix[i] = lattice.edges_from[i]
             .iter()
             .any(|e| e.kind == EdgeKind::Exact && suffix[e.end as usize]);
+    }
+    // 句首高置信短缩写（App端 / AB测试 / PR合并 / PM需求 / HR通知 / QA测试 等）：
+    // 仅在无法纯中文全拼覆盖、无高频 1-Edit 中文纠错整词抢占、且尾部 100% 为合法精确拼音覆盖时注入；
+    // 对 2 字母短缩写额外要求尾部至少 2 个完整音节（防 `pchui` 等半拼被拆成 `PC会`）。
+    if !lattice.has_exact_full_cover {
+        let has_high_freq_typo_cover = graph[0]
+            .iter()
+            .any(|e| e.end as usize == n && e.edits.total_typos() == 1 && e.freq >= 2_000);
+        if !has_high_freq_typo_cover {
+            let syl_tbl = SyllableTable::global();
+            for &(key, display) in HEAD_ACRONYMS {
+                let klen = key.len();
+                let min_tail = if klen == 2 { 4 } else { 2 };
+                if klen + min_tail <= n
+                    && raw.starts_with(key)
+                    && suffix[klen]
+                    && !s.crosses_soft_boundary(0, klen)
+                    && (klen >= 3
+                        || syl_tbl
+                            .segment_min_syllables(&raw[klen..])
+                            .is_some_and(|segs| segs.len() >= 2))
+                    && !db.is_blocked(key, display)
+                    && !graph[0]
+                        .iter()
+                        .any(|e| e.kind == EdgeKind::English && e.end as usize == klen)
+                {
+                    let mut edits = EditVector::default();
+                    edits.add_kind(EdgeKind::English);
+                    let mut edge = make_word_edge(
+                        0,
+                        klen as u16,
+                        display.into(),
+                        key.into(),
+                        100_000,
+                        EdgeKind::English,
+                        edits,
+                        0.0,
+                        WordFlags::ENGLISH,
+                    );
+                    edge.cue = Some(Cue::AiPrefix);
+                    graph[0].push(edge);
+                    break;
+                }
+            }
+        }
     }
     let index = english();
     // 极短片段只在已经出现英文词的开发语境里接受，普通拼音优先。

@@ -135,6 +135,7 @@ pub(super) fn build_word_graph(
                 dict,
                 userdb,
                 cfg,
+                cjk_ctx,
                 start,
                 start,
                 0,
@@ -1475,7 +1476,7 @@ pub(super) fn build_word_graph(
     }
 
     if cfg.enable_mixed_english && cfg.shuangpin == tj_core::ShuangpinScheme::Full {
-        terms::mixed(lattice, &exact_reachable, userdb, &mut graph);
+        terms::mixed(lattice, dict, &exact_reachable, userdb, &mut graph);
     }
     if (11..=omission::MAX_INPUT).contains(&n)
         && cfg.typo_enabled()
@@ -1512,6 +1513,7 @@ fn expand_exact_phrases<'a>(
     dict: &TjDict,
     userdb: &UserDb,
     cfg: &EngineConfig,
+    cjk_ctx: &str,
     start: usize,
     cur: usize,
     depth: usize,
@@ -1618,9 +1620,22 @@ fn expand_exact_phrases<'a>(
                         continue;
                     }
                     // 无撇号硬劈合法单音节（如 xiao->xi'ao 西奥、bie->bi'e 比额、suan->su'an 苏安）：
-                    // 只放行真正的高频双音节真词（freq >= 25_000，如 西安/方案/平安/企鹅/饥饿/长安）！
-                    if now_vowel_split && h.freq < 25_000 {
-                        continue;
+                    // - 整串覆盖（如 xian->西安 f=23694、jie->饥饿 f=5684、piao->皮袄 f=290）需严格校验音节归属与常见字，
+                    //   无上文放行 freq >= 3_500，有中文上文（如「飞往+xian」「感到+jie」「穿上+piao」）放宽至 freq >= 250 交由 8×448 裁决；
+                    // - 句中子串仍严控 freq >= 15_000（如「去西安玩」），杜绝低频伪拆分垃圾。
+                    if now_vowel_split {
+                        let is_full_span = start == 0 && next_pos == lattice.len();
+                        let min_freq = if is_full_span {
+                            if !cjk_ctx.is_empty() { 250 } else { 3_500 }
+                        } else {
+                            15_000
+                        };
+                        if h.freq < min_freq
+                            || !h.word.chars().all(tj_core::is_common_han)
+                            || !dict.word_matches_syllables(h.word, seg_buf)
+                        {
+                            continue;
+                        }
                     }
                     out.push(make_word_edge(
                         start as u16,
@@ -1705,6 +1720,7 @@ fn expand_exact_phrases<'a>(
             dict,
             userdb,
             cfg,
+            cjk_ctx,
             start,
             next_pos,
             new_depth,

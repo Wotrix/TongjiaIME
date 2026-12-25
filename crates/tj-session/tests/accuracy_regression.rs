@@ -3205,3 +3205,131 @@ fn person_name_titles_oov_names_polyphonic_surnames_and_tri_memory() {
         "撤回后 UserDb 不应残留未确认的合成人名 林清晏"
     );
 }
+
+#[test]
+fn zero_initial_split_acronym_compounds_yixia_place_and_kinship_dazi() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
+        return;
+    };
+    sess.set_neural(Some(Arc::new(model)));
+
+    // 1. 零声母双音节切分：有语境时精准召回并升首，无上文严守高频单字首选不扰动
+    for (ctx, py, expected) in [
+        ("飞往", "xian", "西安"),
+        ("去", "xian", "西安"),
+        ("感到", "jie", "饥饿"),
+        ("穿上", "piao", "皮袄"),
+        ("", "xian", "现"),
+        ("", "jie", "解"),
+        ("", "piao", "票"),
+    ] {
+        let cs = sess.query_once(py, ctx);
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "[{ctx}]+{py} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+
+    // 2. 高置信中英短缩写 + 单字母固定构词：既能直出又不误伤纯中文整词/高频简拼
+    for (py, expected_top1) in [
+        ("aiyingyong", "AI应用"),
+        ("aigongju", "AI工具"),
+        ("aibiancheng", "AI编程"),
+        ("aiguo", "爱国"),
+        ("aiqing", "爱情"),
+        ("appduan", "App端"),
+        ("abceshi", "AB测试"),
+        ("prhebing", "PR合并"),
+        ("pmxuqiu", "PM需求"),
+        ("hrtongzhi", "HR通知"),
+        ("qaceshi", "QA测试"),
+        ("okde", "OK的"),
+        ("qban", "Q版"),
+        ("kge", "K歌"),
+        ("txu", "T恤"),
+        ("xguang", "X光"),
+        ("bduan", "不断"),
+        ("cduan", "C端"),
+        ("nbei", "南北"),
+    ] {
+        let cs = sess.query_once(py, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected_top1),
+            "{py} 期望首选 `{expected_top1}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+    for (ctx, py, expected_in_top3) in [
+        ("面向", "bduan", "B端"),
+        ("面向", "cduan", "C端"),
+        ("快了", "nbei", "N倍"),
+    ] {
+        let cs = sess.query_once(py, ctx);
+        let top3: Vec<&str> = cs.iter().take(3).map(|c| c.text.as_str()).collect();
+        assert!(
+            top3.contains(&expected_in_top3),
+            "[{ctx}]+{py} 前 3 应含 `{expected_in_top3}`，实际={top3:?}"
+        );
+    }
+
+    // 3. 「动作动词 + 一下」句尾口语纠偏，且严守数量/层级名词+以下零误伤
+    for (py, expected) in [
+        ("bushuyixia", "部署一下"),
+        ("duiqiyixia", "对齐一下"),
+        ("hebingyixia", "合并一下"),
+        ("shengjiyixia", "升级一下"),
+        ("chongqiyixia", "重启一下"),
+        ("shimiyixia", "十米以下"),
+        ("xianjiyixia", "县级以下"),
+        ("lingduyixia", "零度以下"),
+    ] {
+        let cs = sess.query_once(py, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "{py} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+
+    // 4. 路名/地名防 3 字素人姓名误伤
+    for (py, expected) in [
+        ("tianhelu", "天河路"),
+        ("xixilu", "西溪路"),
+        ("jiefanglu", "解放路"),
+    ] {
+        let cs = sess.query_once(py, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "{py} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+
+    // 5. 亲属排行称谓（仅称呼语境升首，无上文零扰动）+ 「~搭子」现代构词（严防误伤打字）
+    for (ctx, py, expected) in [
+        ("联系一下", "dagu", "大姑"),
+        ("找一下", "erjiu", "二舅"),
+        ("联系一下", "xiaoyi", "小姨"),
+        ("", "dagu", "打鼓"),
+        ("", "lvxingdazi", "旅行搭子"),
+        ("", "yundongdazi", "运动搭子"),
+        ("", "youxidazi", "游戏搭子"),
+        ("", "shoujidazi", "手机打字"),
+        ("", "diannaodazi", "电脑打字"),
+    ] {
+        let cs = sess.query_once(py, ctx);
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "[{ctx}]+{py} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+}
