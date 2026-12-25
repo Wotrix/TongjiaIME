@@ -520,10 +520,11 @@ fn select_competition_slots(
                 >= policy.learned_protect_threshold);
     if learned {
         // 简拼按完整读音学习过的普通词也可以比较。复用同一轮有/无上文的
-        // 评分，只有语境带来的净优势足够大才允许换首选。
+        // 评分，只有语境带来的净优势足够大才允许换首选（允许 2+ 字及跨逗号中文上文，
+        // 防止日常已学高频词锁死「放下+sj / 下雨了，带把+ys」等明确语境）。
         let short_initials = (2..=3).contains(&clean_len)
             && raw_input == clean_input
-            && crate::context::has_han_tail(context_before, 4)
+            && crate::context::has_han_context(context_before, 2, 2)
             && crate::context::is_initials_word(&out[anchor_idx], clean_input)
             && !crate::context::keep_choice(context_before, userdb, &out[anchor_idx])
             && userdb.pins_for(clean_input).is_empty();
@@ -678,6 +679,38 @@ fn score_and_rank(
     };
     if details.len() != texts_len {
         return None;
+    }
+
+    // 跨子句复制头回声去偏（Copy-Head Echo Debiasing）：
+    // 当上文包含已完结的前序子句（如「放下手机，给自己留点时间，去看更大的」）且候选池中存在
+    // 已在前序子句出现、未在当前子句出现的 2+ 字词（如 手机/时间）时，用当前子句局部评分封顶其跨句复制红利，
+    // 防止 Transformer 复读偏置反杀当前子句的新语义词（世界），同时完整保留正常共指复现（局部本就高分）。
+    if plan.has_ctx && (2..=3).contains(&plan.top1_chars) {
+        if let Some((prev_clauses, cur_clause)) =
+            crate::context::split_prev_and_current_clause(context_before)
+        {
+            let mut echo_pos: SmallVec<[usize; 6]> = SmallVec::new();
+            let mut echo_words: SmallVec<[&str; 6]> = SmallVec::new();
+            for (pos, &cand_idx) in plan.slots.iter().enumerate() {
+                let w = out[cand_idx].text.as_str();
+                if w.chars().count() >= 2 && prev_clauses.contains(w) && !cur_clause.contains(w) {
+                    echo_pos.push(pos);
+                    echo_words.push(w);
+                }
+            }
+            if !echo_words.is_empty() {
+                if let Some(local_scores) = neural.score_candidates(cur_clause, &echo_words) {
+                    if local_scores.len() == echo_pos.len() {
+                        for (&pos, &local_ns) in echo_pos.iter().zip(local_scores.iter()) {
+                            if local_ns.is_finite() {
+                                let capped = details[pos].mean.min(local_ns + 0.25);
+                                details[pos].mean = capped;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // 神经模型必须独立支持换键备选；证据不足时移除备选分数，避免影响其余项归一化。
@@ -878,6 +911,16 @@ fn score_and_rank(
             (profile.alpha, profile.lm_damp)
         };
     let mut best_prior_ns = cand_scores[0];
+    // 已学多义简拼进入异语境竞争时，user_jp_hits 边仅计 1 步简拼惩罚（-3.2），而词典同长简拼边计 n 步（-6.4），
+    // 对齐同桶最小 edit_penalty 以消除同长度简拼间的人为 3.2 分不对称（无上文、同上文及未过 context_supports 门禁时仍 100% 保持个人偏好）。
+    let min_learned_jp_edit_pen = if plan.learned && !plan.top1_is_clean && plan.has_ctx {
+        plan.slots
+            .iter()
+            .map(|&i| out[i].evidence.edit_penalty)
+            .fold(f64::INFINITY, f64::min)
+    } else {
+        0.0
+    };
     // 有上文 2 字母短简拼及全拼+连续简拼（半拼）轻度衰减静态 lex_score（零额外推理开销），
     // 缓解后段简拼的单体词频垄断，让 8×448 条件语义概率主导搭配排序（如 全部删除 / 选择候选词 / 查看日志）。
     let lex_damp = if !plan.learned
@@ -918,8 +961,28 @@ fn score_and_rank(
             } else {
                 0.0
             };
+            // 已学多义简拼处于异语境（已过 keep_choice 校验，且最终仍受 context_supports 净增益门禁把关）时，
+            // 温和衰减与当前语境无关的历史全局 personal_delta 并对齐同长简拼 edit_penalty 偏差，
+            // 避免历史选词的叠加红利把清晰语境词死死按在底下。
+            let personal_adj = if plan.learned && !plan.top1_is_clean && plan.has_ctx {
+                let pd = if out[idx].evidence.personal_delta > 0.0 {
+                    -0.75 * out[idx].evidence.personal_delta
+                } else {
+                    0.0
+                };
+                let ed_skew = if min_learned_jp_edit_pen.is_finite()
+                    && out[idx].evidence.edit_penalty > min_learned_jp_edit_pen
+                {
+                    min_learned_jp_edit_pen - out[idx].evidence.edit_penalty
+                } else {
+                    0.0
+                };
+                pd + ed_skew
+            } else {
+                0.0
+            };
             let diff = (ns - max_ns).max(profile.max_neg_diff);
-            let mut delta = alpha * diff + lm_adj + lex_adj + ctx_adj;
+            let mut delta = alpha * diff + lm_adj + lex_adj + ctx_adj + personal_adj;
             // 只加强分词步数相同、句中仅一字不同且两侧都有语境的候选；
             // 若原首选已具压倒性静态搭配领先（>=9.0），要求神经模型确有明显语义优势（>=0.55）才叠加额外爆发奖励，
             // 避免高频日常词靠微弱词频先验反杀专业搭配（如「网络连接超时了」变「网络连接超市了」）。
@@ -1064,13 +1127,20 @@ fn score_and_rank(
     }
 
     // 普通调分已保留个人词频；学过的首选还要求胜者确有额外的语境净证据。
+    // 仅 2~3 字短上文（无跨逗号长句背景）使用更严的净增益门槛，防弱短词误翻个人习惯。
     if let Some(prior) = prior {
         let winner = plan.slots.iter().position(|&idx| idx == ranked[0].0)?;
-        if !context_supports(
-            cand_scores[winner] - cand_scores[0],
-            prior[winner] - prior[0],
-            policy,
-        ) {
+        let gap = cand_scores[winner] - cand_scores[0];
+        let prior_gap = prior[winner] - prior[0];
+        let supported = if !plan.top1_is_clean
+            && !crate::context::has_han_context(context_before, 2, 4)
+        {
+            gap >= policy.context_override_min_gap.max(0.75)
+                && gap - prior_gap >= policy.context_override_min_delta_vs_prior.max(0.90)
+        } else {
+            context_supports(gap, prior_gap, policy)
+        };
+        if !supported {
             return None;
         }
     }

@@ -1917,9 +1917,11 @@ impl TongjiaTextService_Impl {
         }
         cancel_shift_alone();
 
-        // 打字高亮任意候选态按 Alt+/：直接触发当前高亮候选的续词/标点预览
+        // 打字高亮任意候选态按 Alt+/（含小键盘 /）：直接触发当前高亮候选的续词/标点预览
         const VK_OEM_2_CODE: u16 = 0xBF;
-        if vk == VK_OEM_2_CODE
+        const VK_DIVIDE_CODE: u16 = 0x6F;
+        let is_slash_vk = vk == VK_OEM_2_CODE || vk == VK_DIVIDE_CODE;
+        if is_slash_vk
             && composing_now
             && !in_pwd_now
             && is_key_down(VK_MENU.0)
@@ -1930,7 +1932,7 @@ impl TongjiaTextService_Impl {
             return Ok(BOOL(1));
         }
         // 1) 无候选高亮态按 Tab（非代码编辑器，先查 30s 内刚上屏范围，无记录时再读光标前已有中文），
-        //    或按 Alt+/（0xBF，全应用含代码编辑器均可用）直接基于光标前已有中文触发续词/标点预览；
+        //    或按 Alt+/（0xBF / 0x6F，全应用含代码编辑器均可用）直接基于光标前已有中文触发续词/标点预览；
         //    无可信续词时一律放行交给宿主，绝不抢正常 Tab 缩进或焦点切换。
         let idle_tab_continue = vk == VK_TAB.0
             && !composing_now
@@ -1940,7 +1942,7 @@ impl TongjiaTextService_Impl {
             && !is_key_down(VK_MENU.0)
             && self.state.borrow().personal_hint_suffix.is_none()
             && !is_key_repeat(lparam);
-        let idle_alt_slash_continue = vk == VK_OEM_2_CODE
+        let idle_alt_slash_continue = is_slash_vk
             && !composing_now
             && !in_pwd_now
             && self.state.borrow().chinese_mode
@@ -1990,17 +1992,22 @@ impl TongjiaTextService_Impl {
                     }
                 }
             }
-            // 无刚提交范围或超时（或显式按下 Alt+/）：读取光标前已有中文上文做只读试探
+            // 无刚提交范围或超时（或显式按下 Alt+/）：读取光标前已有中文上文做只读试探；
+            // 若宿主不支持 TSF 回读（如微信/QQ/Electron/终端）且为显式 Alt+/，允许传空串让服务侧回退会话历史上下文。
             if self.state.borrow().chinese_mode {
                 if let Some(ctx) = pic.as_ref() {
                     let (ctx_before, pwd_check, _) = self.query_context_and_privacy(ctx);
                     if !pwd_check {
-                        if let Some(before) = ctx_before.filter(|s| {
+                        let han_before = ctx_before.filter(|s| {
                             s.trim_end()
                                 .chars()
                                 .last()
                                 .is_some_and(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c))
-                        }) {
+                        });
+                        let candidate_ctx = han_before.or_else(|| {
+                            idle_alt_slash_continue.then(String::new)
+                        });
+                        if let Some(before) = candidate_ctx {
                             let sid = self.state.borrow().session_id;
                             let force_in_code = idle_alt_slash_continue;
                             if self.send_ipc(&IpcRequest::ContinueAfterCommit {
@@ -2510,8 +2517,10 @@ impl TongjiaTextService_Impl {
         let cn_now_kd = self.state.borrow().chinese_mode;
         let comp_now_kd = self.state.borrow().is_composing;
         const VK_OEM_2_CODE: u16 = 0xBF;
-        // 打字高亮任意候选态按 Alt+/：直接为当前高亮候选呼出续词/标点条
-        if comp_now_kd && vk == VK_OEM_2_CODE && alt && !ctrl && !shift {
+        const VK_DIVIDE_CODE: u16 = 0x6F;
+        let is_slash_vk = vk == VK_OEM_2_CODE || vk == VK_DIVIDE_CODE;
+        // 打字高亮任意候选态按 Alt+/（含小键盘 /）：直接为当前高亮候选呼出续词/标点条
+        if comp_now_kd && is_slash_vk && alt && !ctrl && !shift {
             if is_key_repeat(lparam) {
                 return Ok(BOOL(1));
             }
@@ -2528,7 +2537,7 @@ impl TongjiaTextService_Impl {
         }
         let pending_cursor = if !comp_now_kd
             && ((vk == VK_TAB.0 && !ctrl && !alt && !shift)
-                || (vk == VK_OEM_2_CODE && alt && !ctrl && !shift))
+                || (is_slash_vk && alt && !ctrl && !shift))
         {
             self.state.borrow_mut().pending_cursor_continue.take()
         } else {

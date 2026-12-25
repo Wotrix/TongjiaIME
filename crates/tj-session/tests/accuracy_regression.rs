@@ -2938,3 +2938,89 @@ fn cross_commit_idiom_stitching_recovers_missing_halves() {
     let solo = sess.query_once("wuqi", "");
     assert_eq!(solo.first().map(|c| c.text.as_str()), Some("武器"));
 }
+
+#[test]
+fn multi_clause_echo_debias_and_learned_short_jianpin_context() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
+        return;
+    };
+    sess.set_neural(Some(Arc::new(model)));
+
+    // 1. 模拟日常真实词库：先学习过 sj -> 时间 与 sj -> 手机（触发 learned = true）
+    let init_sj = sess.query_once("sj", "");
+    let shijian = init_sj.iter().find(|c| c.text == "时间").unwrap().clone();
+    sess.userdb_mut().observe_commit(None, "时间", &shijian.steps);
+
+    // 2. 即使已学习过「时间」，2 字强动词与三句排比仍按真实语义动态切换：手机 -> 时间 -> 世界
+    let c1 = sess.query_once("sj", "放下");
+    assert_eq!(
+        c1.first().map(|c| c.text.as_str()),
+        Some("手机"),
+        "已学过时间后，放下+sj 仍应首选手机，实际={:?}",
+        c1.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    sess.userdb_mut().observe_commit(Some("放下"), "手机", &c1[0].steps);
+
+    let c2 = sess.query_once("sj", "给自己留点");
+    assert_eq!(
+        c2.first().map(|c| c.text.as_str()),
+        Some("时间"),
+        "刚选过手机后，给自己留点+sj 应首选时间，实际={:?}",
+        c2.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    sess.userdb_mut().observe_commit(Some("留点"), "时间", &c2[0].steps);
+
+    let c3 = sess.query_once("sj", "去看更大的");
+    assert_eq!(
+        c3.first().map(|c| c.text.as_str()),
+        Some("世界"),
+        "刚选过手机与时间后，去看更大的+sj 应首选世界，实际={:?}",
+        c3.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 3. 同一行跨逗号三子句排比：前序子句的「手机/时间」不应凭复制头回声反杀「世界」
+    let multi = sess.query_once("sj", "放下手机，给自己留点时间，去看更大的");
+    assert_eq!(
+        multi.first().map(|c| c.text.as_str()),
+        Some("世界"),
+        "跨子句排比应去偏旧词回声并首选世界，实际={:?}",
+        multi.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 4. 正常共指复现不受误伤（当前子句「再买部新」本就强指向「手机」）
+    let coref = sess.query_once("sj", "这台手机不错，再买部新");
+    assert_eq!(
+        coref.first().map(|c| c.text.as_str()),
+        Some("手机"),
+        "正常共指句应继续首选手机，实际={:?}",
+        coref.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 5. 跨逗号短尾子句（2 字尾）深度召回与升首
+    for (ctx, raw, expected) in [
+        ("下雨了，带把", "ys", "雨伞"),
+        ("下雨了，记得带", "ys", "雨伞"),
+        ("饿了，点个", "wm", "外卖"),
+        ("渴了，喝杯", "nc", "奶茶"),
+        ("别玩手机了，早点", "sj", "睡觉"),
+    ] {
+        let cs = sess.query_once(raw, ctx);
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "ctx='{ctx}' + '{raw}' 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+
+    // 6. Alt+/ 空闲态在不支持 TSF GetText 的宿主中（传入空串 + force_in_code=true）回退会话上文
+    sess.set_context_before("今天下午一起喝咖啡吧");
+    assert!(!sess.continue_at_cursor("", false, true));
+    assert!(sess.continue_at_cursor("", true, true));
+    assert!(sess.continue_at_cursor("", true, false));
+    assert!(sess.is_reselecting());
+    assert!(!sess.candidates().is_empty());
+    sess.handle_escape();
+}

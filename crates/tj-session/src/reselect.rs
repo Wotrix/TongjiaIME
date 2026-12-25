@@ -89,7 +89,14 @@ impl InputSession {
         {
             return false;
         }
-        let cleaned = Self::sanitize_context_before(context_before);
+        // 微信/QQ/Electron/终端等不支持 TSF GetText 回读的宿主中，显式 Alt+/（force_in_code）
+        // 传入空串时自动回退使用本会话最近上屏维护的 `self.context_before`。
+        let source_ctx = if context_before.is_empty() && force_in_code {
+            self.context_before.as_str()
+        } else {
+            context_before
+        };
+        let cleaned = Self::sanitize_context_before(source_ctx);
         if !cleaned.chars().last().is_some_and(tj_core::is_common_han) {
             return false;
         }

@@ -127,10 +127,33 @@ impl CandidateComposer {
         let (best, confident) = if let Some(i) = paired {
             (i, true)
         } else {
+            let clause_split = crate::context::split_prev_and_current_clause(ctx.context_before);
             let words: Vec<_> = hits.iter().map(|h| h.word).collect();
-            let Some(fast_scores) = model.score_candidates(ctx.context_before, &words) else { return };
+            let Some(mut fast_scores) = model.score_candidates(ctx.context_before, &words) else { return };
             if fast_scores.len() != hits.len() || fast_scores.iter().any(|s| !s.is_finite()) {
                 return;
+            }
+            // 跨子句复制头回声去偏（6×256 通道）：防止前序已完结子句中的旧词凭复读偏置在简拼池锁首。
+            if let Some((prev_clauses, cur_clause)) = clause_split {
+                let mut echo_idx: SmallVec<[usize; 6]> = SmallVec::new();
+                let mut echo_w: SmallVec<[&str; 6]> = SmallVec::new();
+                for (i, &w) in words.iter().enumerate() {
+                    if w.chars().count() >= 2 && prev_clauses.contains(w) && !cur_clause.contains(w) {
+                        echo_idx.push(i);
+                        echo_w.push(w);
+                    }
+                }
+                if !echo_w.is_empty() {
+                    if let Some(local_fs) = model.score_candidates(cur_clause, &echo_w) {
+                        if local_fs.len() == echo_idx.len() {
+                            for (&i, &lfs) in echo_idx.iter().zip(local_fs.iter()) {
+                                if lfs.is_finite() {
+                                    fast_scores[i] = fast_scores[i].min(lfs + 0.25);
+                                }
+                            }
+                        }
+                    }
+                }
             }
             let mut fast_best = 0usize;
             let mut fast_runner = f64::NEG_INFINITY;
@@ -238,7 +261,32 @@ impl CandidateComposer {
                             && ms.iter().all(|v| v.is_finite())
                             && ps.iter().all(|v| v.is_finite())
                     })
-                    .and_then(|(ms, ps)| {
+                    .and_then(|(mut ms, ps)| {
+                        // 跨子句复制头回声去偏（8×448 第二通道）：与 neural.rs 保持唯一一致的去偏语义。
+                        if let Some((prev_clauses, cur_clause)) = clause_split {
+                            let mut echo_idx: SmallVec<[usize; 6]> = SmallVec::new();
+                            let mut echo_w: SmallVec<[&str; 6]> = SmallVec::new();
+                            for (i, &w) in shortlist.iter().enumerate() {
+                                if w.chars().count() >= 2
+                                    && prev_clauses.contains(w)
+                                    && !cur_clause.contains(w)
+                                {
+                                    echo_idx.push(i);
+                                    echo_w.push(w);
+                                }
+                            }
+                            if !echo_w.is_empty() {
+                                if let Some(local_ms) = main_model.score_candidates(cur_clause, &echo_w) {
+                                    if local_ms.len() == echo_idx.len() {
+                                        for (&i, &lms) in echo_idx.iter().zip(local_ms.iter()) {
+                                            if lms.is_finite() {
+                                                ms[i] = ms[i].min(lms + 0.25);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         const PMI_LAMBDA: f64 = 0.45;
                         let mut mb = 0usize;
                         let mut mr = f64::NEG_INFINITY;
@@ -403,11 +451,13 @@ impl CandidateComposer {
         {
             return;
         }
-        // 仅当上文足够长、最佳词本身可信且明显领先时，允许本轮同步改首选。
+        // 仅当上文足够长（连续 3 字或跨逗号累计 4+ 字且尾段 >= 2 字，如「下雨了，带把」）、
+        // 最佳词本身可信且明显领先时，允许本轮同步改首选。
         // 不覆盖多字完整读音、个人选择和固定位置，不在 UI 已显示后替换。
         let promote = confident
             && (!ctx.has_exact_full_cover || single_char_exact_override)
-            && crate::context::has_han_tail(ctx.context_before, 3)
+            && (crate::context::has_han_tail(ctx.context_before, 3)
+                || crate::context::has_han_context(ctx.context_before, 2, 4))
             && !crate::context::keep_choice(ctx.context_before, userdb, &out[0])
             && out[0].is_full_coverage(n)
             && !out[0].flags.contains(WordFlags::USER)

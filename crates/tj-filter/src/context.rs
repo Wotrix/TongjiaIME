@@ -12,6 +12,36 @@ pub(super) fn has_han_tail(ctx: &str, n: usize) -> bool {
         == n
 }
 
+/// 跨逗号有效中文上文判定：光标紧邻至少 `min_tail` 个连续常见汉字，
+/// 且整段上文累计包含至少 `min_total` 个常见汉字（不因逗号中断，但尾字非汉字时严格返回 false）。
+pub(super) fn has_han_context(ctx: &str, min_tail: usize, min_total: usize) -> bool {
+    if !has_han_tail(ctx, min_tail) {
+        return false;
+    }
+    if min_total <= min_tail {
+        return true;
+    }
+    ctx.chars()
+        .filter(|&c| tj_core::is_common_han(c))
+        .take(min_total)
+        .count()
+        == min_total
+}
+
+/// 将多子句上文拆分为 `(前序已完结子句, 当前子句)`，用于抑制 Transformer 的跨子句复制头回声污染
+/// （例如「放下手机，给自己留点时间，去看更大的」+ sj 时，前序旧词「手机/时间」不应凭复制偏置压过「世界」）。
+pub(super) fn split_prev_and_current_clause(ctx: &str) -> Option<(&str, &str)> {
+    let sep_idx = ctx.rfind(['，', ',', '、', '；', ';', '。', '！', '？', '!', '?', '\n', '\r', '\t'])?;
+    let sep_ch = ctx[sep_idx..].chars().next()?;
+    let prev = &ctx[..sep_idx];
+    let cur = ctx[sep_idx + sep_ch.len_utf8()..].trim_start();
+    if prev.chars().any(tj_core::is_common_han) && has_han_tail(cur, 2) {
+        Some((prev, cur))
+    } else {
+        None
+    }
+}
+
 pub(super) fn is_initials_word(c: &Candidate, key: &str) -> bool {
     c.source == CandidateSource::JianpinDict
         && c.is_full_coverage(key.len())
@@ -115,11 +145,13 @@ pub(super) fn collocation(context: &str, word: &str) -> bool {
         .rsplit(['。', '！', '？', '\n', '；', '!', '?', ';'])
         .next()
         .unwrap_or("");
-    // 「今晚太晚了，改到…」等改期表达常用逗号连接原因与动作。
-    let context = if word == "明天早上" {
+    let tail_clause = sentence.rsplit(['，', ',']).next().unwrap_or("");
+    // 「今晚太晚了，改到…」或「下雨了，带把…」等跨逗号短尾子句（尾段 <= 3 字），
+    // 主题线索在逗号前半句、动作/量词在逗号后半句，保留整句供精确搭配检验。
+    let context = if word == "明天早上" || tail_clause.chars().count() <= 3 {
         sentence
     } else {
-        sentence.rsplit(['，', ',']).next().unwrap_or("")
+        tail_clause
     };
     let paired = |things: &[&str], actions: &[&str]| {
         actions.iter().any(|s| context.ends_with(s)) && things.iter().any(|s| context.contains(s))

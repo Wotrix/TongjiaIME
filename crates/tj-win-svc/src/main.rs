@@ -26,16 +26,20 @@ mod workers;
 pub(crate) use input_inject::{
     build_snippet_triggers, clipboard_is_sensitive, current_panel_anchor_and_target,
     inject_text_to_target_window, load_or_init_snippets, open_file_in_notepad,
-    open_native_settings, open_snippets_file, panel_text_inputs, parse_snippet_line,
+    open_native_settings, open_snippets_file, parse_snippet_line,
     post_tsf_sync, read_clipboard_text, single_line_preview, snippet_commit_text,
     write_clipboard_text_raw,
 };
+#[cfg(test)]
+pub(crate) use input_inject::panel_text_inputs;
 pub(crate) use theme::{is_system_light_theme, resolve_light_theme, Theme};
 pub(crate) use workers::{
-    install_crash_hook, locate_assets, serve_pipe_client, spawn_background_warmup,
+    install_crash_hook, locate_assets, spawn_background_warmup,
     spawn_clipboard_worker, spawn_neural_idle_worker, spawn_nnlm_slow_worker,
     spawn_pipe_server, spawn_userdb_persister,
 };
+#[cfg(test)]
+pub(crate) use workers::serve_pipe_client;
 #[allow(unused_imports)]
 pub(crate) use workers::crash_log_path;
 use foreground::*;
@@ -120,8 +124,12 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, MDT_EFFECTIVE_DPI,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, TrackMouseEvent, UnregisterHotKey, KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL,
-    MOD_NOREPEAT, MOD_SHIFT, KEYEVENTF_EXTENDEDKEY, MOD_WIN, TME_LEAVE, TRACKMOUSEEVENT, VK_LEFT,
+    RegisterHotKey, TrackMouseEvent, UnregisterHotKey, MOD_ALT, MOD_CONTROL,
+    MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, TME_LEAVE, TRACKMOUSEEVENT,
+};
+#[cfg(test)]
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VK_LEFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetCursorPos,
