@@ -43,20 +43,33 @@ const EXTRA_CONTINUATION_WORDS: &[&str] = &[
     "代码", "测试", "上线", "部署", "文档", "需求", "方案", "接口", "日志", "版本",
 ];
 
-fn common_words() -> &'static [&'static str] {
-    static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+fn common_words(dict: &TjDict) -> &'static [String] {
+    static WORDS: OnceLock<Vec<String>> = OnceLock::new();
     WORDS.get_or_init(|| {
-        let mut words = Vec::new();
+        let mut seen = HashSet::with_capacity(1_800);
+        let mut words = Vec::with_capacity(1_800);
+        let mut push_word = |w: &str| {
+            if (2..=4).contains(&w.chars().count())
+                && w.chars().all(tj_core::is_common_han)
+                && seen.insert(w.to_owned())
+            {
+                words.push(w.to_owned());
+            }
+        };
         for &(key, next) in assoc::ASSOC_TABLE {
-            words.push(key);
-            words.extend_from_slice(next);
+            push_word(key);
+            for &n in next {
+                push_word(n);
+            }
         }
-        words.extend_from_slice(EXTRA_CONTINUATION_WORDS);
-        words.retain(|w| {
-            (2..=4).contains(&w.chars().count()) && w.chars().all(tj_core::is_common_han)
-        });
-        words.sort_unstable();
-        words.dedup();
+        for &w in EXTRA_CONTINUATION_WORDS {
+            push_word(w);
+        }
+        // 从主词典动态提取 Top-1,400 高频 2~3 字通用中文词，打破 80 词手工表局限，
+        // 全部经 9500 万语料 `.gram` 实证共现与 8×448 PMI 精排双重把关。
+        for w in dict.top_common_phrases(1_400) {
+            push_word(&w);
+        }
         words
     })
 }
@@ -132,25 +145,27 @@ impl InputSession {
                 let win_bonus = (win as f64) * 0.6;
                 key.clear();
                 key.push_str(evidence);
-                for &word in common_words() {
-                    if !extra_seen.insert(word) {
+                for word_s in common_words(&self.dict) {
+                    let word = word_s.as_str();
+                    if extra_seen.contains(word) {
                         continue;
                     }
                     key.truncate(evidence.len());
                     key.push_str(word);
                     if let Some(f) = self.lm.exact_log_count(&key) {
-                        let min_f = if win >= 3 { 3.5 } else { 5.2 };
+                        let min_f = if win >= 3 { 3.2 } else { 3.8 };
                         if f >= min_f && self.lm.has_collocation(evidence, word) {
+                            extra_seen.insert(word);
                             extra.push((word, f + win_bonus));
                         }
                     }
                 }
-                if extra.len() >= 8 {
+                if extra.len() >= 10 {
                     break;
                 }
             }
             extra.sort_by(|a, b| b.1.total_cmp(&a.1));
-            words.extend(extra.into_iter().take(8).map(|(word, _)| word.to_owned()));
+            words.extend(extra.into_iter().take(10).map(|(word, _)| word.to_owned()));
         }
         // 独立的「上午」可以问好。带日期或其他前文时，优先补全日程。
         let in_schedule = context != tail && matches!(tail, "上午" | "下午" | "早上" | "晚上");
@@ -225,28 +240,35 @@ impl InputSession {
                             } else {
                                 scores[i].clamp(-8.0, -1.0) + 0.18 * pmi
                             };
-                            (w, is_p, s * 0.45 - prior_decay)
+                            (w, is_p, i >= base_static_count && !is_p && scores[i] < -6.2, s * 0.45 - prior_decay)
                         })
                         .collect();
-                    ranked.sort_by(|a, b| b.2.total_cmp(&a.2));
-                    // 标点克制护栏：非纯标点池下最多展示 2 个最贴合语气的标点（若静态短语表本就给了多标点如 喝咖啡吧 则放宽至 3 个）
+                    ranked.sort_by(|a, b| b.3.total_cmp(&a.3));
+                    // 标点克制护栏：非纯标点池下最多展示 2 个最贴合语气的标点（若静态短语表本就给了多标点如 喝咖啡吧 则放宽至 3 个）；
+                    // 动态 .gram 召回词经 8×448 判为低语义连贯（<-6.2）时自动剔除（至少保留最优 2 项防空窗）。
                     let max_puncts = if base_static_count >= 5 { 3 } else { 2 };
-                    let has_text = ranked.iter().any(|(_, is_p, _)| !*is_p);
+                    let has_text = ranked.iter().any(|(_, is_p, low, _)| !*is_p && !*low);
                     let mut kept_puncts = 0usize;
+                    let mut kept_total = 0usize;
                     words = ranked
                         .into_iter()
-                        .filter(|(_, is_p, _)| {
+                        .filter(|(_, is_p, low_dynamic, _)| {
+                            if *low_dynamic && kept_total >= 2 {
+                                return false;
+                            }
                             if !*is_p || !has_text {
+                                kept_total += 1;
                                 return true;
                             }
                             if kept_puncts < max_puncts {
                                 kept_puncts += 1;
+                                kept_total += 1;
                                 true
                             } else {
                                 false
                             }
                         })
-                        .map(|(w, _, _)| w)
+                        .map(|(w, _, _, _)| w)
                         .collect();
                 }
             }

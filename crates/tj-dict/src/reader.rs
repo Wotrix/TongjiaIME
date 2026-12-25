@@ -742,6 +742,38 @@ impl TjDict {
         out
     }
 
+    /// 3b. 从主词典提取最高频的 2~3 字通用中文词（供离线续词联想动态共现检索使用）。
+    pub fn top_common_phrases(&self, limit: usize) -> Vec<String> {
+        if limit == 0 || self.phrase_entries.count == 0 {
+            return Vec::new();
+        }
+        let mut pool: Vec<(&str, u32)> = Vec::with_capacity(limit.saturating_mul(2));
+        for eidx in 0..self.phrase_entries.count {
+            let Some(hit) = self.phrase_entry_at(eidx) else {
+                break;
+            };
+            if hit.freq < 3_000 || !(2..=3).contains(&hit.syl_count) {
+                continue;
+            }
+            let chars = hit.word.chars().count();
+            if (2..=3).contains(&chars) && hit.word.chars().all(tj_core::is_common_han) {
+                pool.push((hit.word, hit.freq));
+            }
+        }
+        pool.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let mut seen = std::collections::HashSet::with_capacity(limit);
+        let mut out = Vec::with_capacity(limit);
+        for (word, _) in pool {
+            if seen.insert(word) {
+                out.push(word.to_owned());
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
     /// 4. 英文词典精确查询（不区分大小写，返回标准大小写形式如 Rust / GitHub / API）
     pub fn lookup_english_exact(&self, lower_query: &str) -> Option<EnglishHit<'_>> {
         let q = lower_query.as_bytes();

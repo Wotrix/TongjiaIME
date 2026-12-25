@@ -1890,6 +1890,75 @@ fn expand_abbrev_and_mixed<'a>(
                 ));
                 added_for_span += 1;
             }
+            // 半拼词尾 3 字母纯简拼复合词补查（如 xuanzehxc -> 选择+候选词、dakaicdq -> 打开+充电器）：
+            // 主词典 3 字母简拼桶仅存前 64 高频词，容易截断「2 字词干 + 1 字后缀」型 3 字复合词（如 候选词 f=230）。
+            // 用前 2 字母高频 2 字词的拼音 + 第 3 声母查主词典前缀，O(log N) 精准捞回真实 3 字整词。
+            if start > 0 && is_tail_jp3 {
+                let ib = initials.as_bytes();
+                let third = ib[2];
+                let mut seen_tail3: SmallVec<[&str; 16]> = SmallVec::new();
+                let mut prefix_key = String::with_capacity(20);
+                let mut extra_added = 0usize;
+                for stem in dict.lookup_jianpin(&initials[..2], 24) {
+                    if extra_added >= 16 {
+                        break;
+                    }
+                    let stem_clean: String = stem
+                        .pinyin
+                        .bytes()
+                        .filter(|b| b.is_ascii_lowercase())
+                        .map(|b| b as char)
+                        .collect();
+                    if stem_clean.len() < 2 {
+                        continue;
+                    }
+                    prefix_key.clear();
+                    prefix_key.push_str(&stem_clean);
+                    prefix_key.push(third as char);
+                    for (ph, full_key) in dict.lookup_phrase_prefix(&prefix_key, 5, 6) {
+                        if ph.syl_count != 3
+                            || ph.word.chars().count() != 3
+                            || !ph.word.starts_with(stem.word)
+                            || !ph.word.chars().all(tj_core::is_common_han)
+                        {
+                            continue;
+                        }
+                        let tail_syl = &full_key[stem_clean.len()..];
+                        if !syl_tbl.is_normal_syllable(tail_syl)
+                            || tail_syl.as_bytes().first() != Some(&third)
+                            || seen_tail3.contains(&ph.word)
+                            || out.iter().any(|e| {
+                                e.start as usize == start
+                                    && e.end as usize == next_pos
+                                    && e.word == ph.word
+                            })
+                        {
+                            continue;
+                        }
+                        seen_tail3.push(ph.word);
+                        let mut edits = EditVector::default();
+                        for e in chosen.iter() {
+                            edits.add_kind(e.kind);
+                        }
+                        let seg_py = format!("{}'{tail_syl}", stem.pinyin);
+                        out.push(make_word_edge(
+                            start as u16,
+                            next_pos as u16,
+                            ph.word.to_owned(),
+                            seg_py,
+                            ph.freq,
+                            EdgeKind::Abbrev,
+                            edits,
+                            0.0,
+                            WordFlags::COMMON,
+                        ));
+                        extra_added += 1;
+                        if extra_added >= 16 {
+                            break;
+                        }
+                    }
+                }
+            }
             // 简拼索引只保存每组的高频词；命中不足 3 个时只展开首声母，
             // 查全拼词典找回 fsui → 粉碎、wshui → 午睡/我睡等被短索引漏掉的词。
             if added_for_span < 3

@@ -1299,6 +1299,8 @@ fn commit_order_and_prune_tail(
     let top_final_score = ranked[0].1;
     let winner = &out[ranked[0].0];
     let winner_edits = &winner.evidence.edits;
+    let winner_zero_typo = winner_edits.total_typos() == 0;
+    let winner_steps_len = winner.steps.len();
     let winner_chars = winner.text.chars().count();
     let winner_is_clean_mixed = winner_edits.total_typos() == 0
         && winner_edits.abbrev == 0
@@ -1403,6 +1405,34 @@ fn commit_order_and_prune_tail(
             .unwrap_or(top_final_score)
             - policy.tail_align_margin;
         align_unscored_tail(out, clean_len, last_slot_after, tail_ceiling);
+    }
+
+    // 半拼（全拼 + 连续纯简拼，如 quanbusc -> 全部删除 / xuanzehxc -> 选择候选词）由零错完整字数候选胜出时，
+    // 清退窗口内被排除在神经竞争槽外却因未重排残留前排的吞键缩水错拼（全部出）与纯单字尾拆拼碎片（全部+是+处）。
+    if plan.top1_is_exact_plus_abbrev && winner_zero_typo && winner_chars >= 4 {
+        let mut idx = 0usize;
+        out.retain(|c| {
+            let cur = idx;
+            idx += 1;
+            if cur <= plan.anchor_idx
+                || c.flags.contains(WordFlags::PINNED)
+                || c.flags.contains(WordFlags::USER)
+            {
+                return true;
+            }
+            let shrink_typo = c.is_full_coverage(clean_len)
+                && c.evidence.edits.typo_ins > 0
+                && c.text.chars().count() < winner_chars;
+            let single_char_tail_junk = winner_steps_len <= 2
+                && c.is_full_coverage(clean_len)
+                && c.evidence.neural_raw == 0.0
+                && c.steps.len() >= 3
+                && c.steps[1..].iter().all(|s| {
+                    (s.kind.is_abbrev() || s.kind == EdgeKind::IncompleteTail)
+                        && s.word.chars().count() == 1
+                });
+            !(shrink_typo || single_char_tail_junk)
+        });
     }
 
     // 若干净中英混输胜出且神经模型已淘汰了前排低分同骨架同音混输，一并清理窗口外冷门单字同骨架混输。

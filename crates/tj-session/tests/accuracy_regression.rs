@@ -3024,3 +3024,50 @@ fn multi_clause_echo_debias_and_learned_short_jianpin_context() {
     assert!(!sess.candidates().is_empty());
     sess.handle_escape();
 }
+
+#[test]
+fn half_pinyin_tail3_clean_candidates_and_dynamic_continuation_pool() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
+        return;
+    };
+    sess.set_neural(Some(Arc::new(model)));
+
+    // 1. 全拼 + 3 字母简拼复合词召回：xuanzehxc 应召回「选择候选词」进首屏前 5
+    let hxc = sess.query_once("xuanzehxc", "");
+    assert!(
+        hxc.iter().take(5).any(|c| c.text == "选择候选词"),
+        "xuanzehxc 前 5 应包含 选择候选词，实际={:?}",
+        hxc.iter().take(6).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 2. quanbusc 首选「全部删除」，且前 5 彻底清理缩水错拼「全部出」与纯单字尾拆拼「全部是处」
+    let qbsc = sess.query_once("quanbusc", "");
+    assert_eq!(qbsc.first().map(|c| c.text.as_str()), Some("全部删除"));
+    assert!(
+        qbsc.iter()
+            .take(5)
+            .all(|c| c.text != "全部出" && c.text != "全部是处"),
+        "quanbusc 前 5 不应含缩水错拼或纯单字尾碎片，实际={:?}",
+        qbsc.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+
+    // 3. 动态主词典 + .gram 离线续词池：自由日常句可产出自然续写/标点
+    for free_sentence in ["放下手机", "今天天气不错", "周末去爬山"] {
+        assert!(
+            sess.continue_at_cursor(free_sentence, true, false),
+            "自由句 `{free_sentence}` 应能触发离线续词/标点预览"
+        );
+        assert!(
+            !sess.candidates().is_empty(),
+            "自由句 `{free_sentence}` 续词列表不应为空"
+        );
+        sess.handle_escape();
+    }
+
+    // 4. 神经分级防误熔断参数契约
+    let default_policy = tj_lm::NeuralBudgetPolicy::default();
+    assert_eq!(default_policy.slow_threshold_ms, 45);
+    assert_eq!(default_policy.cooldown_ms, 10_000);
+}

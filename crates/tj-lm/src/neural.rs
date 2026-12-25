@@ -26,9 +26,10 @@ impl Default for NeuralBudgetPolicy {
     fn default() -> Self {
         Self {
             enabled: true,
-            slow_threshold_ms: 25,
+            // 复杂上下文简拼正常推理 15~27ms；45ms 避免正常高负载波动误熔断，冷却 10s 快速半开恢复。
+            slow_threshold_ms: 45,
             consecutive_slow_limit: 3,
-            cooldown_ms: 30_000,
+            cooldown_ms: 10_000,
         }
     }
 }
@@ -501,6 +502,15 @@ impl NeuralReranker {
             .lock()
             .map(|b| b.snapshot(Instant::now()))
             .unwrap_or_default()
+    }
+
+    /// 轻度过载感知：在开启预算护栏且最近一次推理超过 28ms 时返回 true，
+    /// 供编排层优先跳过耗时的二级 128 词简拼补查池，保住主 8×448 始终在线不触发全关熔断。
+    pub fn is_under_load(&self) -> bool {
+        self.budget
+            .lock()
+            .map(|b| b.policy.enabled && b.last_elapsed_us >= 28_000)
+            .unwrap_or(false)
     }
 
     /// 宽容加载：目录缺失或 DLL 不存在时返回 `None`，绝不影响主输入法启动。

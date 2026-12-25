@@ -104,6 +104,15 @@ impl CandidateComposer {
         let mut matches = hits.iter().enumerate()
             .filter(|(_, h)| crate::context::collocation(ctx.context_before, h.word));
         let paired = matches.next().map(|(i, _)| i).filter(|_| matches.next().is_none());
+        // 轻度过载分级降级：主机繁忙且主 8×448 已给出可信首选时，跳过耗时的二级 128 词池，保主模型永不熔断。
+        if paired.is_none()
+            && main_model.is_under_load()
+            && crate::context::is_initials_word(&out[0], raw)
+            && out[0].evidence.neural_raw >= -4.8
+            && out[0].evidence.neural_raw < 0.0
+        {
+            return;
+        }
         // 主模型（8x448）已经对当前简拼整词首选给出极高置信且显著领先时，跳过 128 词二次推理省下 ~8ms。
         if paired.is_none()
             && crate::context::is_initials_word(&out[0], raw)
