@@ -2909,3 +2909,32 @@ fn backtick_aux_code_filters_homophones_without_polluting_learning() {
     );
     sess.handle_escape();
 }
+
+#[test]
+fn cross_commit_idiom_stitching_recovers_missing_halves() {
+    let Some(mut sess) = make_real_session() else { return };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    sess.set_neural(tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2).map(Arc::new));
+
+    for (ctx, raw, expected) in [
+        ("平平", "wuqi", "无奇"),
+        ("平平", "wq", "无奇"),
+        ("画蛇", "tianzu", "添足"),
+        ("破釜", "chenzhou", "沉舟"),
+        ("心旷", "shenyi", "神怡"),
+        ("半途", "erfei", "而废"),
+        ("迫不及", "dai", "待"),
+        ("微不足", "dao", "道"),
+    ] {
+        let cands = sess.query_once(raw, ctx);
+        assert_eq!(
+            cands.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "ctx='{ctx}' + '{raw}' 期望首选 `{expected}`，实际 top5={:?}",
+            cands.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+    // 无上文时 wuqi 仍保持常规首选「武器」，绝不泄漏无上文假词
+    let solo = sess.query_once("wuqi", "");
+    assert_eq!(solo.first().map(|c| c.text.as_str()), Some("武器"));
+}

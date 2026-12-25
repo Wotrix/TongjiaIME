@@ -322,7 +322,7 @@ impl SentenceDecoder {
         let tp1 = prof.then(std::time::Instant::now);
         let user_sig = userdb_cache_signature(userdb);
         let cjk_ctx = trailing_cjk_clause(context_before);
-        let word_edges = build_word_graph(
+        let mut word_edges = build_word_graph(
             &lattice,
             raw_input,
             cjk_ctx,
@@ -345,6 +345,57 @@ impl SentenceDecoder {
 
         let ctx_tail = last_n_chars(cjk_ctx, 4);
         let continuations = single_char_continuations(dict, cjk_ctx, &lattice);
+        let phrase_continuations = cross_commit_phrase_continuations(dict, cjk_ctx, &lattice);
+        // 仅对“词典原本缺失的新注入后缀（如 平平+无奇 / 画蛇+添足）”或“3+1 固定词尾字（如 迫不及+待）”
+        // 启用跨提交托底；主词典中本就独立存在的常规多字词（如 中国+故事 / 编程+语言）绝不篡改其原生
+        // .gram 转移分与用户学习权重。
+        let mut stitch_boosts: SmallVec<[(&str, u32, bool); 4]> = SmallVec::new();
+        if !phrase_continuations.is_empty() && !word_edges.is_empty() {
+            for (suffix, full_freq, suffix_py, kind) in &phrase_continuations {
+                if userdb.is_blocked(&lattice.input.clean, suffix)
+                    || userdb.is_blocked("*", suffix)
+                {
+                    continue;
+                }
+                let existing = word_edges[0]
+                    .iter()
+                    .filter(|e| {
+                        e.end as usize == n
+                            && e.word == *suffix
+                            && e.edits.total_typos() == 0
+                    })
+                    .map(|e| e.freq)
+                    .max();
+                match existing {
+                    None => {
+                        let mut edits = EditVector::default();
+                        if *kind == EdgeKind::Abbrev {
+                            edits.abbrev = n as u8;
+                        }
+                        let extra_pen = compute_edit_penalty(&edits, cfg);
+                        word_edges[0].push(make_word_edge(
+                            0,
+                            n as u16,
+                            (*suffix).to_owned(),
+                            suffix_py.clone(),
+                            (*full_freq).max(2_000),
+                            *kind,
+                            edits,
+                            extra_pen,
+                            WordFlags::COMMON,
+                        ));
+                        stitch_boosts.push((suffix, *full_freq, true));
+                    }
+                    Some(existing_freq) => {
+                        if suffix.chars().count() == 1
+                            || (existing_freq < 300 && !lm.has_collocation(ctx_tail, suffix))
+                        {
+                            stitch_boosts.push((suffix, *full_freq, false));
+                        }
+                    }
+                }
+            }
+        }
         let prev_ctx_word = last_n_chars(cjk_ctx, 2);
         // 单字只看紧邻的双字词组。先检查位置和拼法，命中时才查两次语料。
         let mut supported_echo = None;
@@ -615,6 +666,24 @@ impl SentenceDecoder {
                     } else if pos == 0 {
                         // 纯内禀首步 LM（永远按空上文计算，保证有无前文时 lm_score 100% 严格等价）
                         let mut no_ctx = query_lm(empty_ctx, &edge.word, role, edge.freq);
+                        let matched_stitch = if !stitch_boosts.is_empty()
+                            && end == n
+                            && edge.edits.total_typos() == 0
+                        {
+                            stitch_boosts
+                                .iter()
+                                .find(|(w, _, _)| *w == edge.word.as_str())
+                                .map(|(_, freq, injected)| (*freq, *injected))
+                        } else {
+                            None
+                        };
+                        if let Some((full_freq, true)) = matched_stitch {
+                            // 仅对词典原本缺失的新注入成语后半截（如「平平无奇」的「无奇」）温和兜底，
+                            // 抵消独立 OOV(-15.78)，再由上文分与 8×448 公平终审；绝不改动既有词的 no_ctx。
+                            let solo_floor =
+                                -9.2 + ((full_freq as f64) / 500.0).max(1.0).ln().min(1.5);
+                            no_ctx = no_ctx.max(solo_floor);
+                        }
                         if personal_phrase {
                             let p_floor = -3.4 - 1.8 * (edge.word_chars.max(1).min(4) as f64);
                             no_ctx = no_ctx.max(p_floor);
@@ -637,6 +706,12 @@ impl SentenceDecoder {
                                         with_ctx = with_ctx.max(floor);
                                     }
                                 }
+                            }
+                            if let Some((full_freq, injected)) = matched_stitch {
+                                let base = if injected { -4.2 } else { -4.6 };
+                                let stitch_floor =
+                                    base + ((full_freq as f64) / 500.0).max(1.0).ln().min(1.6);
+                                with_ctx = with_ctx.max(stitch_floor);
                             }
                             // 跨虚词前文回溯（如「山盟海誓的」剥离「的」再查「山盟海誓 + 誓言」）
                             if !ctx_stripped_func.is_empty()
@@ -1164,6 +1239,193 @@ fn single_char_continuations<'a>(
             }
         }
     }
+    out
+}
+
+/// 跨提交成语 / 固定整词续接（Context Phrase Stitching）：
+/// 用户先上屏成语/固定词前半截（如「平平」「画蛇」「破釜」「迫不及」），再打后半截全拼或简拼
+/// （如 `wuqi` / `wq` / `tianzu` / `chenzhou` / `dai`）时，利用主词典反查前文读音并与当前输入拼接
+/// 检索完整 3~6 字词典词（如「平平无奇」「画蛇添足」「破釜沉舟」「迫不及待」），剥离前文后精准召回后半截。
+fn cross_commit_phrase_continuations<'a>(
+    dict: &'a TjDict,
+    context: &str,
+    lattice: &SpellingLattice,
+) -> SmallVec<[(&'a str, u32, String, EdgeKind); 4]> {
+    let mut out: SmallVec<[(&'a str, u32, String, EdgeKind); 4]> = SmallVec::new();
+    let clean = lattice.input.clean.as_str();
+    let n = clean.len();
+    if context.chars().count() < 2
+        || !(2..=18).contains(&n)
+        || !clean.bytes().all(|b| b.is_ascii_lowercase())
+    {
+        return out;
+    }
+
+    let is_stop_prefix = |s: &str| {
+        s.chars().all(|c| {
+            matches!(
+                c,
+                '的' | '地' | '得' | '了' | '是' | '在' | '我' | '你' | '他' | '她' | '它'
+                    | '这' | '那' | '都' | '也' | '就' | '不' | '有' | '和' | '与' | '着' | '过'
+            )
+        })
+    };
+
+    let push_hit = |out: &mut SmallVec<[(&'a str, u32, String, EdgeKind); 4]>,
+                    suffix: &'a str,
+                    freq: u32,
+                    py: String,
+                    kind: EdgeKind| {
+        if let Some(ex) = out.iter_mut().find(|(w, _, _, _)| *w == suffix) {
+            if freq > ex.1 {
+                ex.1 = freq;
+                ex.2 = py;
+                ex.3 = kind;
+            }
+        } else if out.len() < 4 {
+            out.push((suffix, freq, py, kind));
+        }
+    };
+
+    // 模式 A：全拼精确续接（如 平平 + wuqi -> 平平无奇 -> 无奇；迫不及 + dai -> 迫不及待 -> 待）
+    if lattice.has_exact_full_cover {
+        if let Some(clean_syls) = SyllableTable::global().segment_min_syllables(clean) {
+            if (1..=4).contains(&clean_syls.len()) {
+                let joined_py = clean_syls.join("'");
+                for k in [2usize, 3usize] {
+                    if context.chars().count() < k || k + clean_syls.len() > 6 {
+                        continue;
+                    }
+                    let prefix = last_n_chars(context, k);
+                    if is_stop_prefix(prefix) {
+                        continue;
+                    }
+                    // 枚举前文每字最多前 2 个读音（常见字仅 1 读音，最多 4~8 次 O(1) 词典查询）
+                    let mut py_combos: SmallVec<[String; 8]> = SmallVec::new();
+                    py_combos.push(String::new());
+                    let mut valid_prefix = true;
+                    for ch in prefix.chars() {
+                        let reads: SmallVec<[&str; 2]> = dict
+                            .char_readings(ch)
+                            .take(2)
+                            .map(|id| id.as_str())
+                            .collect();
+                        if reads.is_empty() {
+                            valid_prefix = false;
+                            break;
+                        }
+                        let mut next_combos: SmallVec<[String; 8]> = SmallVec::new();
+                        for base in &py_combos {
+                            for &r in &reads {
+                                if next_combos.len() >= 8 {
+                                    break;
+                                }
+                                let mut s = String::with_capacity(base.len() + r.len() + n);
+                                s.push_str(base);
+                                s.push_str(r);
+                                next_combos.push(s);
+                            }
+                        }
+                        py_combos = next_combos;
+                    }
+                    if !valid_prefix {
+                        continue;
+                    }
+                    let expected_syls = (k + clean_syls.len()) as u8;
+                    for mut full_key in py_combos {
+                        full_key.push_str(clean);
+                        let Some((start, count)) = dict.phrase_span(&full_key) else {
+                            continue;
+                        };
+                        for i in start..start + count.min(32) {
+                            let Some(hit) = dict.phrase_entry_at(i) else {
+                                break;
+                            };
+                            if hit.freq < 300 || hit.syl_count != expected_syls {
+                                continue;
+                            }
+                            if let Some(suffix) = hit.word.strip_prefix(prefix) {
+                                if suffix.chars().count() == clean_syls.len()
+                                    && suffix.chars().all(tj_core::is_common_han)
+                                    && dict.word_matches_syllables(suffix, &clean_syls)
+                                {
+                                    push_hit(&mut out, suffix, hit.freq, joined_py.clone(), EdgeKind::Exact);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 模式 B：纯 2~3 字母简拼续接（如 平平 + wq -> 平平无奇 -> 无奇；画蛇 + tz -> 画蛇添足 -> 添足）
+    if out.is_empty() && (2..=3).contains(&n) && (!lattice.has_exact_full_cover || n == 2) {
+        let k = 2usize;
+        if context.chars().count() >= k {
+            let prefix = last_n_chars(context, k);
+            if !is_stop_prefix(prefix) {
+                let mut init_combos: SmallVec<[String; 4]> = SmallVec::new();
+                init_combos.push(String::new());
+                let mut valid = true;
+                for ch in prefix.chars() {
+                    let mut inits: SmallVec<[u8; 2]> = SmallVec::new();
+                    for id in dict.char_readings(ch).take(3) {
+                        if let Some(&b) = id.as_str().as_bytes().first() {
+                            if !inits.contains(&b) && inits.len() < 2 {
+                                inits.push(b);
+                            }
+                        }
+                    }
+                    if inits.is_empty() {
+                        valid = false;
+                        break;
+                    }
+                    let mut next: SmallVec<[String; 4]> = SmallVec::new();
+                    for base in &init_combos {
+                        for &b in &inits {
+                            if next.len() >= 4 {
+                                break;
+                            }
+                            let mut s = String::with_capacity(base.len() + 1 + n);
+                            s.push_str(base);
+                            s.push(b as char);
+                            next.push(s);
+                        }
+                    }
+                    init_combos = next;
+                }
+                if valid {
+                    for mut jp_key in init_combos {
+                        jp_key.push_str(clean);
+                        for hit in dict.lookup_jianpin(&jp_key, 16) {
+                            if hit.freq < 500 {
+                                continue;
+                            }
+                            if let Some(suffix) = hit.word.strip_prefix(prefix) {
+                                if suffix.chars().count() == n
+                                    && suffix.chars().all(tj_core::is_common_han)
+                                {
+                                    let parts: SmallVec<[&str; 6]> = hit
+                                        .pinyin
+                                        .split('\'')
+                                        .filter(|p| !p.is_empty())
+                                        .collect();
+                                    let suffix_py = if parts.len() == k + n {
+                                        parts[k..].join("'")
+                                    } else {
+                                        clean.to_owned()
+                                    };
+                                    push_hit(&mut out, suffix, hit.freq, suffix_py, EdgeKind::Abbrev);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     out
 }
 
