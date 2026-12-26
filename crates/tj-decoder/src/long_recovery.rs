@@ -341,9 +341,23 @@ pub(super) fn recover_long_inexact_one_edit(
         else {
             continue;
         };
-        if candidates.iter().any(|c| c.text == cand.text)
-            || recovered_list.iter().any(|c| c.text == cand.text)
-        {
+        if recovered_list.iter().any(|c| c.text == cand.text) {
+            continue;
+        }
+        if let Some(existing) = candidates.iter_mut().find(|c| c.text == cand.text) {
+            // 主解码器已按全额删键惩罚产出同名候选时，若属于连续重键删键（如 nn->n、ww->w），
+            // 对齐至同一轻度重键代价，避免被额外单字母简拼（如 n->你）反压。
+            if kind == EdgeKind::TypoIns
+                && edit_pos > 0
+                && bytes.get(edit_pos) == bytes.get(edit_pos - 1)
+                && existing.evidence.edits.typo_ins == 1
+                && existing.evidence.edits.total_edits() == 1
+            {
+                let dup_pen = -(cfg.typo_ins_penalty * 0.65);
+                if existing.evidence.edit_penalty < dup_pen {
+                    existing.evidence.edit_penalty = dup_pen;
+                }
+            }
             continue;
         }
         let cand_chars = cand.text.chars().count().max(1) as f64;
@@ -564,6 +578,9 @@ pub(super) fn recover_long_exact_lm_anomalies(
                 eos_particle_tail_only = tj_lm::EOS_PARTICLES.contains(&last.word.as_str())
                     && prev.word.chars().count() >= 2
                     && prev.freq >= 50_000;
+            } else if last.word.chars().count() == 2 && last.freq < 6_000 {
+                // 长句句尾为低频 2 字词（如 没熟 f=1312、典故 f=4749）：允许尾音节做 O(1) 补尾键预检
+                eos_tail_suspect = true;
             }
         }
     }
@@ -756,6 +773,16 @@ pub(super) fn recover_long_exact_lm_anomalies(
             && ((si >= 2 && top.steps[si - 1].word.chars().count() == 1 && top.steps[si - 2].word.chars().count() == 1)
                 || (si >= 1 && si + 1 < top.steps.len() && top.steps[si - 1].word.chars().count() == 1 && top.steps[si + 1].word.chars().count() == 1)
                 || (si + 2 < top.steps.len() && top.steps[si + 1].word.chars().count() == 1 && top.steps[si + 2].word.chars().count() == 1));
+        let adj_bad_single_pair = is_single
+            && !tj_lm::EOS_PARTICLES.contains(&step.word.as_str())
+            && ((si + 1 < top.steps.len()
+                && top.steps[si + 1].word.chars().count() == 1
+                && !tj_lm::EOS_PARTICLES.contains(&top.steps[si + 1].word.as_str())
+                && step_trans.get(si + 1).copied().unwrap_or(0.0) <= -6.2)
+                || (si > 0
+                    && top.steps[si - 1].word.chars().count() == 1
+                    && !tj_lm::EOS_PARTICLES.contains(&top.steps[si - 1].word.as_str())
+                    && step_trans.get(si).copied().unwrap_or(0.0) <= -6.2));
         let is_low_multi_frag = match step.word.chars().count() {
             2 => step.freq < 2_500,
             3 => step.freq < 400,
@@ -763,6 +790,7 @@ pub(super) fn recover_long_exact_lm_anomalies(
         };
         let is_frag = is_low_single
             || adj_low_single
+            || adj_bad_single_pair
             || in_triple_single
             || is_low_multi_frag
             || (has_mid_weak_word && si > 0 && step.word.chars().count() == 2 && step.freq < 6_000);
@@ -926,8 +954,9 @@ pub(super) fn recover_long_exact_lm_anomalies(
                     }
                 }
             }
-            // 7) 句尾非语气词单字尾漏补全（如 还没熟->还没睡、我马上就打->我马上就到）：
-            //    当尾音节通过补 1 个韵尾成为高频单字（如 睡/到/贵/样/玩）且与前字形成高置信 .gram 搭配时放行。
+            // 7) 句尾非语气词尾漏补全（单字如 还没熟->还没睡、马上就打->马上就到；
+            //    或低频 2 字尾词如 没熟 f=1312 -> 没+睡、典故 f=4749 -> 点+贵）：
+            //    仅限在尾音节末尾补 1 键（alt.starts_with(orig_syl)），通过高置信 .gram 转移预检才放行。
             if idx + 1 == syl_bounds.len() && !eos_only_strict && best_freq == 0 {
                 if let Some(prev_step) = top.steps.len().checked_sub(2).and_then(|i| top.steps.get(i)) {
                     let last_step = top.steps.last().unwrap();
@@ -954,6 +983,49 @@ pub(super) fn recover_long_exact_lm_anomalies(
                                     if new_t > orig_t + 2.2 && new_t >= -6.5 {
                                         best_freq = best_freq.max(ch.freq / 10);
                                         break;
+                                    }
+                                }
+                            }
+                        }
+                    } else if last_step.word.chars().count() == 2
+                        && last_step.freq < 6_000
+                        && alt.len() == orig_syl.len() + 1
+                        && alt.starts_with(orig_syl)
+                        && idx >= 1
+                    {
+                        // 取倒数第 2 音节的首高频单字（如 mei->没、dian->点）校验与补尾键新字的 .gram 搭配
+                        let (ls, le) = syl_bounds[idx - 1];
+                        let prev_syl = &clean[ls..le];
+                        let mut prev_cands: SmallVec<[&str; 2]> = SmallVec::new();
+                        if let Some(first_ch) = last_step.word.chars().next() {
+                            let first_len = first_ch.len_utf8();
+                            prev_cands.push(&last_step.word[..first_len]);
+                        }
+                        if let Some(pid) = syl_tbl.lookup(prev_syl) {
+                            if let Some(pch) = dict.lookup_char_at(pid, 0) {
+                                if !prev_cands.contains(&pch.word) {
+                                    prev_cands.push(pch.word);
+                                }
+                            }
+                        }
+                        if let Some(id) = syl_tbl.lookup(alt) {
+                            let cnt = dict.char_count(id).min(4);
+                            'tail2: for ci in 0..cnt {
+                                if let Some(ch) = dict.lookup_char_at(id, ci) {
+                                    if ch.freq < 80_000 {
+                                        continue;
+                                    }
+                                    for &pc in &prev_cands {
+                                        let new_t = lm.transition_score_with_freq(
+                                            pc,
+                                            ch.word,
+                                            PositionRole::Eos,
+                                            ch.freq,
+                                        );
+                                        if new_t >= -5.8 {
+                                            best_freq = best_freq.max(ch.freq / 10);
+                                            break 'tail2;
+                                        }
                                     }
                                 }
                             }
@@ -1593,19 +1665,36 @@ pub(super) fn recover_long_exact_lm_anomalies(
         else {
             continue;
         };
-        if cand.text == top.text
-            || candidates.iter().any(|c| c.text == cand.text)
-            || recovered.iter().any(|(_, c)| c.text == cand.text)
-        {
+        if cand.text == top.text || recovered.iter().any(|(_, c)| c.text == cand.text) {
             continue;
         }
-        // 附加单次纠错代价并映射坐标回原串长度 n
+        // 附加单次纠错代价并映射坐标回原串长度 n（连续重键删键采用与非精确通路一致的 0.65x 轻度代价）
+        let is_dup_del = kind == EdgeKind::TypoIns
+            && edit_pos > 0
+            && clean.as_bytes().get(edit_pos) == clean.as_bytes().get(edit_pos - 1);
         let pen = match kind {
             EdgeKind::TypoSwap => cfg.typo_swap_penalty,
             EdgeKind::TypoDel => cfg.typo_del_penalty,
+            EdgeKind::TypoIns if is_dup_del => cfg.typo_ins_penalty * 0.65,
             EdgeKind::TypoIns => cfg.typo_ins_penalty,
             _ => cfg.typo_sub_penalty,
         };
+        if let Some(existing) = candidates.iter_mut().find(|c| c.text == cand.text) {
+            // 若主解码器已提前产出同名连敲重键删键候选（如 xuyaoo -> 需要），
+            // 同步补标 long_exact_rival 与一致的重键代价，避免被 ExactAnchor 打入弱纠错区扣分。
+            if is_dup_del
+                && existing.evidence.edits.typo_ins == 1
+                && existing.evidence.edits.total_edits() == 1
+            {
+                if existing.evidence.edit_penalty < -pen {
+                    existing.evidence.edit_penalty = -pen;
+                }
+                if cfg.enable_neural_rerank && n >= 10 && top_chars >= 5 {
+                    existing.evidence.long_exact_rival = true;
+                }
+            }
+            continue;
+        }
         cand.evidence.edits.add_kind(kind);
         cand.evidence.edit_penalty -= pen;
         cand.start = 0;

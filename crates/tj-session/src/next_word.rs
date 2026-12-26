@@ -10,7 +10,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use tj_core::AppDomain;
-use tj_lm::{GramLm, NnlmModel, NnlmScore};
+use tj_lm::{GramLm, NeuralReranker, NnlmModel, NnlmScore};
 use tj_userdb::UserDb;
 
 use crate::assoc;
@@ -354,6 +354,37 @@ impl NextWordPredictor {
         };
         Self::resolve_plan(&plan, scores.as_deref()).0
     }
+
+    /// 通用端侧打分器预测入口：直接复用常驻 8×448 `NeuralReranker`（或 `NnlmModel`）
+    /// 对候选池做语境重排与低分过滤，代码编辑器场景自动降权且不引入静态闲聊表。
+    pub fn predict_with_scorer<S: NextWordScorer + ?Sized>(
+        prev_text: &str,
+        lm: &GramLm,
+        userdb: &UserDb,
+        traditional_mode: bool,
+        scorer: Option<&S>,
+        app_domain: AppDomain,
+        limit: usize,
+        policy: NextWordPolicy,
+    ) -> Vec<String> {
+        let Some(plan) = Self::build_plan_with_policy(
+            prev_text,
+            lm,
+            userdb,
+            traditional_mode,
+            app_domain,
+            limit,
+            policy,
+        ) else {
+            return Vec::new();
+        };
+        let weight = plan.policy.effective_nnlm_weight(plan.app_domain);
+        let scores = match scorer {
+            Some(model) if weight > 0.0 => model.score_next(&plan.prev_text, &plan.pool),
+            _ => None,
+        };
+        Self::resolve_plan(&plan, scores.as_deref()).0
+    }
 }
 
 /// Async NNLM scoring backend for next-word prediction.
@@ -364,6 +395,40 @@ pub trait NextWordScorer: Send + Sync {
 impl NextWordScorer for NnlmModel {
     fn score_next(&self, prev_text: &str, pool: &[String]) -> Option<Vec<NnlmScore>> {
         self.score_candidates(prev_text, pool)
+    }
+}
+
+impl NextWordScorer for NeuralReranker {
+    fn score_next(&self, prev_text: &str, pool: &[String]) -> Option<Vec<NnlmScore>> {
+        if pool.is_empty() {
+            return Some(Vec::new());
+        }
+        let refs: Vec<&str> = pool.iter().map(String::as_str).collect();
+        let (cond, prior) = self.score_with_prior(prev_text, &refs)?;
+        if cond.len() != pool.len() || prior.len() != pool.len() {
+            return None;
+        }
+        let mut out = Vec::with_capacity(pool.len());
+        for ((c, p), w) in cond.into_iter().zip(prior).zip(pool.iter()) {
+            let tokens = w.chars().count().max(1);
+            if !c.is_finite() {
+                out.push(NnlmScore::EMPTY);
+                continue;
+            }
+            let pmi = if p.is_finite() {
+                (c - p).clamp(-2.0, 3.0)
+            } else {
+                0.0
+            };
+            // 结合条件逐字对数概率与温和 PMI 语境增益，避免高频泛词霸占续写首位
+            let norm = (c + 0.25 * pmi) as f32;
+            out.push(NnlmScore {
+                log_prob: (c * tokens as f64) as f32,
+                norm_score: norm,
+                token_count: tokens as u32,
+            });
+        }
+        Some(out)
     }
 }
 

@@ -2946,7 +2946,9 @@ fn multi_clause_echo_debias_and_learned_short_jianpin_context() {
     let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
         return;
     };
-    sess.set_neural(Some(Arc::new(model)));
+    sess.set_neural(Some(Arc::new(
+        model.with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded()),
+    )));
 
     // 1. 模拟日常真实词库：先学习过 sj -> 时间 与 sj -> 手机（触发 learned = true）
     let init_sj = sess.query_once("sj", "");
@@ -3032,7 +3034,9 @@ fn half_pinyin_tail3_clean_candidates_and_dynamic_continuation_pool() {
     let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
         return;
     };
-    sess.set_neural(Some(Arc::new(model)));
+    sess.set_neural(Some(Arc::new(
+        model.with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded()),
+    )));
 
     // 1. 全拼 + 3 字母简拼复合词召回：xuanzehxc 应召回「选择候选词」进首屏前 5
     let hxc = sess.query_once("xuanzehxc", "");
@@ -3079,7 +3083,9 @@ fn person_name_titles_oov_names_polyphonic_surnames_and_tri_memory() {
     let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
         return;
     };
-    sess.set_neural(Some(Arc::new(model)));
+    sess.set_neural(Some(Arc::new(
+        model.with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded()),
+    )));
 
     // 1. 姓氏 + 称呼动态合成（单姓、多音姓、复姓与已有低频称呼顺位对齐），且零误伤高频常规词
     for (py, expected_top1) in [
@@ -3213,7 +3219,9 @@ fn zero_initial_split_acronym_compounds_yixia_place_and_kinship_dazi() {
     let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) else {
         return;
     };
-    sess.set_neural(Some(Arc::new(model)));
+    sess.set_neural(Some(Arc::new(
+        model.with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded()),
+    )));
 
     // 1. 零声母双音节切分：有语境时精准召回并升首，无上文严守高频单字首选不扰动
     for (ctx, py, expected) in [
@@ -3387,4 +3395,81 @@ fn long_sentence_pseudo_exact_recovery_and_tri_evidence_initials() {
             cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
         );
     }
+}
+
+#[test]
+fn daily_edge_cases_neural_next_word_and_aux_code_enhancements() {
+    let Some(mut sess) = make_real_session() else {
+        return;
+    };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    if !tj_lm::NeuralReranker::model_present(data.join("neural")) {
+        return;
+    }
+    let model = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2)
+        .expect("load the local reranker")
+        .with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded());
+    sess.set_neural(Some(Arc::new(model)));
+
+    // 1. 现代高频词（社死）、全拼+3字母整词半拼（选择候选词）、强语料搭配同音消歧（经度和+纬度）
+    for (ctx, py, expected) in [
+        ("", "shesi", "社死"),
+        ("", "xuanzehxc", "选择候选词"),
+        ("", "quanbusc", "全部删除"),
+        ("这个地图显示的经度和", "weidu", "纬度"),
+    ] {
+        let cs = sess.query_once(py, ctx);
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "[{ctx}]+{py} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+
+    // 2. 纯小写品牌英文词（即使撞拼音切分如 openai -> o'pen'ai）在 #2 稳定保留原样小写备选
+    for (py, top1, top2) in [("openai", "OpenAI", "openai"), ("chatgpt", "ChatGPT", "chatgpt")] {
+        let cs = sess.query_once(py, "");
+        assert_eq!(cs.first().map(|c| c.text.as_str()), Some(top1), "{py}");
+        assert_eq!(cs.get(1).map(|c| c.text.as_str()), Some(top2), "{py}");
+    }
+
+    // 3. 混拼拆词尾部生僻凑句清退（shezye 不再在前 5 出现「设专业/射专业/射主页」）
+    let sz = sess.query_once("shezye", "");
+    assert_eq!(sz.first().map(|c| c.text.as_str()), Some("设置也"));
+    let sz_top5: Vec<&str> = sz.iter().take(5).map(|c| c.text.as_str()).collect();
+    assert!(
+        !sz_top5.iter().any(|w| matches!(*w, "设专业" | "射专业" | "射主页")),
+        "shezye 前 5 不应含生硬拆词凑句: {sz_top5:?}"
+    );
+
+    // 4. 常驻 8×448 神经上屏后联想：自然中文句给出克制高质量续写，代码编辑器不推送静态闲聊词
+    sess.set_app_domain(tj_core::AppDomain::Chat);
+    let preds = sess.predict_next_words("今天下午一起喝咖啡", 5);
+    assert!(
+        !preds.is_empty() && preds.len() <= 5,
+        "8×448 神经上屏后联想应返回克制词项: {preds:?}"
+    );
+    sess.set_app_domain(tj_core::AppDomain::Code);
+    let code_preds = sess.predict_next_words("今天下午一起喝咖啡", 5);
+    assert!(
+        code_preds.is_empty(),
+        "代码编辑器下无个人 bigram 时不得推送闲聊联想: {code_preds:?}"
+    );
+    sess.set_app_domain(tj_core::AppDomain::General);
+
+    // 5. 反引号辅助码筛字（单字双码精准定位 + 多字词仅敲反引号附末字部件提示）
+    let aux_single = sess.query_once("li`mz", "");
+    assert_eq!(
+        aux_single.first().map(|c| c.text.as_str()),
+        Some("李"),
+        "li`mz 应精准筛出「李」，实际={:?}",
+        aux_single.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    let aux_hint_only = sess.query_once("nihao`", "");
+    assert!(
+        aux_hint_only.first().is_some_and(|c| c.comment.is_some()),
+        "多字词末尾仅敲反引号时应展示末字部件提示: {:?}",
+        aux_hint_only.first().map(|c| (&c.text, &c.comment))
+    );
 }

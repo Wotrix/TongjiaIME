@@ -117,7 +117,16 @@ fn weak_split(head: &Candidate, c: &Candidate, refill: bool) -> bool {
     }
     let gap = base_score(head) - base_score(c);
     let lm = c.evidence.lm_score + c.evidence.context_delta;
-    (gap >= 8.0 && lm < -6.5 * c.text.chars().count() as f64)
+    let head_is_multi = head
+        .steps
+        .first()
+        .is_some_and(|s| s.word.chars().count() >= 2);
+    let harsh_split_abbrev = head_is_multi
+        && b.kind.is_abbrev()
+        && lm <= -12.0
+        && lm <= head.evidence.lm_score + head.evidence.context_delta - 4.0;
+    harsh_split_abbrev
+        || (gap >= 8.0 && lm < -6.5 * c.text.chars().count() as f64)
         || (refill && gap >= 4.0 && c.evidence.neural_raw < -5.5)
 }
 

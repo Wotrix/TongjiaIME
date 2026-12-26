@@ -715,17 +715,40 @@ impl InputSession {
         &self.context_before
     }
 
-    /// 上屏后智能联想：优先用户历史二元搭配 + 高频口语/办公续接 + 语言模型共现重排
-    /// 传空串时自动基于当前会话最近上屏的 `context_before` 预测下一词（全平台共享）
+    /// 上屏后智能联想：优先用户历史二元搭配 + 高频口语/办公续接 + 常驻 8×448 神经语境精排。
+    /// 静态表无命中且处于非代码场景时，克制复用 `.gram` 实证共现 + 8×448 自由句续写（仅保留词语，宁缺毋滥）。
+    /// 传空串时自动基于当前会话最近上屏的 `context_before` 预测下一词（全平台共享）。
     pub fn predict_next_words(&self, prev_text: &str, limit: usize) -> Vec<String> {
+        if limit == 0 {
+            return Vec::new();
+        }
         let target = if prev_text.trim().is_empty() {
             self.context_before.as_str()
         } else {
             prev_text
         };
+        if target.trim().is_empty() {
+            return Vec::new();
+        }
         let udb = self.userdb();
-        if let Some(nnlm) = self.nnlm.as_deref() {
-            return NextWordPredictor::predict(
+        let mut out = if let Some(neural) = self.neural.as_deref().filter(|_| self.config.enable_neural_rerank) {
+            let policy = NextWordPolicy {
+                // 8×448 为逐字均值对数概率，过滤掉明显不通顺（< -6.5）的自由联想项
+                min_nnlm_score: -6.5,
+                ..NextWordPolicy::default()
+            };
+            NextWordPredictor::predict_with_scorer(
+                target,
+                &self.lm,
+                &udb,
+                self.config.traditional_mode,
+                Some(neural),
+                self.app_domain,
+                limit,
+                policy,
+            )
+        } else if let Some(nnlm) = self.nnlm.as_deref() {
+            NextWordPredictor::predict(
                 target,
                 &self.lm,
                 &udb,
@@ -733,15 +756,27 @@ impl InputSession {
                 Some(nnlm),
                 self.app_domain,
                 limit,
-            );
+            )
+        } else {
+            assoc::predict_next_words(
+                target,
+                &self.lm,
+                &udb,
+                self.config.traditional_mode,
+                limit,
+            )
+        };
+        drop(udb);
+        // 自由长句静态联想池未命中时（且非代码编辑器），复用 9500 万语料 .gram + 8×448 续词补齐克制词项
+        if out.is_empty() && self.app_domain != AppDomain::Code {
+            out = self
+                .continuation_words(target, false)
+                .into_iter()
+                .filter(|w| w.chars().any(tj_core::is_common_han))
+                .take(limit)
+                .collect();
         }
-        assoc::predict_next_words(
-            target,
-            &self.lm,
-            &udb,
-            self.config.traditional_mode,
-            limit,
-        )
+        out
     }
 
     /// 当前有效前文 = 跨 Commit 前文 + 本次作文已定稿前缀（繁体模式下用 steps 原简体以匹配 LM/NNLM）。
@@ -2116,11 +2151,18 @@ impl InputSession {
             c.end = full_clean_len;
         }
 
-        // 仅敲下反引号尚未输入辅助码字母：展示原候选并附首字部件提示，方便即看即筛
+        // 仅敲下反引号尚未输入辅助码字母：展示原候选并附单字/多字末字部件提示，方便即看即筛
         if aux_part.is_empty() {
             for c in base.iter_mut().take(18) {
-                if c.comment.is_none() && c.text.chars().count() == 1 {
-                    if let Some(ch) = c.text.chars().next() {
+                if c.comment.is_none() {
+                    let hint_ch = if c.text.chars().count() == 1 {
+                        c.text.chars().next()
+                    } else if c.text.chars().all(tj_core::is_common_han) {
+                        c.text.chars().last()
+                    } else {
+                        None
+                    };
+                    if let Some(ch) = hint_ch {
                         if let Some(hint) = tj_filter::umode::aux_hint(ch) {
                             c.comment = Some(hint);
                         }
@@ -2132,7 +2174,7 @@ impl InputSession {
 
         // 按辅助码分级筛选：
         // - 单字优先（is_single = true）：精确首尾双码(3) > 首部件(2) > 含部件(1)
-        // - 多字词兜底：检查末字或首字辅助码（如打词组末尾加辅码消歧）
+        // - 多字词兜底：末字部件优先 > 首字部件 > 中间任意字部件（支持三字词与人名中间字消歧）
         let mut matched: Vec<(bool, u8, u32, usize, Candidate)> = Vec::new();
         for (orig_idx, mut c) in base.iter().cloned().enumerate() {
             if matches!(
@@ -2164,13 +2206,21 @@ impl InputSession {
                     .chars()
                     .next()
                     .and_then(|ch| tj_filter::umode::match_aux_code(ch, aux_part));
-                let best = match (last_match, first_match) {
+                let mut best = match (last_match, first_match) {
                     (Some((tl, hl)), Some((tf, hf))) => {
                         if tl >= tf { Some((tl, hl)) } else { Some((tf, hf)) }
                     }
                     (Some(x), None) | (None, Some(x)) => Some(x),
                     (None, None) => None,
                 };
+                if best.is_none() && char_cnt >= 3 {
+                    for ch in simp_text.chars().skip(1).take(char_cnt - 2) {
+                        if let Some((tm, hm)) = tj_filter::umode::match_aux_code(ch, aux_part) {
+                            best = Some((tm.saturating_sub(1), hm));
+                            break;
+                        }
+                    }
+                }
                 if let Some((tier, hint)) = best {
                     let freq = c.steps.first().map_or(0, |s| s.freq);
                     c.comment = Some(hint);

@@ -313,15 +313,16 @@ pub(super) fn append_english_candidates(
             // 若命中了大写技术缩写兜底（如 usb -> USB），主词典全称（Universal Serial Bus）降为次要备选
             let keep_as_exact = tech_acronym.is_none() || exact.display.len() <= n + 4;
             hits.push((exact.display.to_string(), exact.freq, keep_as_exact, false, false));
-            // 5+ 字母非拼音且非中文意图的高置信纯 ASCII 品牌大写词（如 ChatGPT/OpenAI/GitHub/Docker/Codex），
+            // 5+ 字母非中文意图的高置信纯 ASCII 品牌大写词（如 ChatGPT/OpenAI/GitHub/Docker/Codex），
             // 在 #2 稳定保留用户原样小写备选，避免想打小写时无路可选。
+            // 即使字母串碰巧可切分为合法拼音（如 openai -> o'pen'ai），只要无真实中文意图且品牌词频 >= 100_000 同样保留。
             if !top_cn_is_genuine
-                && !is_valid_py
                 && !is_cn_en_mix
                 && n >= 5
                 && exact.display.is_ascii()
                 && exact.display != clean
-                && exact.freq >= 5_000
+                && ((!is_valid_py && exact.freq >= 5_000)
+                    || (is_valid_py && exact.freq >= 100_000))
                 && !hits.iter().any(|h| h.0 == clean)
             {
                 hits.push((clean.to_string(), exact.freq / 2, false, false, false));

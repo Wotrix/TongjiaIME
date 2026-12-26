@@ -886,7 +886,11 @@ fn score_and_rank(
     // - 有上下文的 2~4 字短词在模型高困惑度（max_ns < -5.8）时收敛至 <= 2.0，
     //   防小神经模型按语料偏置把静态高频首选翻成冷门词（如 样式->央视/仰视、优化->有何）。
     let (alpha, lm_damp) =
-        if plan.has_ctx && plan.top1_chars >= 5 && max_ns < policy.low_conf_long_max_ns {
+        if plan.single_oov_homophone && max_ns < -7.5 {
+            // 现代高频新词同时处于 .gram 地板分与 8×448 低置信盲区（max_ns < -7.5，如 社死 vs 射死）时，
+            // 不让旧语料神经模型反压现代词典，回归现代词典词频先验（lex_score）。
+            (0.0, 1.0)
+        } else if plan.has_ctx && plan.top1_chars >= 5 && max_ns < policy.low_conf_long_max_ns {
             (7.0, 0.0)
         } else if !plan.has_ctx && !plan.learned && top1.steps.len() >= 2
             && !plan.top1_is_clean_mixed && !plan.top1_not_clean_has_mixed_rival
@@ -923,13 +927,18 @@ fn score_and_rank(
     };
     // 有上文 2 字母短简拼及全拼+连续简拼（半拼）轻度衰减静态 lex_score（零额外推理开销），
     // 缓解后段简拼的单体词频垄断，让 8×448 条件语义概率主导搭配排序（如 全部删除 / 选择候选词 / 查看日志）。
+    let hp_has_fragmented_rival = plan.top1_is_exact_plus_abbrev
+        && plan.slots.iter().any(|&i| {
+            out[i].steps.len() >= 3
+                && out[i].steps.iter().any(|s| s.word.chars().count() == 1)
+        });
     let lex_damp = if !plan.learned
         && !plan.top1_is_clean
         && !plan.top1_is_clean_mixed
         && !plan.top1_not_clean_has_mixed_rival
         && ((plan.has_ctx && clean_input.len() == 2) || plan.top1_is_exact_plus_abbrev)
     {
-        0.28
+        if hp_has_fragmented_rival { 0.45 } else { 0.28 }
     } else {
         0.0
     };
@@ -983,6 +992,35 @@ fn score_and_rank(
             };
             let diff = (ns - max_ns).max(profile.max_neg_diff);
             let mut delta = alpha * diff + lm_adj + lex_adj + ctx_adj + personal_adj;
+            // 全拼词头 + 3 字整词简拼（2 步，如 选择+候选词）对抗 3+ 步含单字虚词拼凑（如 选择+和+消除）：
+            // 当竞争池存在 3+ 步含单字拼凑且 2 步 3+ 字整词神经分接近上限时，补偿长词结构完整度优势。
+            if hp_has_fragmented_rival
+                && out[idx].steps.len() == 2
+                && out[idx].steps[0].kind == EdgeKind::Exact
+                && out[idx].steps[1].kind.is_abbrev()
+                && out[idx].steps[1].word.chars().count() >= 3
+                && out[idx].evidence.lm_score >= -10.5
+                && ns >= max_ns - 0.70
+            {
+                delta += 3.8;
+            }
+            // 有上文单步双字精确同音词强 .gram 搭配保护（如「经度和 + weidu -> 纬度 vs 维度」）：
+            // 当 373MB 静态语料上下文搭配显著领先（>= 4.2 且领先 >= 1.2）且 8×448 神经分接近时，
+            // 补偿真实语料上下文证据，避免通用词先验盖过专业配对。
+            if plan.has_ctx
+                && !plan.learned
+                && plan.top1_is_single_clean
+                && plan.top1_chars == 2
+                && idx != plan.anchor_idx
+                && out[idx].steps.len() == 1
+                && out[idx].evidence.edits.is_clean()
+                && out[idx].evidence.context_delta >= 4.2
+                && out[idx].evidence.context_delta >= top1.evidence.context_delta + 1.2
+                && ns >= cand_scores[0] - 0.38
+            {
+                delta += ((out[idx].evidence.context_delta - top1.evidence.context_delta) * 3.2)
+                    .min(5.0);
+            }
             // 只加强分词步数相同、句中仅一字不同且两侧都有语境的候选；
             // 若原首选已具压倒性静态搭配领先（>=9.0），要求神经模型确有明显语义优势（>=0.55）才叠加额外爆发奖励，
             // 避免高频日常词靠微弱词频先验反杀专业搭配（如「网络连接超时了」变「网络连接超市了」）。
