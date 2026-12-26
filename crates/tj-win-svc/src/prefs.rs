@@ -112,6 +112,7 @@ pub(crate) struct UserPrefs {
     // --- 语音输入（按需开启，右 Alt 按住说话，API Key 另以 DPAPI 加密保存） ---
     pub voice_enabled: bool,
     pub voice_engine: String,
+    pub voice_local_model: String,
     pub voice_language: String,
     pub voice_punctuate: bool,
     pub voice_live_preview: bool,
@@ -193,6 +194,7 @@ impl Default for UserPrefs {
             fuzzy: FuzzyConfig::default(),
             voice_enabled: false,
             voice_engine: "local".to_string(),
+            voice_local_model: "standard".to_string(),
             voice_language: "auto".to_string(),
             voice_punctuate: true,
             voice_live_preview: false,
@@ -411,7 +413,13 @@ pub(crate) fn load_prefs(path: &Path) -> UserPrefs {
             } else if let Some(v) = line.strip_prefix("voice_engine=") {
                 prefs.voice_engine = match v.trim() {
                     "cloud" => "cloud".to_string(),
+                    "auto" => "auto".to_string(),
                     _ => "local".to_string(),
+                };
+            } else if let Some(v) = line.strip_prefix("voice_local_model=") {
+                prefs.voice_local_model = match v.trim() {
+                    "large" => "large".to_string(),
+                    _ => "standard".to_string(),
                 };
             } else if let Some(v) = line.strip_prefix("voice_language=") {
                 prefs.voice_language = match v.trim() {
@@ -596,6 +604,7 @@ pub(crate) fn try_save_prefs(path: &Path, p: &UserPrefs) -> std::io::Result<()> 
             "fuzzy_huang_wang={}\n",
             "voice_enabled={}\n",
             "voice_engine={}\n",
+            "voice_local_model={}\n",
             "voice_language={}\n",
             "voice_punctuate={}\n",
             "voice_live_preview={}\n",
@@ -691,6 +700,7 @@ pub(crate) fn try_save_prefs(path: &Path, p: &UserPrefs) -> std::io::Result<()> 
         b(p.fuzzy.huang_wang),
         b(p.voice_enabled),
         p.voice_engine,
+        p.voice_local_model,
         p.voice_language,
         b(p.voice_punctuate),
         b(p.voice_live_preview),

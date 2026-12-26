@@ -73,7 +73,7 @@
 
 ## 下载
 
-[Windows x64 在线安装器](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/v1.0.1-beta.2) · 1.0.1 Beta 2，测试包未做 Windows 代码签名。 源码见 [GitHub](https://github.com/Wotrix/TongjiaIME) 和 [CNB](https://cnb.cool/NTZ-333/TongjiaIME)。
+[Windows x64 在线安装器](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/v1.0.1-beta.2) · 1.0.1 Beta 2，测试包未做 Windows 代码签名。 源码见 [GitHub](https://github.com/3threes/TongjiaIME) 和 [CNB](https://cnb.cool/NTZ-333/TongjiaIME)。
 
 在线安装器从 CNB 下载[词典和语言模型](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/online-data-1.0.1-beta.1-9f9bfed68823)。已发布的 Beta 2 默认勾选语音和长上下文，可在「自定义安装」中取消。
 
@@ -81,11 +81,11 @@ Beta 1 在「更新和反馈」手动检查，下载后运行一次。Beta 2 起
 
 本地测试版 Beta 5 在线安装默认只选长上下文。离线语音可在「自定义安装」中勾选，或之后从设置下载。键盘版无需这两个模型即可打字。首次安装默认勾选「设为默认输入法」和「桌面快捷方式」，升级保留原选择。语音输入和剪贴板历史默认关闭。
 
-开发用模型可从 [CNB](https://cnb.cool/NTZ-333/TongjiaIME/-/releases/tag/models-v1) 或 [GitHub](https://github.com/Wotrix/TongjiaIME/releases/tag/models-v1) 分包下载。模型包不含主词库和运行库，所需资源见[开发指南](DEVELOPMENT.md#模型)。
+开发用模型可从 [CNB](https://cnb.cool/NTZ-333/TongjiaIME-Models/-/releases/tag/models-v1) 或 [GitHub](https://github.com/3threes/TongjiaIME-Models/releases/tag/models-v1) 分包下载。模型包不含主词库和运行库，所需资源见[开发指南](DEVELOPMENT.md#模型)。
 
 ## 参与贡献
 
-[反馈候选排序](https://github.com/Wotrix/TongjiaIME/issues/new?template=ranking.yml) · [报告其他问题](https://github.com/Wotrix/TongjiaIME/issues/new?template=bug.yml) · [功能建议](https://github.com/Wotrix/TongjiaIME/issues/new?template=feature.yml)
+[反馈候选排序](https://github.com/3threes/TongjiaIME/issues/new?template=ranking.yml) · [报告其他问题](https://github.com/3threes/TongjiaIME/issues/new?template=bug.yml) · [功能建议](https://github.com/3threes/TongjiaIME/issues/new?template=feature.yml)
 
 欢迎补充输入样例、改进词库和提交代码。提交前请阅读[贡献指南](CONTRIBUTING.md)和[贡献协议](CLA.md)。请用虚构的例句复现问题，截图先遮住私人信息。
 

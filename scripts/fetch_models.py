@@ -25,8 +25,17 @@ def load(name):
 def mirrors(tag, filename):
     templates = {'github': 'https://github.com/{}/releases',
                  'cnb': 'https://cnb.cool/{}/-/releases'}
-    return {s['provider']: templates[s['provider']].format(s['repository'])
-            + '/download/' + tag + '/' + filename for s in load('sources.json')}
+    out = {}
+    for src_file, suffix in (('model_sources.json', ''), ('sources.json', '-legacy')):
+        src_path = ROOT / 'updates' / src_file
+        if not src_path.is_file():
+            continue
+        for s in json.loads(src_path.read_text('utf-8')):
+            url = (templates[s['provider']].format(s['repository'])
+                   + '/download/' + tag + '/' + filename)
+            if url not in out.values():
+                out[s['provider'] + suffix] = url
+    return out
 
 
 def digest(path):

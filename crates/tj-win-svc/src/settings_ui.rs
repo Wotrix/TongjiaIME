@@ -352,6 +352,10 @@ fn default_voice_engine() -> String {
     "local".to_string()
 }
 
+fn default_voice_local_model() -> String {
+    "standard".to_string()
+}
+
 fn default_voice_language() -> String {
     "auto".to_string()
 }
@@ -490,6 +494,8 @@ struct PrefsDto {
     voice_enabled: bool,
     #[serde(default = "default_voice_engine")]
     voice_engine: String,
+    #[serde(default = "default_voice_local_model")]
+    voice_local_model: String,
     #[serde(default = "default_voice_language")]
     voice_language: String,
     #[serde(default = "default_true_dto")]
@@ -616,6 +622,7 @@ impl From<&UserPrefs> for PrefsDto {
             },
             voice_enabled: p.voice_enabled,
             voice_engine: p.voice_engine.clone(),
+            voice_local_model: p.voice_local_model.clone(),
             voice_language: p.voice_language.clone(),
             voice_punctuate: p.voice_punctuate,
             voice_live_preview: p.voice_live_preview,
@@ -741,7 +748,12 @@ impl PrefsDto {
         p.voice_enabled = self.voice_enabled;
         p.voice_engine = match self.voice_engine.as_str() {
             "cloud" => "cloud".to_string(),
+            "auto" => "auto".to_string(),
             _ => "local".to_string(),
+        };
+        p.voice_local_model = match self.voice_local_model.as_str() {
+            "large" => "large".to_string(),
+            _ => "standard".to_string(),
         };
         p.voice_language = match self.voice_language.as_str() {
             "zh" | "en" | "yue" | "ja" | "ko" | "auto" => self.voice_language,
@@ -1040,6 +1052,8 @@ fn build_voice_status(core: &ServiceCore, prefs: &UserPrefs) -> crate::voice::Vo
         model_installed: false,
         model_dir: String::new(),
         model_size_mb: 0.0,
+        installed_models: Vec::new(),
+        active_local_model: prefs.voice_local_model.clone(),
         has_cloud_api_key: crate::voice::cloud::has_saved_api_key(&key_path),
         has_llm_api_key: crate::voice::cloud::has_saved_api_key(&llm_key_path),
         conflict_with_deferred: crate::voice::is_right_alt_conflict(prefs),
@@ -2200,8 +2214,12 @@ pub fn handle_settings_rpc(core: &Arc<ServiceCore>, action: &str, payload: &str)
                     req.language
                 },
             };
+            let started = std::time::Instant::now();
             match crate::voice::cloud::test_connection(&cfg) {
-                Ok(msg) => ok_json(&serde_json::json!({ "message": msg })),
+                Ok(msg) => ok_json(&serde_json::json!({
+                    "message": msg,
+                    "latency_ms": started.elapsed().as_millis() as u64
+                })),
                 Err(e) => err_json(e),
             }
         }
@@ -2286,8 +2304,12 @@ pub fn handle_settings_rpc(core: &Arc<ServiceCore>, action: &str, payload: &str)
                         },
                         custom_prompt: String::new(),
                     };
+                    let started = std::time::Instant::now();
                     match crate::voice::llm::test_llm_connection(&cfg) {
-                        Ok(msg) => ok_json(&serde_json::json!({ "message": msg })),
+                        Ok(msg) => ok_json(&serde_json::json!({
+                            "message": msg,
+                            "latency_ms": started.elapsed().as_millis() as u64
+                        })),
                         Err(e) => err_json(&e),
                     }
                 }

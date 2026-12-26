@@ -59,12 +59,78 @@ pub struct VoiceStatusDto {
     pub model_installed: bool,
     pub model_dir: String,
     pub model_size_mb: f64,
+    pub installed_models: Vec<String>,
+    pub active_local_model: String,
     pub has_cloud_api_key: bool,
     pub has_llm_api_key: bool,
     pub conflict_with_deferred: bool,
     pub other_ime_supported: bool,
     pub history_count: usize,
     pub vocab_count: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VoiceRoute {
+    Local,
+    Cloud { fallback_local: bool },
+    Unavailable,
+}
+
+const AUTO_CLOUD_MIN_AUDIO_MS: u64 = 6_000;
+
+/// 根据引擎模式、音频时长、目标语言与双引擎就绪情况决定识别路由。
+pub(crate) fn select_voice_route(
+    engine: &str,
+    audio_ms: u64,
+    language: &str,
+    local_ready: bool,
+    cloud_ready: bool,
+    fallback_local: bool,
+) -> VoiceRoute {
+    match engine {
+        "cloud" => {
+            if cloud_ready {
+                VoiceRoute::Cloud {
+                    fallback_local: fallback_local && local_ready,
+                }
+            } else if fallback_local && local_ready {
+                VoiceRoute::Local
+            } else {
+                VoiceRoute::Unavailable
+            }
+        }
+        "auto" => match (local_ready, cloud_ready) {
+            (true, true) => {
+                let prefer_cloud_lang = matches!(language, "ja" | "ko" | "yue");
+                if audio_ms >= AUTO_CLOUD_MIN_AUDIO_MS || prefer_cloud_lang {
+                    VoiceRoute::Cloud {
+                        fallback_local: true,
+                    }
+                } else {
+                    VoiceRoute::Local
+                }
+            }
+            (true, false) => VoiceRoute::Local,
+            (false, true) => VoiceRoute::Cloud {
+                fallback_local: false,
+            },
+            (false, false) => VoiceRoute::Unavailable,
+        },
+        _ => {
+            if local_ready {
+                VoiceRoute::Local
+            } else {
+                VoiceRoute::Unavailable
+            }
+        }
+    }
+}
+
+fn is_local_http_endpoint(url: &str) -> bool {
+    let trimmed = url.trim().to_ascii_lowercase();
+    trimmed.starts_with("http://127.0.0.1")
+        || trimmed.starts_with("http://localhost")
+        || trimmed.starts_with("http://[::1]")
 }
 
 #[derive(Clone)]
@@ -193,36 +259,81 @@ impl VoiceController {
         }
     }
 
-    pub fn x_asr_dir(&self) -> PathBuf {
+    pub fn x_asr_dir_for_tier(&self, tier: &str) -> PathBuf {
+        let folder = if tier == "large" { "qwen3-asr" } else { "x-asr" };
         let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Some(env_dir) = std::env::var_os("TJ_XASR_DIR") {
-            candidates.push(PathBuf::from(env_dir));
+        if tier != "large" {
+            if let Some(env_dir) = std::env::var_os("TJ_XASR_DIR") {
+                candidates.push(PathBuf::from(env_dir));
+            }
+            if let Some(env_dir) = std::env::var_os("TJ_ASR_DIR") {
+                candidates.push(PathBuf::from(env_dir));
+            }
         }
-        if let Some(env_dir) = std::env::var_os("TJ_ASR_DIR") {
-            candidates.push(PathBuf::from(env_dir));
-        }
-        candidates.push(self.data_dir.join("asr").join("x-asr"));
+        candidates.push(self.data_dir.join("asr").join(folder));
         if let Some(dir) = tj_ipc::voice_package_dir() {
-            candidates.push(dir.join("x-asr"));
+            candidates.push(dir.join(folder));
         }
         if let Some(parent) = self.data_dir.parent() {
-            candidates.push(parent.join("data").join("asr").join("x-asr"));
+            candidates.push(parent.join("data").join("asr").join(folder));
             if let Some(grand) = parent.parent() {
-                candidates.push(grand.join("data").join("asr").join("x-asr"));
+                candidates.push(grand.join("data").join("asr").join(folder));
             }
         }
         if let Ok(exe) = std::env::current_exe() {
             for anc in exe.ancestors().skip(1).take(4) {
-                candidates.push(anc.join("data").join("asr").join("x-asr"));
+                candidates.push(anc.join("data").join("asr").join(folder));
             }
         }
         if let Ok(cwd) = std::env::current_dir() {
-            candidates.push(cwd.join("data").join("asr").join("x-asr"));
+            candidates.push(cwd.join("data").join("asr").join(folder));
         }
         if let Some(found) = candidates.into_iter().find(|p| x_asr_files_present(p)) {
             return found;
         }
-        self.data_dir.join("asr").join("x-asr")
+        self.data_dir.join("asr").join(folder)
+    }
+
+    pub fn x_asr_dir(&self) -> PathBuf {
+        self.x_asr_dir_for_tier("standard")
+    }
+
+    fn resolve_active_local_dir(&self, preferred_tier: &str) -> Option<(String, PathBuf)> {
+        let primary = if preferred_tier == "large" {
+            "large"
+        } else {
+            "standard"
+        };
+        let p_dir = self.x_asr_dir_for_tier(primary);
+        if x_asr_files_present(&p_dir) {
+            return Some((primary.to_string(), p_dir));
+        }
+        let fallback = if primary == "large" {
+            "standard"
+        } else {
+            "large"
+        };
+        let f_dir = self.x_asr_dir_for_tier(fallback);
+        if x_asr_files_present(&f_dir) {
+            return Some((fallback.to_string(), f_dir));
+        }
+        None
+    }
+
+    fn installed_local_tiers(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if x_asr_files_present(&self.x_asr_dir_for_tier("standard")) {
+            out.push("standard".to_string());
+        }
+        if x_asr_files_present(&self.x_asr_dir_for_tier("large")) {
+            out.push("large".to_string());
+        }
+        out
+    }
+
+    fn has_usable_cloud(&self, prefs: &UserPrefs) -> bool {
+        cloud::has_saved_api_key(&self.api_key_path)
+            || is_local_http_endpoint(&prefs.voice_cloud_base_url)
     }
 
     pub fn vad_model_path(&self) -> PathBuf {
@@ -261,7 +372,7 @@ impl VoiceController {
     }
 
     fn any_local_model_present(&self) -> bool {
-        x_asr_files_present(&self.x_asr_dir())
+        !self.installed_local_tiers().is_empty()
     }
 
     pub fn ort_hint_dir(&self) -> PathBuf {
@@ -387,9 +498,12 @@ impl VoiceController {
     }
 
     pub fn status(&self, prefs: &UserPrefs) -> VoiceStatusDto {
-        let x_dir = self.x_asr_dir();
-        let installed = x_asr_files_present(&x_dir);
-        // 只统计 X-ASR 的 ONNX 文件大小，不启动识别器。
+        let installed_models = self.installed_local_tiers();
+        let active = self.resolve_active_local_dir(&prefs.voice_local_model);
+        let installed = active.is_some();
+        let (active_local_model, x_dir) = active
+            .unwrap_or_else(|| (prefs.voice_local_model.clone(), self.x_asr_dir()));
+        // 只统计当前激活本地规格的 ONNX 文件大小，不启动识别器。
         let files: &[&str] = if installed {
             use tj_asr::x_asr::{DECODER_FILE, ENCODER_FILE, JOINER_FILE};
             &[ENCODER_FILE, DECODER_FILE, JOINER_FILE]
@@ -408,6 +522,8 @@ impl VoiceController {
             model_installed: installed,
             model_dir: x_dir.display().to_string(),
             model_size_mb: size_mb,
+            installed_models,
+            active_local_model,
             has_cloud_api_key: cloud::has_saved_api_key(&self.api_key_path),
             has_llm_api_key: cloud::has_saved_api_key(&self.llm_key_path),
             conflict_with_deferred: is_right_alt_conflict(prefs),
@@ -613,13 +729,35 @@ impl VoiceController {
         }
 
         let (accent, light, material) = resolve_theme_flags(&prefs);
-        let use_cloud = prefs.voice_engine == "cloud";
-
-        if !use_cloud && !self.any_local_model_present() {
+        let local_ready = self.any_local_model_present();
+        let cloud_ready = self.has_usable_cloud(&prefs);
+        let route_check = select_voice_route(
+            &prefs.voice_engine,
+            0,
+            &prefs.voice_language,
+            local_ready,
+            cloud_ready,
+            prefs.voice_cloud_fallback_local,
+        );
+        if route_check == VoiceRoute::Unavailable {
+            let (text, sub) = match prefs.voice_engine.as_str() {
+                "cloud" => (
+                    "未配置云端语音 AI".into(),
+                    Some("请在「设置 → AI → 语音 AI」填写 API Key，或切回本地离线".into()),
+                ),
+                "auto" => (
+                    "尚未准备语音识别引擎".into(),
+                    Some("请在「设置 → 语音输入」下载离线模型，或在「AI → 语音 AI」配置云端接口".into()),
+                ),
+                _ => (
+                    "未安装本地语音模型".into(),
+                    Some("请在「设置 → 语音输入」下载离线模型，或切换云端识别".into()),
+                ),
+            };
             overlay::show(OverlayShowReq {
                 kind: OverlayKind::Notice {
-                    text: "未安装本地语音模型".into(),
-                    sub: Some("请在「设置 → 语音输入」查看安装说明，或切换云端 API".into()),
+                    text,
+                    sub,
                     tone: NoticeTone::Warn,
                     auto_hide_ms: 3200,
                 },
@@ -629,23 +767,6 @@ impl VoiceController {
                 material,
             });
             return;
-        }
-        if use_cloud && !cloud::has_saved_api_key(&self.api_key_path) {
-            if !prefs.voice_cloud_fallback_local || !self.any_local_model_present() {
-                overlay::show(OverlayShowReq {
-                    kind: OverlayKind::Notice {
-                        text: "未配置云端 API Key".into(),
-                        sub: Some("请在「设置 → 语音输入」填写 API Key 或切回本地离线".into()),
-                        tone: NoticeTone::Warn,
-                        auto_hide_ms: 3200,
-                    },
-                    anchor: caret_anchor,
-                    accent,
-                    light,
-                    material,
-                });
-                return;
-            }
         }
 
         let app_exe = crate::foreground_process_exe();
@@ -711,7 +832,7 @@ impl VoiceController {
                         }
                         thread::sleep(Duration::from_millis(40));
                     }
-                    if this_prev.local_model().is_err() {
+                    if !this_prev.any_local_model_present() {
                         return;
                     }
                     let mut last_raw_len: usize = 0;
@@ -1356,7 +1477,7 @@ impl VoiceController {
                 let final_outcome: Result<(String, String, String, Option<String>), String> =
                     match asr_outcome {
                         Err(e) => Err(e),
-                        Ok((raw_asr, mut note)) => {
+                        Ok((raw_asr, used_cloud, mut note)) => {
                             if enhance::is_likely_hallucination(&raw_asr, low_snr) {
                                 Err("未听到清晰声音".into())
                             } else {
@@ -1369,8 +1490,12 @@ impl VoiceController {
                                 if raw_clean.is_empty() {
                                     Ok((String::new(), String::new(), String::new(), note))
                                 } else {
-                                let base_engine = if prefs.voice_engine == "cloud" {
+                                let base_engine = if used_cloud {
                                     prefs.voice_cloud_model.clone()
+                                } else if prefs.voice_local_model == "large"
+                                    && x_asr_files_present(&this.x_asr_dir_for_tier("large"))
+                                {
+                                    "Qwen3-ASR 0.6B".to_string()
                                 } else {
                                     "X-ASR".to_string()
                                 };
@@ -1663,19 +1788,21 @@ impl VoiceController {
 
     /// 在录音期间异步准备模型，首次启动输入法零冷启动等待；云端模式也预热 VAD 消除裁剪卡顿。
     fn prepare_recording_async(self: &Arc<Self>, prefs: &UserPrefs) {
-        let need_local = prefs.voice_engine != "cloud" || prefs.voice_live_preview;
+        let need_local = (prefs.voice_engine != "cloud" || prefs.voice_live_preview)
+            && self.any_local_model_present();
         let vad_ready = self.vad.try_cached().is_some();
         let rec_ready = !need_local || self.ready_recognizer().is_some();
         if vad_ready && rec_ready {
             return;
         }
+        let tier = prefs.voice_local_model.clone();
         let this = Arc::clone(self);
         let _ = thread::Builder::new()
             .name("tj-voice-prepare".into())
             .spawn(move || {
                 let _ = this.get_or_load_vad();
                 if need_local {
-                    let _ = this.get_or_load_recognizer();
+                    let _ = this.get_or_load_recognizer_for(&tier);
                 }
             });
     }
@@ -1712,23 +1839,23 @@ impl VoiceController {
         }
     }
 
-    fn local_model(&self) -> Result<PathBuf, String> {
-        let x_dir = self.x_asr_dir();
-        if !x_asr_files_present(&x_dir) {
-            return Err("未安装本地语音模型".into());
-        }
-        Ok(x_dir)
+    fn local_model_for(&self, tier: &str) -> Result<PathBuf, String> {
+        self.resolve_active_local_dir(tier)
+            .map(|(_, dir)| dir)
+            .ok_or_else(|| "未安装本地语音模型".into())
     }
 
     fn ready_recognizer(&self) -> Option<Arc<XAsr>> {
         self.recognizer.try_cached()
     }
 
-    fn get_or_load_recognizer(&self) -> Result<Arc<XAsr>, String> {
-        let dir = self.local_model()?;
+    fn get_or_load_recognizer_for(&self, tier: &str) -> Result<Arc<XAsr>, String> {
+        let dir = self.local_model_for(tier)?;
         self.recognizer.access(|cached| {
             if let Some(model) = cached.as_ref() {
-                return Ok(Arc::clone(model));
+                if model.model_dir() == dir {
+                    return Ok(Arc::clone(model));
+                }
             }
             let ort = self.ort_hint_dir();
             let model = Arc::new(XAsr::open(&dir, &ort, 4).map_err(|e| e.to_string())?);
@@ -1738,7 +1865,7 @@ impl VoiceController {
     }
 
     fn transcribe_local(&self, prefs: &UserPrefs, pcm_16k: &[f32]) -> Result<String, String> {
-        let model = self.get_or_load_recognizer()?;
+        let model = self.get_or_load_recognizer_for(&prefs.voice_local_model)?;
         let result = model
             .transcribe(pcm_16k, prefs.voice_punctuate)
             .map_err(|e| e.to_string());
@@ -1752,44 +1879,65 @@ impl VoiceController {
         prefs: &UserPrefs,
         pcm_16k: &[f32],
         cloud_prompt: Option<&str>,
-    ) -> Result<(String, Option<String>), String> {
+    ) -> Result<(String, bool, Option<String>), String> {
         let audio_ms = (pcm_16k.len() as u64) / 16;
-        if prefs.voice_engine == "cloud" {
-            let api_key = cloud::load_encrypted_api_key(&self.api_key_path);
-            let cfg = CloudConfig {
-                base_url: prefs.voice_cloud_base_url.clone(),
-                api_key,
-                model: prefs.voice_cloud_model.clone(),
-                language: prefs.voice_language.clone(),
-            };
-            let started = std::time::Instant::now();
-            match cloud::transcribe_cloud_with_prompt(&cfg, pcm_16k, cloud_prompt) {
-                Ok(text) => {
-                    crate::record_voice_ai_usage(true, audio_ms, started.elapsed().as_millis() as u64);
-                    return Ok((text, None));
-                }
-                Err(cloud_err) => {
-                    if prefs.voice_cloud_fallback_local && self.any_local_model_present() {
-                        let local_started = std::time::Instant::now();
-                        let text = self
-                            .transcribe_local(prefs, pcm_16k)
-                            .map_err(|e| format!("云端失败且本地识别失败：{e}"))?;
+        let local_ready = self.any_local_model_present();
+        let cloud_ready = self.has_usable_cloud(prefs);
+        match select_voice_route(
+            &prefs.voice_engine,
+            audio_ms,
+            &prefs.voice_language,
+            local_ready,
+            cloud_ready,
+            prefs.voice_cloud_fallback_local,
+        ) {
+            VoiceRoute::Cloud { fallback_local } => {
+                let api_key = cloud::load_encrypted_api_key(&self.api_key_path);
+                let cfg = CloudConfig {
+                    base_url: prefs.voice_cloud_base_url.clone(),
+                    api_key,
+                    model: prefs.voice_cloud_model.clone(),
+                    language: prefs.voice_language.clone(),
+                };
+                let started = std::time::Instant::now();
+                match cloud::transcribe_cloud_with_prompt(&cfg, pcm_16k, cloud_prompt) {
+                    Ok(text) => {
                         crate::record_voice_ai_usage(
-                            false,
+                            true,
                             audio_ms,
-                            local_started.elapsed().as_millis() as u64,
+                            started.elapsed().as_millis() as u64,
                         );
-                        return Ok((text, Some("云端不可用，已自动改用本地离线识别".into())));
+                        Ok((text, true, None))
                     }
-                    return Err(cloud_err);
+                    Err(cloud_err) => {
+                        if fallback_local && local_ready {
+                            let local_started = std::time::Instant::now();
+                            let text = self
+                                .transcribe_local(prefs, pcm_16k)
+                                .map_err(|e| format!("云端失败且本地识别失败：{e}"))?;
+                            crate::record_voice_ai_usage(
+                                false,
+                                audio_ms,
+                                local_started.elapsed().as_millis() as u64,
+                            );
+                            return Ok((
+                                text,
+                                false,
+                                Some("云端不可用，已自动改用本地离线识别".into()),
+                            ));
+                        }
+                        Err(cloud_err)
+                    }
                 }
             }
+            VoiceRoute::Local => {
+                let started = std::time::Instant::now();
+                let text = self.transcribe_local(prefs, pcm_16k)?;
+                crate::record_voice_ai_usage(false, audio_ms, started.elapsed().as_millis() as u64);
+                Ok((text, false, None))
+            }
+            VoiceRoute::Unavailable => Err("尚未准备可用的语音识别引擎".into()),
         }
-
-        let started = std::time::Instant::now();
-        let text = self.transcribe_local(prefs, pcm_16k)?;
-        crate::record_voice_ai_usage(false, audio_ms, started.elapsed().as_millis() as u64);
-        Ok((text, None))
     }
 }
 

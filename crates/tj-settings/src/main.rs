@@ -441,7 +441,10 @@ fn call_svc_rpc(action: &str, payload: &str) -> String {
         return updates::check();
     }
     if action == "download_voice_model" {
-        return updates::voice::install();
+        return updates::voice::install_with_payload(payload);
+    }
+    if action == "voice_model_catalog" {
+        return updates::voice::catalog();
     }
     if action == "update_progress" {
         return updates::progress();

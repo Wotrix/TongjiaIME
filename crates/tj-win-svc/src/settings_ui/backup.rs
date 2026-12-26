@@ -328,6 +328,7 @@ impl Bundle {
             p.voice_cloud_base_url = local.voice_cloud_base_url;
             p.voice_ai_base_url = local.voice_ai_base_url;
             p.voice_engine = local.voice_engine;
+            p.voice_local_model = local.voice_local_model;
             p.voice_ai_polish = local.voice_ai_polish;
             core.apply_prefs_checked(p)?;
             broadcast_panel_prefs_sync();

@@ -1379,3 +1379,62 @@ fn v_mode_inline_translate_commit_on_ready_and_focus_lost_cleanup() {
     assert!(map[&sid].translate.source_text.is_empty());
     assert!(map[&sid].translate.translated.is_empty());
 }
+
+#[test]
+fn v_mode_menu_actions_clean_up_preedit_and_handle_tab_and_backspace() {
+    let Some(core) = test_core() else { return };
+    let sid = 9004u64;
+    let send_char = |ch: char| {
+        core.handle_request(IpcRequest::HandleChar {
+            session_id: sid,
+            ch,
+            shift_held: false,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+    let send_special = |action: SpecialAction| {
+        core.handle_request(IpcRequest::HandleSpecial {
+            session_id: sid,
+            action,
+            caret: None,
+            host_hwnd: 0,
+        })
+    };
+
+    // 1. ToolsMenu 按 Tab 应顺移选中下一项，绝不跳去旧版 SymbolPicker
+    send_char('v');
+    let tab1 = send_special(SpecialAction::TabToggleExpand);
+    assert_eq!(tab1.kind, OutcomeKind::Consumed);
+    {
+        let map = core.sessions.lock().unwrap();
+        assert_eq!(map[&sid].view, PopupView::ToolsMenu);
+        assert_eq!(map[&sid].tool_selected, 1);
+    }
+
+    // 2. 选中「语音输入」(idx 1) 后必须清掉 v 组合串并立即隐藏候选窗（避免 voice/target.rs 因 display.visible 抑制录音）
+    let voice_pick = send_char(' ');
+    assert_eq!(voice_pick.kind, OutcomeKind::Consumed);
+    assert!(!voice_pick.is_composing);
+    assert!(voice_pick.preedit.is_empty());
+    assert!(!core.display.lock().unwrap().visible);
+
+    // 3. 选中「常用语」(idx 3) 后必须清掉底层 v 组合串（preedit 为空但 is_composing=true 接管键盘），
+    //    且按一次 Backspace 即可彻底关闭面板并退出组合态
+    send_char('v');
+    send_special(SpecialAction::Down);
+    send_special(SpecialAction::Right);
+    let snip_open = send_char(' ');
+    assert_eq!(snip_open.kind, OutcomeKind::Consumed);
+    assert!(snip_open.is_composing);
+    assert!(snip_open.preedit.is_empty());
+    {
+        let map = core.sessions.lock().unwrap();
+        assert_eq!(map[&sid].view, PopupView::SnippetPicker);
+        assert!(map[&sid].session.snapshot().raw_active_input.is_empty());
+    }
+    let snip_back = send_special(SpecialAction::Backspace);
+    assert_eq!(snip_back.kind, OutcomeKind::Consumed);
+    assert!(!snip_back.is_composing);
+    assert_eq!(core.sessions.lock().unwrap()[&sid].view, PopupView::Compact);
+}

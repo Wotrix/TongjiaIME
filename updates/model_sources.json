@@ -1,0 +1,10 @@
+[
+  {
+    "provider": "cnb",
+    "repository": "NTZ-333/TongjiaIME-Models"
+  },
+  {
+    "provider": "github",
+    "repository": "3threes/TongjiaIME-Models"
+  }
+]

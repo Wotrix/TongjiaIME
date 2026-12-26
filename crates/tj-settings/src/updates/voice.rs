@@ -4,9 +4,10 @@ use super::*;
 use std::collections::BTreeMap;
 
 const MODELS: &str = include_str!("../../../../updates/models.json");
-const MODEL_PREFIX: &str = "data/asr/x-asr/";
+const MODEL_PREFIX_STANDARD: &str = "data/asr/x-asr/";
+const MODEL_PREFIX_LARGE: &str = "data/asr/qwen3-asr/";
 const LICENSE_PREFIX: &str = "data/model-licenses/voice/";
-const MAX_CONTENTS: u64 = 512 * 1024 * 1024;
+const MAX_CONTENTS: u64 = 2048 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Catalog {
@@ -21,13 +22,35 @@ struct Package {
     sha256: String,
     size: u64,
     sample_sha256: String,
+    #[serde(default)]
+    display_name: Option<String>,
     files: BTreeMap<String, String>,
 }
 
-fn package() -> Option<(Package, Plan)> {
+fn model_sources() -> Vec<Source> {
+    let mut list: Vec<Source> = serde_json::from_str(MODEL_SOURCES).unwrap_or_default();
+    // 过渡期兼容：若旧模型包仍托管在主仓库，作为次选兜底镜像自动探测。
+    if let Ok(legacy) = serde_json::from_str::<Vec<Source>>(SOURCES) {
+        for s in legacy {
+            let dup = list
+                .iter()
+                .any(|x| x.provider == s.provider && x.repository == s.repository);
+            if !dup {
+                list.push(s);
+            }
+        }
+    }
+    list
+}
+
+fn package_for_tier(tier: &str) -> Option<(Package, Plan)> {
+    let pkg_name = match tier {
+        "large" => "voice-large",
+        _ => "voice",
+    };
     let catalog: Catalog = serde_json::from_str(MODELS).ok()?;
-    let p = catalog.packages.into_iter().find(|p| p.name == "voice")?;
-    let sources: Vec<Source> = serde_json::from_str(SOURCES).ok()?;
+    let p = catalog.packages.into_iter().find(|p| p.name == pkg_name)?;
+    let sources = model_sources();
     let mirrors = sources
         .iter()
         .filter_map(|s| s.named_asset(&catalog.tag, &p.file))
@@ -42,6 +65,31 @@ fn package() -> Option<(Package, Plan)> {
     Some((p, Plan { release, mirrors }))
 }
 
+#[cfg(test)]
+fn package() -> Option<(Package, Plan)> {
+    package_for_tier("standard")
+}
+
+fn safe_rel_path(rel: &str) -> Option<PathBuf> {
+    if rel.is_empty() || rel.contains('\\') || rel.starts_with('/') {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for seg in rel.split('/') {
+        if seg.is_empty()
+            || seg.starts_with('.')
+            || matches!(seg, "." | "..")
+            || !seg
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        {
+            return None;
+        }
+        out.push(seg);
+    }
+    Some(out)
+}
+
 fn extract(package: &Package, archive: &Path, dest: &Path) -> Option<()> {
     let mut zip = zip::ZipArchive::new(fs::File::open(archive).ok()?).ok()?;
     if zip.len() != package.files.len() {
@@ -49,27 +97,23 @@ fn extract(package: &Package, archive: &Path, dest: &Path) -> Option<()> {
     }
     let mut remaining = MAX_CONTENTS;
     for (path, expected) in &package.files {
-        let (dir, name) = if let Some(file) = path.strip_prefix(MODEL_PREFIX) {
+        let (dir, rel) = if let Some(file) = path.strip_prefix(MODEL_PREFIX_LARGE) {
+            ("qwen3-asr", file)
+        } else if let Some(file) = path.strip_prefix(MODEL_PREFIX_STANDARD) {
             ("x-asr", file)
         } else {
             ("licenses", path.strip_prefix(LICENSE_PREFIX)?)
         };
-        if name.is_empty()
-            || name.starts_with('.')
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-        {
-            return None;
-        }
+        let rel_path = safe_rel_path(rel)?;
         let mut input = zip.by_name(path).ok()?;
         remaining = remaining.checked_sub(input.size())?;
-        let folder = dest.join(dir);
-        fs::create_dir_all(&folder).ok()?;
+        let target_path = dest.join(dir).join(&rel_path);
+        let parent = target_path.parent()?;
+        fs::create_dir_all(parent).ok()?;
         let mut file = OpenOptions::new()
             .create_new(true)
             .write(true)
-            .open(folder.join(name))
+            .open(&target_path)
             .ok()?;
         let mut hash = Sha256::new();
         let mut left = input.size();
@@ -91,8 +135,9 @@ fn extract(package: &Package, archive: &Path, dest: &Path) -> Option<()> {
     Some(())
 }
 
-fn install_at(dest: &Path, mut plan: Plan, pack: &Package) -> Option<()> {
-    if dest.exists() {
+fn install_at_tier(dest: &Path, tier: &str, mut plan: Plan, pack: &Package) -> Option<()> {
+    let model_subdir = if tier == "large" { "qwen3-asr" } else { "x-asr" };
+    if dest.join(model_subdir).exists() {
         return None;
     }
     let root = dest.parent()?;
@@ -101,7 +146,7 @@ fn install_at(dest: &Path, mut plan: Plan, pack: &Package) -> Option<()> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_nanos();
-    let stage = root.join(format!(".voice-{}-{now}", std::process::id()));
+    let stage = root.join(format!(".voice-{tier}-{}-{now}", std::process::id()));
     fs::create_dir(&stage).ok()?;
     let result = (|| {
         let sample = pack.sample_sha256.clone();
@@ -121,7 +166,29 @@ fn install_at(dest: &Path, mut plan: Plan, pack: &Package) -> Option<()> {
         let archive = stage.join(&pack.file);
         extract(pack, &archive, &stage)?;
         fs::remove_file(&archive).ok()?;
-        fs::rename(&stage, dest).ok()
+        if !dest.exists() {
+            fs::rename(&stage, dest).ok()
+        } else {
+            // 已有另一种规格时，仅原子移入新规格目录与补充许可证，实现双规格和平共存。
+            let src_model = stage.join(model_subdir);
+            let dst_model = dest.join(model_subdir);
+            fs::rename(&src_model, &dst_model).ok()?;
+            let src_lic = stage.join("licenses");
+            if src_lic.is_dir() {
+                let dst_lic = dest.join("licenses");
+                let _ = fs::create_dir_all(&dst_lic);
+                if let Ok(entries) = fs::read_dir(&src_lic) {
+                    for entry in entries.flatten() {
+                        let target = dst_lic.join(entry.file_name());
+                        if !target.exists() {
+                            let _ = fs::rename(entry.path(), target);
+                        }
+                    }
+                }
+            }
+            let _ = fs::remove_dir_all(&stage);
+            Some(())
+        }
     })();
     if result.is_none() {
         let _ = fs::remove_dir_all(&stage);
@@ -129,14 +196,56 @@ fn install_at(dest: &Path, mut plan: Plan, pack: &Package) -> Option<()> {
     result
 }
 
-pub(crate) fn install() -> String {
+#[allow(dead_code)]
+fn install_at(dest: &Path, plan: Plan, pack: &Package) -> Option<()> {
+    install_at_tier(dest, "standard", plan, pack)
+}
+
+pub(crate) fn catalog() -> String {
+    let std_pkg = package_for_tier("standard").map(|(p, _)| p);
+    let large_pkg = package_for_tier("large").map(|(p, _)| p);
+    let mb = |sz: u64| ((sz as f64 / (1024.0 * 1024.0)).round()) as u64;
+    let items = vec![
+        json!({
+            "tier": "standard",
+            "name": std_pkg
+                .as_ref()
+                .and_then(|p| p.display_name.as_deref())
+                .unwrap_or("X-ASR"),
+            "available": std_pkg.is_some(),
+            "size_mb": std_pkg.as_ref().map(|p| mb(p.size)).unwrap_or(131),
+        }),
+        json!({
+            "tier": "large",
+            "name": large_pkg
+                .as_ref()
+                .and_then(|p| p.display_name.as_deref())
+                .unwrap_or("Qwen3-ASR 0.6B"),
+            "available": large_pkg.is_some(),
+            "size_mb": large_pkg.as_ref().map(|p| mb(p.size)).unwrap_or(900),
+        }),
+    ];
+    json!({"ok": true, "data": {"models": items}}).to_string()
+}
+
+pub(crate) fn install_with_payload(payload: &str) -> String {
+    let tier = serde_json::from_str::<Value>(payload)
+        .ok()
+        .and_then(|v| v.get("tier").and_then(|t| t.as_str()).map(|s| s.to_string()))
+        .unwrap_or_else(|| "standard".to_string());
+    let norm = if tier == "large" { "large" } else { "standard" };
     let run = || -> Option<()> {
         let _guard = DOWNLOAD.try_lock().ok()?;
         PROGRESS.store(0, Ordering::Relaxed);
-        let (pack, plan) = package()?;
-        install_at(&tj_ipc::voice_package_dir()?, plan, &pack)
+        let (pack, plan) = package_for_tier(norm)?;
+        install_at_tier(&tj_ipc::voice_package_dir()?, norm, plan, &pack)
     };
-    json!({"ok":run().is_some()}).to_string()
+    json!({"ok": run().is_some(), "tier": norm}).to_string()
+}
+
+#[allow(dead_code)]
+pub(crate) fn install() -> String {
+    install_with_payload("")
 }
 
 #[cfg(test)]
@@ -145,7 +254,13 @@ mod tests {
     #[test]
     fn pinned_voice_package_is_exact_and_uses_both_repositories() {
         let (pack, plan) = package().unwrap();
-        assert_eq!(plan.mirrors.len(), 2);
+        assert!(plan.mirrors.len() >= 2);
+        assert!(plan.mirrors[0]
+            .path
+            .starts_with("/NTZ-333/TongjiaIME-Models/-/releases/download/models-v1/"));
+        assert!(plan.mirrors[1]
+            .path
+            .starts_with("/3threes/TongjiaIME-Models/releases/download/models-v1/"));
         assert!(plan
             .mirrors
             .iter()
@@ -156,9 +271,23 @@ mod tests {
             "joiner.int8.onnx",
             "tokens.txt",
         ] {
-            assert!(pack.files.contains_key(&format!("{MODEL_PREFIX}{file}")));
+            assert!(pack
+                .files
+                .contains_key(&format!("{MODEL_PREFIX_STANDARD}{file}")));
         }
         assert_eq!(pack.files.len(), 6);
+    }
+    #[test]
+    fn voice_catalog_reports_standard_available_and_large_slot() {
+        let val: Value = serde_json::from_str(&catalog()).unwrap();
+        assert_eq!(val["ok"], true);
+        let models = val["data"]["models"].as_array().unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0]["tier"], "standard");
+        assert_eq!(models[0]["name"], "X-ASR");
+        assert_eq!(models[0]["available"], true);
+        assert_eq!(models[1]["tier"], "large");
+        assert_eq!(models[1]["name"], "Qwen3-ASR 0.6B");
     }
     #[test]
     fn mismatched_archive_never_installs() {

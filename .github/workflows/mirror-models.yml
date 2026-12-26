@@ -10,11 +10,11 @@ concurrency: mirror-model-packs
 
 jobs:
   mirror:
-    if: github.repository == 'Wotrix/TongjiaIME' && github.ref == 'refs/heads/main'
+    if: (github.repository == '3threes/TongjiaIME' || github.repository == '3threes/TongjiaIME-Models') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      GH_REPO: Wotrix/TongjiaIME
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Read the pinned manifest and the existing model release
         env:
@@ -40,14 +40,14 @@ jobs:
           output.mkdir()
           for pack in manifest['packages']:
               name = pack['file']
-              if not re.fullmatch(r'tongjia-(keyboard|tons|voice)-v[0-9]+\.zip', name):
+              if not re.fullmatch(r'tongjia-(keyboard|tons|voice|qwen3-asr-[0-9a-z.]+)-v[0-9]+\.zip', name):
                   raise SystemExit('Unexpected model pack')
               if name in assets:
                   if assets[name]['size'] != pack['size'] or assets[name].get('digest') != 'sha256:' + pack['sha256']:
                       raise SystemExit('Conflicting asset: ' + name)
                   print('Already verified', name)
                   continue
-              url = f'https://cnb.cool/NTZ-333/TongjiaIME/-/releases/download/{tag}/{name}'
+              url = f'https://cnb.cool/NTZ-333/TongjiaIME-Models/-/releases/download/{tag}/{name}'
               dest = output / name
               subprocess.run(['curl', '-fsSL', '--proto', '=https', '--retry', '3',
                               '--max-filesize', str(pack['size']), '-o', dest, url], check=True)

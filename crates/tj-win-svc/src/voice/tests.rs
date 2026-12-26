@@ -188,3 +188,62 @@ fn changed_focus_in_same_session_rejects_delayed_voice_text() {
     assert!(!commit_voice_text(&core, Some(id), 0, "旧录音".into(), Some(&token)));
     assert!(core.sessions.lock().unwrap()[&id].pending_sync.is_empty());
 }
+
+#[test]
+fn smart_voice_route_handles_auto_local_cloud_and_fallbacks() {
+    // auto：双引擎就绪时短句走本地、长句或小语种走云端并自动兜底本地
+    assert_eq!(
+        select_voice_route("auto", 2_500, "auto", true, true, false),
+        VoiceRoute::Local
+    );
+    assert_eq!(
+        select_voice_route("auto", 6_500, "auto", true, true, false),
+        VoiceRoute::Cloud {
+            fallback_local: true
+        }
+    );
+    assert_eq!(
+        select_voice_route("auto", 1_800, "ja", true, true, false),
+        VoiceRoute::Cloud {
+            fallback_local: true
+        }
+    );
+    // auto：单边就绪自动适配
+    assert_eq!(
+        select_voice_route("auto", 9_000, "ja", true, false, false),
+        VoiceRoute::Local
+    );
+    assert_eq!(
+        select_voice_route("auto", 1_200, "zh", false, true, false),
+        VoiceRoute::Cloud {
+            fallback_local: false
+        }
+    );
+    assert_eq!(
+        select_voice_route("auto", 1_200, "zh", false, false, true),
+        VoiceRoute::Unavailable
+    );
+    // cloud / local：尊重明确模式与容错开关
+    assert_eq!(
+        select_voice_route("cloud", 1_000, "zh", true, true, true),
+        VoiceRoute::Cloud {
+            fallback_local: true
+        }
+    );
+    assert_eq!(
+        select_voice_route("cloud", 1_000, "zh", true, false, true),
+        VoiceRoute::Local
+    );
+    assert_eq!(
+        select_voice_route("cloud", 1_000, "zh", true, false, false),
+        VoiceRoute::Unavailable
+    );
+    assert_eq!(
+        select_voice_route("local", 9_000, "ja", true, true, true),
+        VoiceRoute::Local
+    );
+    assert_eq!(
+        select_voice_route("local", 1_000, "zh", false, true, true),
+        VoiceRoute::Unavailable
+    );
+}

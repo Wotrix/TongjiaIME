@@ -1,6 +1,6 @@
 # 开发指南
 
-本仓库根目录是桐家输入法的 Rust 工作区。旧版 C++ 念输入法 v0.2.4 保存在[归档分支](https://github.com/Wotrix/TongjiaIME/tree/archive/nianime-v0.2.4)，两者使用不同的构建与运行环境。
+本仓库根目录是桐家输入法的 Rust 工作区。旧版 C++ 念输入法 v0.2.4 保存在[归档分支](https://github.com/3threes/TongjiaIME/tree/archive/nianime-v0.2.4)，两者使用不同的构建与运行环境。
 
 [贡献指南](CONTRIBUTING.md) · [输入与排序架构](ARCHITECTURE.md) · [路线图](ROADMAP.md)
 

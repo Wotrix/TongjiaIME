@@ -46,7 +46,7 @@ class TestModels(unittest.TestCase):
         with patch.object(models, 'request', server):
             self.assertTrue(models.install(self.root, 'v1', self.pack))
             self.assertIn('cnb.cool', downloads[0])
-            self.assertIn('github.com', downloads[1])
+            self.assertIn('github.com', downloads[-1])
             self.assertEqual((self.root / self.name).read_bytes(), b'model')
         with patch.object(models, 'request', side_effect=AssertionError):
             self.assertTrue(models.install(self.root, 'v1', self.pack))
@@ -111,9 +111,13 @@ class TestModels(unittest.TestCase):
                 models.target(self.root, path)
             urls = models.mirrors(meta['tag'], pack['file'])
             self.assertTrue(urls['cnb'].startswith(
-                'https://cnb.cool/NTZ-333/TongjiaIME/-/releases/download/'))
+                'https://cnb.cool/NTZ-333/TongjiaIME-Models/-/releases/download/'))
             self.assertTrue(urls['github'].startswith(
-                'https://github.com/Wotrix/TongjiaIME/releases/download/'))
+                'https://github.com/3threes/TongjiaIME-Models/releases/download/'))
+            self.assertTrue(urls['cnb-legacy'].startswith(
+                'https://cnb.cool/NTZ-333/TongjiaIME/-/releases/download/'))
+            self.assertTrue(urls['github-legacy'].startswith(
+                'https://github.com/3threes/TongjiaIME/releases/download/'))
 
 
 if __name__ == '__main__':

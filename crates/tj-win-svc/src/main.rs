@@ -311,6 +311,47 @@ enum PendingAsyncSync {
     RefreshPreedit,
 }
 
+/// 必须在释放 `sessions` 互斥锁且同步隐藏候选窗之后才执行的外部动作（防止锁重入死锁与 TSF 跨线程互锁）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ToolPostAction {
+    None,
+    StartVoice,
+    OpenInputPanel(&'static str),
+    OpenSettings,
+    OpenSettingsTab(&'static str),
+}
+
+fn dispatch_tool_post_action(action: ToolPostAction) {
+    match action {
+        ToolPostAction::None => {}
+        ToolPostAction::StartVoice => {
+            // 放入轻线程稍候宿主 TSF 处理完本帧响应并清掉 `v` 组合串后再启动语音，
+            // 彻底规避 `sessions` 锁重入死锁、TSF 50ms SendMessageTimeoutW 互锁及 display.visible 抑制！
+            let _ = std::thread::Builder::new()
+                .name("tj-vmenu-voice".into())
+                .spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(45));
+                    if let (Some(vc), Some(core)) = (VOICE_CTRL.get(), GLOBAL_CORE.get()) {
+                        vc.toggle_dictation(core);
+                    }
+                });
+        }
+        ToolPostAction::OpenInputPanel(tab) => {
+            if let Some(core) = GLOBAL_CORE.get() {
+                settings_ui::open_input_panel(Arc::clone(core), Some(tab));
+            }
+        }
+        ToolPostAction::OpenSettings => {
+            open_native_settings();
+        }
+        ToolPostAction::OpenSettingsTab(tab) => {
+            if let Some(core) = GLOBAL_CORE.get() {
+                settings_ui::open_settings_window_tab(Arc::clone(core), Some(tab));
+            }
+        }
+    }
+}
+
 /// 计算单个字符在 19px 基准字号下的视觉宽度权重（10 ≈ 1 个标准半角字母，20 ≈ 1 个汉字）
 #[inline]
 fn expanded_char_visual_weight(c: char) -> usize {
@@ -1811,6 +1852,7 @@ impl ServiceCore {
                     || (ch == '[' && cur_prefs.page_key_brackets)
                     || (ch == ',' && allow_comma_period_page);
 
+                let mut post_action = ToolPostAction::None;
                 let outcome = if slot.session.is_reselecting() {
                     let idx = match ch {
                         ' ' => slot.selected_index,
@@ -1822,12 +1864,14 @@ impl ServiceCore {
                 } else if slot.view == PopupView::TranslateBar {
                     self.handle_translate_char(session_id, slot, ch, shift_held, &cur_prefs)
                 } else if slot.view == PopupView::ToolsMenu {
-                    // 按 `v` 呼出 3×2 工具菜单后：若紧接着敲数字 `0..=9`（如 v12*3、v2026.12.6、v37.5c），
-                    // 立即退出工具菜单并无缝进入 V 模式计算/日期/单位换算，绝不劫持吞数字或误切繁体！
-                    // 方向键 + 空格/回车、鼠标点击均可选择工具项。
+                    // 按 `v` 呼出 7 项工具菜单后：若紧接着敲数字 `0..=9`（如 v12*3、v2026.12.6、v37.5c），
+                    // 立即退出工具菜单并无缝进入 V 模式计算/日期/单位换算，绝不劫持吞数字！
+                    // 方向键 / Tab + 空格/回车、鼠标点击均可选择工具项。
                     if ch == ' ' {
                         let idx = slot.tool_selected.min(TOOLS_MENU_COUNT - 1);
-                        self.run_tool_in_slot(slot, idx)
+                        let (out, act) = self.run_tool_in_slot(slot, idx);
+                        post_action = act;
+                        out
                     } else {
                         slot.view = PopupView::Compact;
                         slot.reset_selection();
@@ -2240,6 +2284,8 @@ impl ServiceCore {
                 resp.literal_commit = literal_commit && resp.kind == OutcomeKind::Commit;
                 self.sync_display(session_id, &snap, slot, caret, None);
                 self.schedule_slow_rerank(session_id, slot);
+                drop(map);
+                dispatch_tool_post_action(post_action);
                 resp
             }
             IpcRequest::HandleSpecial {
@@ -2293,6 +2339,7 @@ impl ServiceCore {
                     slot.reset_all_ui();
                 }
                 let mut reselect_expected = None;
+                let mut post_action = ToolPostAction::None;
                 let outcome = if slot.view == PopupView::TranslateBar
                     && !matches!(
                         action,
@@ -2340,8 +2387,15 @@ impl ServiceCore {
                             slot.view = PopupView::Compact;
                             slot.quick_menu_items.clear();
                             KeyOutcome::Consumed
-                        } else if slot.view == PopupView::SymbolPicker {
-                            slot.view = PopupView::Compact;
+                        } else if slot.view == PopupView::SymbolPicker
+                            || slot.view == PopupView::ClipboardPicker
+                            || slot.view == PopupView::SnippetPicker
+                        {
+                            if slot.session.is_composing() {
+                                slot.view = PopupView::Compact;
+                            } else {
+                                slot.reset_all_ui();
+                            }
                             KeyOutcome::Consumed
                         } else if slot.view == PopupView::ToolsMenu {
                             slot.view = PopupView::Compact;
@@ -2361,7 +2415,9 @@ impl ServiceCore {
                             slot.session.select_candidate(slot.selected_index)
                         } else if slot.view == PopupView::ToolsMenu {
                             let idx = slot.tool_selected.min(TOOLS_MENU_COUNT - 1);
-                            self.run_tool_in_slot(slot, idx)
+                            let (out, act) = self.run_tool_in_slot(slot, idx);
+                            post_action = act;
+                            out
                         } else if slot.view == PopupView::SymbolPicker {
                             let cat = symbols::current_category(slot.symbol_cat);
                             let sym = cat
@@ -2424,7 +2480,11 @@ impl ServiceCore {
                             slot.reset_all_ui();
                             slot.session.handle_escape()
                         } else if slot.view != PopupView::Compact {
-                            slot.view = PopupView::Compact;
+                            if slot.session.is_composing() {
+                                slot.view = PopupView::Compact;
+                            } else {
+                                slot.reset_all_ui();
+                            }
                             KeyOutcome::Consumed
                         } else {
                             slot.reset_all_ui();
@@ -2751,7 +2811,10 @@ impl ServiceCore {
                         }
                     }
                     SpecialAction::TabToggleExpand => {
-                        if slot.view == PopupView::SymbolPicker {
+                        if slot.view == PopupView::ToolsMenu {
+                            slot.tool_selected = (slot.tool_selected + 1) % TOOLS_MENU_COUNT;
+                            KeyOutcome::Consumed
+                        } else if slot.view == PopupView::SymbolPicker {
                             // 符号面板中再按 Tab 顺次切换下一个分类（常用/Emoji/颜文字/标点/数学/序号/箭头/希腊）
                             slot.switch_symbol_cat(slot.symbol_cat + 1);
                             KeyOutcome::Consumed
@@ -2841,7 +2904,11 @@ impl ServiceCore {
                         }
                     }
                     SpecialAction::PageUp | SpecialAction::GridPrevOrCollapse => {
-                        if action == SpecialAction::GridPrevOrCollapse && (slot.view == PopupView::ExpandedList
+                        if action == SpecialAction::GridPrevOrCollapse && slot.view == PopupView::ToolsMenu {
+                            slot.tool_selected =
+                                (slot.tool_selected + TOOLS_MENU_COUNT - 1) % TOOLS_MENU_COUNT;
+                            KeyOutcome::Consumed
+                        } else if action == SpecialAction::GridPrevOrCollapse && (slot.view == PopupView::ExpandedList
                             || slot.session.is_continuing() || slot.session.is_reselecting()) {
                             slot.cycle_panel(true);
                             KeyOutcome::Consumed
@@ -3023,6 +3090,8 @@ impl ServiceCore {
                     self.sync_display(session_id, &snap, slot, caret, toast);
                 }
                 self.schedule_slow_rerank(session_id, slot);
+                drop(map);
+                dispatch_tool_post_action(post_action);
                 resp
             }
             IpcRequest::SelectCandidate { session_id, index } => {
@@ -3350,66 +3419,56 @@ impl ServiceCore {
         }
     }
 
-    /// 执行 3×2 功能面板里的 6 项快捷能力（键盘 1..6 与鼠标点击共享同一逻辑）
-    /// 0: 计算 / 1: 剪贴板（输入板） / 2: 常用语 / 3: 简繁切换 / 4: 符号（输入板） / 5: 设置
-    fn run_tool_in_slot(&self, slot: &mut SessionSlot, idx: usize) -> KeyOutcome {
+    /// 执行 7 项功能面板动作（纯状态更新，外部 UI/语音动作通过 `ToolPostAction` 在释放 `sessions` 锁后异步派发）
+    fn run_tool_in_slot(&self, slot: &mut SessionSlot, idx: usize) -> (KeyOutcome, ToolPostAction) {
         match idx {
             0 => {
-                // 1 翻译：清空 v 组合串并进入输入法内「边打边译」模式
+                // 翻译：清空 v 组合串并进入输入法内「边打边译」模式
                 self.enter_translate_mode(slot);
-                KeyOutcome::Consumed
+                (KeyOutcome::Consumed, ToolPostAction::None)
             }
             1 => {
-                // 2 语音输入：清空 v 组合串并启停语音听写
+                // 语音输入：清空 v 组合串并复位候选窗，释放 sessions 锁后启动语音听写
                 slot.session.handle_escape();
                 slot.reset_all_ui();
-                if let (Some(vc), Some(core)) = (VOICE_CTRL.get(), GLOBAL_CORE.get()) {
-                    vc.toggle_dictation(core);
-                }
-                KeyOutcome::Consumed
+                (KeyOutcome::Consumed, ToolPostAction::StartVoice)
             }
             2 => {
-                // 3 剪贴板：清空当前 v 组合区并打开独立「输入板」浮窗（定位至剪贴板 Tab）
+                // 剪贴板：清空当前 v 组合区并在锁外打开独立「输入板」定位至剪贴板 Tab
                 self.capture_clipboard();
                 slot.session.handle_escape();
                 slot.reset_all_ui();
-                if let Some(core) = GLOBAL_CORE.get() {
-                    settings_ui::open_input_panel(Arc::clone(core), Some("clipboard"));
-                }
-                KeyOutcome::Consumed
+                (KeyOutcome::Consumed, ToolPostAction::OpenInputPanel("clipboard"))
             }
             3 => {
-                // 4 常用语：实时重载 snippets.txt 并打开快捷列表
+                // 常用语：清空底层 v 组合串，重载 snippets.txt 并打开快捷列表
+                slot.session.handle_escape();
                 let _ = self.reload_snippets();
                 slot.view = PopupView::SnippetPicker;
                 slot.list_selected = 0;
                 slot.list_scroll_row = 0;
-                KeyOutcome::Consumed
+                (KeyOutcome::Consumed, ToolPostAction::None)
             }
             4 => {
-                // 5 符号：清空当前 v 组合区并打开独立「输入板」浮窗（定位至符号 Tab）
+                // 符号：清空当前 v 组合区并在锁外打开独立「输入板」定位至符号 Tab
                 slot.session.handle_escape();
                 slot.reset_all_ui();
-                if let Some(core) = GLOBAL_CORE.get() {
-                    settings_ui::open_input_panel(Arc::clone(core), Some("symbols"));
-                }
-                KeyOutcome::Consumed
+                (KeyOutcome::Consumed, ToolPostAction::OpenInputPanel("symbols"))
             }
             5 => {
-                // 6 计算：切入 V 模式四则运算/人民币大写/日期/单位换算
+                // 计算：切入 V 模式四则运算/人民币大写/日期/单位换算
                 slot.session.handle_escape();
                 slot.reset_all_ui();
                 slot.session.handle_char('v', false);
-                KeyOutcome::Consumed
+                (KeyOutcome::Consumed, ToolPostAction::None)
             }
             6 => {
-                // 7 设置：清空当前 v 组合区并打开独立设置中心
+                // 设置：清空当前 v 组合区并在锁外打开独立设置中心
                 slot.session.handle_escape();
                 slot.reset_all_ui();
-                open_native_settings();
-                KeyOutcome::Consumed
+                (KeyOutcome::Consumed, ToolPostAction::OpenSettings)
             }
-            _ => KeyOutcome::Consumed,
+            _ => (KeyOutcome::Consumed, ToolPostAction::None),
         }
     }
 
@@ -3493,18 +3552,33 @@ impl ServiceCore {
         slot.translate.seq = slot.translate.seq.wrapping_add(1);
         let seq = slot.translate.seq;
 
-        // L0 本地离线词典快路径（微秒级，无需网络与 API Key）
-        if let Some((word, label)) =
-            translate::try_offline_dict_translate(&trimmed, &slot.translate.target_lang, |w| {
-                self.dict.lookup_english_exact(w).map(|h| h.freq).unwrap_or(0)
-            })
-        {
-            self.cancel_translate(session_id);
-            slot.translate.translated = word;
-            slot.translate.translated_for = trimmed;
-            slot.translate.resolved_lang_label = label.to_string();
-            slot.translate.status = translate::TranslateStatus::Ready;
-            return;
+        let has_ai_backend = self
+            .translate_worker
+            .get()
+            .is_some_and(|w| w.has_available_backend());
+
+        // 仅当尚未配置 AI/NMT 整句后端时，才使用本地精确词典做离线单词兜底（避免简陋词典截胡 AI 整句翻译）
+        if !has_ai_backend {
+            if let Some((word, label)) =
+                translate::try_offline_dict_translate(&trimmed, &slot.translate.target_lang, |w| {
+                    self.dict.lookup_english_exact(w).map(|h| h.freq).unwrap_or(0)
+                })
+            {
+                self.cancel_translate(session_id);
+                slot.translate.translated = word;
+                slot.translate.translated_for = trimmed;
+                slot.translate.resolved_lang_label = label.to_string();
+                slot.translate.status = translate::TranslateStatus::Ready;
+                return;
+            }
+            if self.translate_worker.get().is_some() {
+                self.cancel_translate(session_id);
+                slot.translate.translated.clear();
+                slot.translate.translated_for.clear();
+                slot.translate.status = translate::TranslateStatus::NeedConfig;
+                slot.translate.commit_on_ready = false;
+                return;
+            }
         }
 
         // L1/L2 异步后端（内置 64 条内存 LRU 缓存命中则同步返回）
@@ -3598,15 +3672,20 @@ impl ServiceCore {
             }
             if ch.is_ascii_digit() && ch != '0' {
                 let digit = (ch as u8 - b'1') as usize;
+                let vis = self.display.lock().unwrap().compact_visible_count;
+                let eff_psize = if vis > 0 && vis < psize { vis } else { psize };
                 let total = slot.session.candidates().len();
                 let cur_page = slot.selected_index / psize;
                 let target = cur_page * psize + digit;
-                if digit < psize && target < total {
+                if digit < eff_psize && target < total {
                     if let KeyOutcome::Commit(text) = slot.session.select_candidate(target) {
                         Self::append_translate_piece(&mut slot.translate.source_text, &text);
                     }
                     slot.reset_selection();
                     self.trigger_translate(session_id, slot, false);
+                    return KeyOutcome::Consumed;
+                }
+                if digit < psize && target < total {
                     return KeyOutcome::Consumed;
                 }
             }
@@ -3852,7 +3931,9 @@ impl ServiceCore {
         slot: &SessionSlot,
     ) -> IpcResponse {
         let mut resp = self.attach_ui_less_candidates(resp, snap, slot);
-        if slot.view == PopupView::TranslateBar {
+        if slot.view == PopupView::TranslateBar
+            || (slot.view.is_overlay_panel() && !slot.session.is_composing())
+        {
             resp.is_composing = true;
             resp.preedit.clear();
         }
@@ -4252,6 +4333,7 @@ impl ServiceCore {
             return;
         }
         let mut notify_host_hwnd = 0usize;
+        let mut post_action = ToolPostAction::None;
         {
             let mut map = self.sessions.lock().unwrap();
             let Some(slot) = map.get_mut(&sid) else {
@@ -4334,13 +4416,14 @@ impl ServiceCore {
                     }
                 }
                 HitTarget::ToolItem(idx) => {
-                    let outcome = self.run_tool_in_slot(slot, idx);
+                    let (outcome, act) = self.run_tool_in_slot(slot, idx);
+                    post_action = act;
                     match outcome {
                         KeyOutcome::Commit(text) => {
                             slot.pending_sync.push(PendingAsyncSync::Commit(text));
                             notify_host_hwnd = slot.host_hwnd;
                         }
-                        KeyOutcome::Consumed if matches!(idx, 0 | 1 | 2 | 4 | 5 | 6) => {
+                        KeyOutcome::Consumed => {
                             slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
                             notify_host_hwnd = slot.host_hwnd;
                         }
@@ -4437,9 +4520,7 @@ impl ServiceCore {
                     self.exit_translate_mode(sid, slot);
                     slot.pending_sync.push(PendingAsyncSync::RefreshPreedit);
                     notify_host_hwnd = slot.host_hwnd;
-                    if let Some(core) = GLOBAL_CORE.get() {
-                        settings_ui::open_settings_window_tab(Arc::clone(core), Some("ai"));
-                    }
+                    post_action = ToolPostAction::OpenSettingsTab("ai");
                 }
                 HitTarget::TranslateClose => {
                     self.exit_translate_mode(sid, slot);
@@ -4457,6 +4538,7 @@ impl ServiceCore {
         if notify_host_hwnd != 0 {
             post_tsf_sync(notify_host_hwnd);
         }
+        dispatch_tool_post_action(post_action);
     }
 
     fn on_ui_candidate_action(&self, clean_py: &str, word: &str, menu_cmd: u32) {

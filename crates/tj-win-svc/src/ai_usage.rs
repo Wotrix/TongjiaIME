@@ -28,6 +28,8 @@ pub(crate) struct AiUsageDay {
     pub voice_cloud_calls: u64,
     pub voice_audio_ms: u64,
     pub voice_latency_ms: u64,
+    pub voice_cloud_audio_ms: u64,
+    pub voice_cloud_latency_ms: u64,
 }
 
 impl AiUsageDay {
@@ -46,6 +48,12 @@ impl AiUsageDay {
         self.voice_cloud_calls = self.voice_cloud_calls.saturating_add(other.voice_cloud_calls);
         self.voice_audio_ms = self.voice_audio_ms.saturating_add(other.voice_audio_ms);
         self.voice_latency_ms = self.voice_latency_ms.saturating_add(other.voice_latency_ms);
+        self.voice_cloud_audio_ms = self
+            .voice_cloud_audio_ms
+            .saturating_add(other.voice_cloud_audio_ms);
+        self.voice_cloud_latency_ms = self
+            .voice_cloud_latency_ms
+            .saturating_add(other.voice_cloud_latency_ms);
     }
 
     fn to_period_dto(&self) -> AiUsagePeriodDto {
@@ -71,6 +79,12 @@ impl AiUsageDay {
             voice_audio_ms: self.voice_audio_ms,
             voice_avg_ms: if voice_total > 0 {
                 self.voice_latency_ms / voice_total
+            } else {
+                0
+            },
+            voice_cloud_audio_ms: self.voice_cloud_audio_ms,
+            voice_cloud_avg_ms: if self.voice_cloud_calls > 0 {
+                self.voice_cloud_latency_ms / self.voice_cloud_calls
             } else {
                 0
             },
@@ -103,6 +117,8 @@ pub(crate) struct AiUsagePeriodDto {
     pub voice_total_calls: u64,
     pub voice_audio_ms: u64,
     pub voice_avg_ms: u64,
+    pub voice_cloud_audio_ms: u64,
+    pub voice_cloud_avg_ms: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
@@ -176,6 +192,8 @@ impl AiUsageStore {
         let apply = |d: &mut AiUsageDay| {
             if is_cloud {
                 d.voice_cloud_calls = d.voice_cloud_calls.saturating_add(1);
+                d.voice_cloud_audio_ms = d.voice_cloud_audio_ms.saturating_add(audio_ms);
+                d.voice_cloud_latency_ms = d.voice_cloud_latency_ms.saturating_add(latency_ms);
             } else {
                 d.voice_local_calls = d.voice_local_calls.saturating_add(1);
             }
@@ -282,6 +300,8 @@ mod tests {
         assert_eq!(snap.today.voice_total_calls, 2);
         assert_eq!(snap.today.voice_audio_ms, 6000);
         assert_eq!(snap.today.voice_avg_ms, 300);
+        assert_eq!(snap.today.voice_cloud_audio_ms, 3600);
+        assert_eq!(snap.today.voice_cloud_avg_ms, 420);
         assert_eq!(snap.total, snap.today);
 
         // 重载后持久化数据应完整恢复

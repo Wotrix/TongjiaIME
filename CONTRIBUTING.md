@@ -1,6 +1,6 @@
 # 参与桐家输入法
 
-可以直接[反馈候选排序](https://github.com/Wotrix/TongjiaIME/issues/new?template=ranking.yml)、[报告应用问题](https://github.com/Wotrix/TongjiaIME/issues/new?template=bug.yml)或[提出建议](https://github.com/Wotrix/TongjiaIME/issues/new?template=feature.yml)。反馈无需编译项目。
+可以直接[反馈候选排序](https://github.com/3threes/TongjiaIME/issues/new?template=ranking.yml)、[报告应用问题](https://github.com/3threes/TongjiaIME/issues/new?template=bug.yml)或[提出建议](https://github.com/3threes/TongjiaIME/issues/new?template=feature.yml)。反馈无需编译项目。
 
 请用虚构的短句复现，截图和日志先遮住用户名、私人对话和本机路径。请勿上传个人词库、选词记录、剪贴板内容、录音或密钥。
 

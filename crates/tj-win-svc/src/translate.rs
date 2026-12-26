@@ -308,19 +308,40 @@ where
         return None;
     }
 
-    // 中 → 英：1..=4 个纯汉字词，走 ECDICT 反向查词 + 英文词频择优
+    // 中 → 英：1..=4 个纯汉字词，仅接受精确义项匹配（过滤「不要」前缀误命中「不要脸...」等脏匹配）
     let char_count = trimmed.chars().count();
     if (1..=4).contains(&char_count)
         && trimmed
             .chars()
             .all(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c))
     {
-        let hits = tj_filter::engloss::translate_zh_to_en(trimmed, 1, en_freq);
-        if let Some((word, _)) = hits.into_iter().next() {
-            return Some((word, "英"));
+        let hits = tj_filter::engloss::translate_zh_to_en(trimmed, 6, en_freq);
+        for (word, gloss) in hits {
+            if gloss_has_exact_zh_term(&gloss, trimmed) {
+                return Some((word, "英"));
+            }
         }
     }
     None
+}
+
+fn gloss_has_exact_zh_term(gloss: &str, query: &str) -> bool {
+    if gloss.trim() == query {
+        return true;
+    }
+    gloss
+        .split(|c: char| {
+            matches!(
+                c,
+                ',' | '，' | ';' | '；' | '、' | '/' | '·' | '(' | ')' | '（' | '）' | '[' | ']' | ' ' | '\t'
+            )
+        })
+        .any(|seg| {
+            let clean = seg
+                .trim()
+                .trim_start_matches(|c: char| c.is_ascii_alphabetic() || c == '.');
+            clean.trim() == query
+        })
 }
 
 /// 精简错误文案（适配单行译文栏，避免超长技术堆栈）
@@ -354,6 +375,7 @@ struct WorkerState {
 /// 边打边译后台异步调度器（防抖 + 单飞覆盖 + 64 条内存 LRU 缓存）
 pub(crate) struct TranslateWorker {
     state: Arc<(Mutex<WorkerState>, Condvar)>,
+    backends: Arc<Vec<Arc<dyn TranslateBackend>>>,
     debounce: Duration,
 }
 
@@ -363,6 +385,8 @@ impl TranslateWorker {
         debounce: Duration,
         on_result: Arc<dyn Fn(TranslateResponse) + Send + Sync>,
     ) -> Self {
+        let backends = Arc::new(backends);
+        let worker_backends = Arc::clone(&backends);
         let state = Arc::new((
             Mutex::new(WorkerState {
                 pending: None,
@@ -410,7 +434,7 @@ impl TranslateWorker {
                     let translated = if let Some(hit) = cached {
                         Ok(hit)
                     } else {
-                        let res = run_backends(&backends, &req.text, &req.target_lang);
+                        let res = run_backends(&worker_backends, &req.text, &req.target_lang);
                         if let Ok((ref text, ref label)) = res {
                             let mut guard = lock.lock().unwrap();
                             guard.cache.retain(|(k, _)| *k != key);
@@ -433,7 +457,16 @@ impl TranslateWorker {
                 }
             });
 
-        Self { state, debounce }
+        Self {
+            state,
+            backends,
+            debounce,
+        }
+    }
+
+    /// 是否至少存在一个已就绪的整句翻译后端（已配 AI 接口或已安装本地 NMT 模型）
+    pub(crate) fn has_available_backend(&self) -> bool {
+        self.backends.iter().any(|b| b.is_available())
     }
 
     /// 提交翻译请求：若命中内存 LRU 缓存直接同步返回 `Some`，否则交后台防抖执行
@@ -649,5 +682,9 @@ mod tests {
         assert!(try_offline_dict_translate("今天天气真不错啊", "auto", |_| 0).is_none());
         assert!(try_offline_dict_translate("hello world today", "auto", |_| 0).is_none());
         assert!(try_offline_dict_translate("apple", "ja", |_| 0).is_none());
+        // 前缀子串不构成精确词义，绝不可把「不要脸的家伙」误判为「不要」的译文
+        assert!(!gloss_has_exact_zh_term("n. 不要脸的家伙, 混蛋", "不要"));
+        assert!(gloss_has_exact_zh_term("n. 西瓜", "西瓜"));
+        assert!(gloss_has_exact_zh_term("n. 苹果，苹果树", "苹果"));
     }
 }

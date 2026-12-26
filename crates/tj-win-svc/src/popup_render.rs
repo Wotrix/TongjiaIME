@@ -1782,12 +1782,27 @@ unsafe fn measure_translate_bar_size(
             measure_text_px(dc, fonts.pinyin, preedit) + dp(8, dpi)
         }
         + dp(32, dpi);
-    DeleteDC(dc);
-
-    let max_w = (work_w - dp(48, dpi)).clamp(dp(360, dpi), dp(540, dpi));
-    let w = top_w.max(mid_src_w).clamp(dp(360, dpi), max_w);
+    let max_w = (work_w - dp(48, dpi)).clamp(dp(420, dpi), dp(580, dpi));
+    let mut cand_row_w = 0;
     let has_cands = snap_opt
         .is_some_and(|s| !s.preedit_display.is_empty() && !s.candidates.is_empty());
+    if let Some(snap) = snap_opt.filter(|_| has_cands) {
+        let pad_x = dp(10, dpi);
+        let chip_gap = dp(4, dpi);
+        let mut total = pad_x * 2;
+        for (i, c) in snap.candidates.iter().take(6).enumerate() {
+            let (cw, _, _) = measure_chip_width(dc, fonts, c, true, max_w - pad_x * 2, dpi);
+            let add = if i == 0 { cw } else { chip_gap + cw };
+            if i > 0 && total + add > max_w {
+                break;
+            }
+            total += add;
+        }
+        cand_row_w = total;
+    }
+    DeleteDC(dc);
+
+    let w = top_w.max(mid_src_w).max(cand_row_w).clamp(dp(380, dpi), max_w);
     let top_h = dp(42, dpi);
     let mid_h = dp(34, dpi);
     let cand_h = if has_cands {
@@ -2351,23 +2366,7 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                         );
                     }
 
-                    let num_x = pill_rc.left + dp(10, dpi);
-                    let num_txt = format!("{}", idx + 1);
-                    draw_text_aligned(
-                        mem_dc,
-                        &num_txt,
-                        RECT {
-                            left: num_x,
-                            top: pill_rc.top + dp(1, dpi),
-                            right: num_x + dp(15, dpi),
-                            bottom: pill_rc.bottom,
-                        },
-                        if is_hi { theme.selected_num } else { theme.text_faint },
-                        ctx.fonts.num,
-                        DT_LEFT | DT_VCENTER,
-                    );
-
-                    let icon_cx = (num_x + dp(25, dpi)) as f32;
+                    let icon_cx = (pill_rc.left + dp(20, dpi)) as f32;
                     let icon_cy = ((pill_rc.top + pill_rc.bottom) as f32) * 0.5;
                     let icon_col = if is_hi {
                         argb(255, 255, 255, 255)
@@ -2378,7 +2377,7 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                     };
                     draw_tool_icon(g, icon_cx, icon_cy, idx, icon_col, dpi);
 
-                    let text_x = num_x + dp(40, dpi);
+                    let text_x = pill_rc.left + dp(36, dpi);
                     let tw = measure_text_px(mem_dc, ctx.fonts.word, label);
                     draw_text_aligned(
                         mem_dc,
@@ -2766,6 +2765,7 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                         let chip_gap = dp(4, dpi);
                         let mut x = pad_x;
                         let right_lim = w - pad_x;
+                        let mut shown_cands = 0usize;
                         for (offset, cand) in snap.candidates[page_start..page_end].iter().enumerate() {
                             let abs_idx = page_start + offset;
                             let avail = right_lim - x;
@@ -2776,7 +2776,7 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                                 mem_dc,
                                 &ctx.fonts,
                                 cand,
-                                false,
+                                true,
                                 avail,
                                 dpi,
                             );
@@ -2814,8 +2814,8 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                                 );
                             }
                             let num_str = format!("{}", offset + 1);
-                            let num_x = chip_rc.left + dp(6, dpi);
-                            let num_w = dp(13, dpi);
+                            let num_x = chip_rc.left + dp(8, dpi);
+                            let num_w = dp(10, dpi);
                             draw_text_aligned(
                                 mem_dc,
                                 &num_str,
@@ -2829,19 +2829,25 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                                 ctx.fonts.num,
                                 DT_LEFT | DT_VCENTER,
                             );
-                            draw_text_aligned(
-                                mem_dc,
-                                &cand.text,
-                                RECT {
-                                    left: num_x + num_w + dp(1, dpi),
-                                    top: chip_rc.top,
-                                    right: chip_rc.right - dp(6, dpi),
-                                    bottom: chip_rc.bottom,
-                                },
-                                if is_sel { theme.selected_text } else { theme.text },
-                                ctx.fonts.word,
-                                DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
-                            );
+                            let word_rc = RECT {
+                                left: num_x + num_w + dp(3, dpi),
+                                top: chip_rc.top,
+                                right: chip_rc.right - dp(9, dpi),
+                                bottom: chip_rc.bottom,
+                            };
+                            let word_col = if is_sel { theme.selected_text } else { theme.text };
+                            if contains_color_emoji(&cand.text) {
+                                emoji_draws.push((cand.text.clone(), word_rc, word_col));
+                            } else {
+                                draw_text_aligned(
+                                    mem_dc,
+                                    &cand.text,
+                                    word_rc,
+                                    word_col,
+                                    ctx.fonts.word,
+                                    DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS,
+                                );
+                            }
                             disp.hit_boxes.push(HitBox {
                                 rect: chip_rc,
                                 target: HitTarget::Candidate {
@@ -2850,7 +2856,11 @@ pub(crate) unsafe fn paint_popup(hwnd: HWND, ctx: &mut WindowCtx) {
                                     clean_pinyin: snap.raw_active_input.clone(),
                                 },
                             });
+                            shown_cands += 1;
                             x = chip_rc.right + chip_gap;
+                        }
+                        if shown_cands > 0 {
+                            disp.compact_visible_count = shown_cands;
                         }
                     }
                 }

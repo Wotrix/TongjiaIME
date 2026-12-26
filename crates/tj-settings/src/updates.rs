@@ -16,6 +16,7 @@ use windows::Win32::Networking::WinHttp::*;
 pub(super) mod voice;
 static DOWNLOAD: Mutex<()> = Mutex::new(());
 const SOURCES: &str = include_str!("../../../updates/sources.json");
+const MODEL_SOURCES: &str = include_str!("../../../updates/model_sources.json");
 const LIMIT: usize = 32 * 1024;
 
 #[derive(Deserialize)]
@@ -28,7 +29,7 @@ struct Source {
 }
 
 impl Source {
-    fn endpoint(&self) -> Option<(&'static str, String)> {
+    fn repo_valid(&self) -> bool {
         let repo = &self.repository;
         if !repo.contains('/')
             || !repo.split('/').all(|part| {
@@ -38,10 +39,22 @@ impl Source {
                         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
             })
         {
-            return None;
+            return false;
         }
         match self.provider.as_str() {
-            "github" if repo.split('/').count() == 2 => Some((
+            "github" => repo.split('/').count() == 2,
+            "cnb" => true,
+            _ => false,
+        }
+    }
+
+    fn endpoint(&self) -> Option<(&'static str, String)> {
+        if !self.repo_valid() {
+            return None;
+        }
+        let repo = &self.repository;
+        match self.provider.as_str() {
+            "github" => Some((
                 "api.github.com",
                 format!(
                     "/repositories/{}/contents/updates/windows-x64.json?ref=main",
@@ -415,7 +428,9 @@ impl Source {
     }
 
     fn named_asset(&self, tag: &str, file: &str) -> Option<Asset> {
-        self.endpoint()?;
+        if !self.repo_valid() {
+            return None;
+        }
         let (host, part) = match self.provider.as_str() {
             "github" => ("github.com", "releases"),
             "cnb" => ("cnb.cool", "-/releases"),
@@ -843,7 +858,7 @@ mod tests {
         assert_eq!(plan.mirrors[0].host, "github.com");
         assert_eq!(
             plan.mirrors[0].path,
-            "/Wotrix/TongjiaIME/releases/download/v1.0.1/TongjiaIME-Setup-1.0.1-x64.exe"
+            "/3threes/TongjiaIME/releases/download/v1.0.1/TongjiaIME-Setup-1.0.1-x64.exe"
         );
         assert!(check_with("1.0.0", "full", SOURCES, |_, _| None).is_none());
         assert!(evaluate(&vec![b' '; LIMIT + 1], "1.0.0", "full").is_none());
@@ -857,7 +872,7 @@ mod tests {
             if host != "raw.githubusercontent.com" {
                 return None;
             }
-            assert_eq!(path, "/Wotrix/TongjiaIME/main/updates/windows-x64.json");
+            assert_eq!(path, "/3threes/TongjiaIME/main/updates/windows-x64.json");
             Some(feed(json!([])))
         })
         .unwrap();

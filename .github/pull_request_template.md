@@ -12,4 +12,4 @@
 
 - [ ] 我已阅读并同意《桐家输入法贡献者许可协议（CLA.md）》。
 
-[贡献指南](https://github.com/Wotrix/TongjiaIME/blob/main/CONTRIBUTING.md) · [贡献协议](https://github.com/Wotrix/TongjiaIME/blob/main/CLA.md)
+[贡献指南](https://github.com/3threes/TongjiaIME/blob/main/CONTRIBUTING.md) · [贡献协议](https://github.com/3threes/TongjiaIME/blob/main/CLA.md)
