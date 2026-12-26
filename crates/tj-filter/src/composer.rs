@@ -363,6 +363,79 @@ impl CandidateComposer {
                             }
                         }
 
+                        // 通道 3b：三方证据融合（373MB .gram 强搭配 + 6×256 简拼专家 + 8×448 长上下文主模型）
+                        // 1) 6×256 断层 #1 且 .gram 上下文显著高于 out[0]，同时 8×448 打平（如「交给部门+jl -> 经理 vs 记录」）；
+                        // 2) .gram 给出碾压性真实语料搭配（ctx >= 4.5 且领先 out[0] >= 2.2）且 8×448 PMI 强正向（如「收拾+wk -> 碗筷」「收拾好+sb -> 书包」）；
+                        // 3) 3 字母简拼首项为 2+1 拼凑的「XX+的」助词尾，同池存在共享前 2 字的 3 字整词且 .gram 与 8×448 均具强支撑（如「系好+aqd -> 安全带」）。
+                        if let (Some(m0), Some(p0)) = (m_top0, p_top0) {
+                            let pmi0 = m0 - p0;
+                            let top0_ctx = out[0].evidence.context_delta;
+                            let top0_split_de =
+                                n == 3 && out[0].steps.len() >= 2 && out[0].text.ends_with('的');
+                            let top0_prefix2: String = out[0].text.chars().take(2).collect();
+
+                            // (1) 6×256 断层 #1 + .gram 显著领先 + 8×448 打平
+                            if hits[fast_best].word != out[0].text
+                                && !(hits[fast_best].word.ends_with('的') && f_score < -4.0)
+                                && f_gap >= 0.85
+                                && f_top0_lead.is_some_and(|fl| fl >= 0.85)
+                            {
+                                if let Some(fb_pos) = order.iter().position(|&idx| idx == fast_best) {
+                                    let fb_m = ms[fb_pos];
+                                    let fb_ctx = out
+                                        .iter()
+                                        .find(|c| c.text == hits[fast_best].word && c.is_full_coverage(n))
+                                        .map_or(0.0, |c| c.evidence.context_delta);
+                                    if fb_m >= -5.50
+                                        && fb_m >= m0 - 0.25
+                                        && fb_ctx >= 3.80
+                                        && fb_ctx >= top0_ctx + 0.60
+                                    {
+                                        return Some((fast_best, true));
+                                    }
+                                }
+                            }
+
+                            // (2) 373MB .gram 碾压搭配 + 8×448 高 PMI 认证，或 (3) 3 字母「XX+的」让位同前缀 3 字整词
+                            let mut best_tri: Option<(usize, f64)> = None;
+                            for (pos, &idx) in order.iter().enumerate() {
+                                let w = hits[idx].word;
+                                if w == out[0].text || (w.ends_with('的') && ms[pos] < -3.2) {
+                                    continue;
+                                }
+                                let Some(existing) = out
+                                    .iter()
+                                    .find(|c| c.text == w && c.is_full_coverage(n) && c.steps.len() == 1)
+                                else {
+                                    continue;
+                                };
+                                let c_ctx = existing.evidence.context_delta;
+                                let c_m = ms[pos];
+                                let c_pmi = c_m - ps[pos];
+                                let gram_pmi_win = c_ctx >= 4.50
+                                    && c_ctx >= top0_ctx + 2.20
+                                    && c_m >= -7.20
+                                    && c_m >= m0 - 1.30
+                                    && c_pmi >= 0.45
+                                    && c_pmi - pmi0 >= 0.35;
+                                let split_de_win = top0_split_de
+                                    && w.starts_with(top0_prefix2.as_str())
+                                    && !w.ends_with('的')
+                                    && c_ctx >= top0_ctx
+                                    && c_m >= -5.50
+                                    && c_m >= m0 - 1.00;
+                                if gram_pmi_win || split_de_win {
+                                    let rank_score = c_m + 0.45 * c_pmi + 0.25 * c_ctx;
+                                    if best_tri.is_none_or(|(_, s)| rank_score > s) {
+                                        best_tri = Some((idx, rank_score));
+                                    }
+                                }
+                            }
+                            if let Some((idx, _)) = best_tri {
+                                return Some((idx, true));
+                            }
+                        }
+
                         // 通道 4：贝叶斯先验去偏（d = logP(w|c) + λ·PMI(w;c)）
                         // 消除 128 词简拼池中高频泛词/虚词凭借静态先验垄断首位；
                         // 若 out[0] 有强 .gram 短窗口搭配，则要求长句模型明确证伪 out[0]（pmi0<=-0.50）

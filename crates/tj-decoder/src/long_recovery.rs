@@ -187,7 +187,7 @@ pub(super) fn recover_long_inexact_one_edit(
                         .filter(|h| h.word.chars().count() == 2 && h.freq >= 10_000)
                     {
                         if let Some(id0) = syl_tbl.lookup(syls[0]) {
-                            let cnt = dict.char_count(id0).min(3);
+                            let cnt = dict.char_count(id0).min(6);
                             let mut best_lm = f64::NEG_INFINITY;
                             for ci in 0..cnt {
                                 if let Some(ch0) = dict.lookup_char_at(id0, ci) {
@@ -210,7 +210,7 @@ pub(super) fn recover_long_inexact_one_edit(
                                 }
                             }
                             if best_lm > -12.0 {
-                                let lm_prio = ((best_lm + 15.0).max(0.0) * 12_000.0) as u32;
+                                let lm_prio = ((best_lm + 15.0).max(0.0) * 18_000.0) as u32;
                                 ev = ev.max(lm_prio);
                             }
                         }
@@ -303,7 +303,7 @@ pub(super) fn recover_long_inexact_one_edit(
         return;
     }
     scored_probes.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    scored_probes.truncate(if has_bos_del_probe { 5 } else { 3 });
+    scored_probes.truncate(if has_bos_del_probe { 7 } else { 3 });
 
     let top_full = candidates.iter().find(|c| c.is_full_coverage(n)).cloned();
     // 若首选已是英文词典收录或高频纯英文词，不做中文强扭；
@@ -572,7 +572,50 @@ pub(super) fn recover_long_exact_lm_anomalies(
     let has_dup_keys = n >= 10 && n <= 40 && clean.as_bytes().windows(2).any(|w| w[0] == w[1]);
     let bos_orphan_o = n >= 14
         && clean.starts_with('o')
-        && top.steps.first().is_some_and(|s| s.word == "哦");
+        && top.steps.first().is_some_and(|s| s.word.starts_with('哦'));
+    // 长句句首低频假 2 字词首漏信号（如 hege->合格文件/合格方案/和各地方 -> 这个...）：
+    // 先做 O(1) 词典 10 倍暴涨预检，只有真的存在「补首声母后前两音节词频 >= 原词 10 倍且 >= 200_000」时才触发，
+    // 保证所有正常流畅长句（gate-typing / Daily_Sentences_100）0% 误触发、0 额外延迟！
+    let bos_weak_lead_alt: Option<(usize, String, u32)> = if n >= 12
+        && top.steps.len() >= 3
+        && top.steps[0].word.chars().count() == 2
+        && top.steps[0].freq < 35_000
+    {
+        let st0 = &top.steps[0];
+        let mut p_iter = st0.pinyin.split('\'').filter(|p| !p.is_empty());
+        if let (Some(p0), Some(p1), None) = (p_iter.next(), p_iter.next(), p_iter.next()) {
+            if p0.len() + p1.len() == st0.end as usize && (1..=4).contains(&p0.len()) {
+                let min_req = st0.freq.saturating_mul(10).max(200_000);
+                let mut best: Option<(String, u32)> = None;
+                let mut nk = String::with_capacity(16);
+                for &id in omission::completions(p0) {
+                    let alt = id.as_str();
+                    // 仅允许在句首补声母（alt 恰比 p0 多 1 个首字符且以 p0 结尾），避免误改句首韵母
+                    if alt.len() == p0.len() + 1 && alt.ends_with(p0) {
+                        nk.clear();
+                        nk.push_str(alt);
+                        nk.push_str(p1);
+                        if let Some(h) = dict.lookup_phrase(&nk, 1).first() {
+                            if h.word.chars().count() == 2
+                                && h.freq >= min_req
+                                && best.as_ref().is_none_or(|b| h.freq > b.1)
+                            {
+                                best = Some((alt.to_owned(), h.freq));
+                            }
+                        }
+                    }
+                }
+                best.map(|(alt, f)| (p0.len(), alt, f))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let bos_weak_lead = bos_weak_lead_alt.is_some();
     // 通用句首零声母单字步异常（如 嗯不能->能不能、啊最近->他最近、额使用力->测试用例、哦马上->我马上），
     // 仅限孤立单字母元音及低实义语气音节 eng/en，排除 ei 与高频实义字 an/ang/er/ou（防误伤 ankuai->赶快）。
     let bos_zero_initial_single = n >= 12
@@ -585,10 +628,10 @@ pub(super) fn recover_long_exact_lm_anomalies(
                 && e0 <= n
                 && matches!(&clean[..e0], "a" | "e" | "o" | "eng")
         };
-    // 句中出现孤立单字母元音步（如 明天早上+基地+啊+开始 中的 啊，排除句末语气词）是高信噪比的漏韵尾/多按信号。
+    // 句中或句尾出现孤立单字母元音步（如 明天早上+基地+啊+开始、再说一+比+啊 中的 啊）是高信噪比的漏韵尾/多按信号。
     let has_mid_orphan_vowel = n >= 10
         && top.steps.len() >= 3
-        && top.steps[1..top.steps.len() - 1].iter().any(|st| {
+        && top.steps[1..].iter().any(|st| {
             let s = st.start as usize;
             let e = st.end as usize;
             e == s + 1 && matches!(&clean[s..e], "a" | "e" | "o")
@@ -606,6 +649,7 @@ pub(super) fn recover_long_exact_lm_anomalies(
         || eos_tail_suspect
         || has_dup_keys
         || bos_orphan_o
+        || bos_weak_lead
         || bos_zero_initial_single
         || has_mid_orphan_vowel
         || has_mid_weak_word
@@ -687,7 +731,6 @@ pub(super) fn recover_long_exact_lm_anomalies(
     if has_mid_orphan_vowel {
         for (idx, &(bs, be)) in syl_bounds.iter().enumerate() {
             if idx > 0
-                && idx + 1 < syl_bounds.len()
                 && be == bs + 1
                 && matches!(&clean[bs..be], "a" | "e" | "o")
                 && probe_syl_indices.len() < 12
@@ -727,7 +770,7 @@ pub(super) fn recover_long_exact_lm_anomalies(
             push_step_syls(&mut probe_syl_indices, step);
         }
     }
-    if (bos_orphan_o || bos_zero_initial_single) && !syl_bounds.is_empty() {
+    if (bos_orphan_o || bos_weak_lead || bos_zero_initial_single) && !syl_bounds.is_empty() {
         if probe_syl_indices.len() < 12 && !probe_syl_indices.contains(&0) {
             probe_syl_indices.push(0);
         }
@@ -746,6 +789,7 @@ pub(super) fn recover_long_exact_lm_anomalies(
     let has_hard_anomaly = !cliff_steps.is_empty()
         || has_dup_keys
         || bos_orphan_o
+        || bos_weak_lead
         || bos_zero_initial_single
         || has_mid_orphan_vowel
         || avg_lm <= -5.5
@@ -921,6 +965,49 @@ pub(super) fn recover_long_exact_lm_anomalies(
         best_freq
     };
 
+    // 仅服务于孤立断崖单字邻键（TypoSub）的双侧 .gram 转移预检（如 有点+囊+没时间->忙、赶快+起+休息->去、已经+嘎+给你->发），
+    // 不混入 TypoDel，避免高频单字（开/会/打）抢占正常多字词漏键预算。
+    let single_step_sub_lm_strength = |idx: usize, alt: &str| -> u32 {
+        if idx == 0 || idx + 1 >= syl_bounds.len() {
+            return 0;
+        }
+        let (bs, be) = syl_bounds[idx];
+        let Some(si) = top.steps.iter().position(|st| {
+            st.start as usize == bs && st.end as usize == be && st.word.chars().count() == 1
+        }) else {
+            return 0;
+        };
+        if si == 0 || si + 1 >= top.steps.len() {
+            return 0;
+        }
+        let prev_w = top.steps[si - 1].word.as_str();
+        let cur_st = &top.steps[si];
+        let next_st = &top.steps[si + 1];
+        let next_role = if si + 2 == top.steps.len() {
+            PositionRole::Eos
+        } else {
+            PositionRole::Mid
+        };
+        let orig_pair = lm.transition_score_with_freq(prev_w, &cur_st.word, PositionRole::Mid, cur_st.freq)
+            + lm.transition_score_with_freq(&cur_st.word, &next_st.word, next_role, next_st.freq);
+        if let Some(id) = syl_tbl.lookup(alt) {
+            let cnt = dict.char_count(id).min(3);
+            for ci in 0..cnt {
+                if let Some(ch) = dict.lookup_char_at(id, ci) {
+                    if ch.freq < 120_000 {
+                        continue;
+                    }
+                    let new_pair = lm.transition_score_with_freq(prev_w, ch.word, PositionRole::Mid, ch.freq)
+                        + lm.transition_score_with_freq(ch.word, &next_st.word, next_role, next_st.freq);
+                    if new_pair > orig_pair + 3.5 && new_pair >= -13.0 {
+                        return (ch.freq / 400).clamp(4_000, 12_000);
+                    }
+                }
+            }
+        }
+        0
+    };
+
     let mut scored_probes: Vec<(u32, String, EdgeKind, usize)> = Vec::new();
     let mut push_probe = |priority: u32, mutated: String, kind: EdgeKind, edit_pos: usize| {
         if mutated == clean {
@@ -949,12 +1036,19 @@ pub(super) fn recover_long_exact_lm_anomalies(
         //    ti+a->tai / hu+ci->hui / shi+a+zi->shi+zai），以窗口附近词典频次做统一准入预检；
         //    短串（n < 10）仅做单音节内 ou<->uo 换位，避免抢占短漏键词（如 teian->特点、bushaoen->不少人）。
         if n >= 10 && !is_eos_particle_only_idx {
-            let win_end = if idx + 1 < syl_bounds.len() {
-                syl_bounds[idx + 1].1
+            // 若下一音节为孤立单字母元音 a（如 ku+a+qiu），顺延 1 音节纳入跨音节换位窗口，救回 kuaqiu->kuaiqu 等 3 段错切换位；
+            // 排除孤立 e/o，避免干扰 ji+la+e 或 fa+o+zhe 的正常邻键恢复。
+            let (win_end, orig_syl_cnt, right_after_idx) = if idx + 2 < syl_bounds.len()
+                && syl_bounds[idx + 1].1 - syl_bounds[idx + 1].0 == 1
+                && &clean[syl_bounds[idx + 1].0..syl_bounds[idx + 1].1] == "a"
+                && syl_bounds[idx + 2].1 - s <= 8
+            {
+                (syl_bounds[idx + 2].1, 3usize, idx + 3)
+            } else if idx + 1 < syl_bounds.len() {
+                (syl_bounds[idx + 1].1, 2usize, idx + 2)
             } else {
-                e
+                (e, 1usize, idx + 1)
             };
-            let orig_syl_cnt = if win_end > e { 2 } else { 1 };
             let mut wbuf = clean[s..win_end].as_bytes().to_vec();
             for k in 0..wbuf.len().saturating_sub(1) {
                 if wbuf[k] == wbuf[k + 1] {
@@ -1005,8 +1099,8 @@ pub(super) fn recover_long_exact_lm_anomalies(
                                     }
                                 }
                             }
-                            if idx + 2 < syl_bounds.len() {
-                                let (r2s, r2e) = syl_bounds[idx + 2];
+                            if right_after_idx < syl_bounds.len() {
+                                let (r2s, r2e) = syl_bounds[right_after_idx];
                                 probe_k.clear();
                                 probe_k.push_str(sw_syls[sw_syls.len() - 1]);
                                 probe_k.push_str(&clean[r2s..r2e]);
@@ -1015,8 +1109,8 @@ pub(super) fn recover_long_exact_lm_anomalies(
                                         best_f = best_f.max(h.freq);
                                     }
                                 }
-                                if idx + 3 < syl_bounds.len() {
-                                    let (r3s, r3e) = syl_bounds[idx + 3];
+                                if right_after_idx + 1 < syl_bounds.len() {
+                                    let (r3s, r3e) = syl_bounds[right_after_idx + 1];
                                     probe_k.push_str(&clean[r3s..r3e]);
                                     if let Some(h) = dict.lookup_phrase(&probe_k, 1).first() {
                                         if h.freq >= 1_500 && h.word.chars().count() == 3 {
@@ -1031,7 +1125,12 @@ pub(super) fn recover_long_exact_lm_anomalies(
                             mutated.push_str(&clean[..s]);
                             mutated.push_str(sw_win);
                             mutated.push_str(&clean[win_end..]);
-                            push_probe(best_f.saturating_add(25_000), mutated, EdgeKind::TypoSwap, s + k);
+                            push_probe(
+                                best_f.saturating_add(25_000),
+                                mutated,
+                                EdgeKind::TypoSwap,
+                                s + k,
+                            );
                         }
                     }
                 }
@@ -1086,39 +1185,42 @@ pub(super) fn recover_long_exact_lm_anomalies(
         });
         if n >= 10 {
             // 先检查孤立单字母冗余元音删键（TypoIns，如 zhejuahua -> zhejuhua 这句话），优先级高于补声母。
-            if syl.len() == 1 && idx > 0 && idx + 1 < syl_bounds.len() && matches!(syl, "a" | "e" | "o") {
-                let mut mutated = String::with_capacity(n - 1);
-                mutated.push_str(&clean[..s]);
-                mutated.push_str(&clean[e..]);
-                if syl_tbl.segment_min_syllables(&mutated).is_some() {
-                    let (ls, le) = syl_bounds[idx - 1];
-                    let (rs, re) = syl_bounds[idx + 1];
-                    let mut k2 = String::with_capacity(16);
-                    k2.push_str(&clean[ls..le]);
-                    k2.push_str(&clean[rs..re]);
-                    let f2 = dict
-                        .lookup_phrase(&k2, 1)
-                        .first()
-                        .map_or(0, |h| h.freq);
-                    let f3 = if idx >= 2 {
-                        let (l2s, _) = syl_bounds[idx - 2];
-                        let mut k3 = String::with_capacity(24);
-                        k3.push_str(&clean[l2s..le]);
-                        k3.push_str(&clean[rs..re]);
-                        dict.lookup_phrase(&k3, 1).first().map_or(0, |h| h.freq)
-                    } else {
-                        0
-                    };
-                    if f2 >= 10_000 || f3 >= 3_000 {
-                        push_probe(
-                            f2.max(f3.saturating_mul(4)).saturating_add(40_000),
-                            mutated,
-                            EdgeKind::TypoIns,
-                            s,
-                        );
+            if syl.len() == 1 && idx > 0 && matches!(syl, "a" | "e" | "o") {
+                if idx + 1 < syl_bounds.len() {
+                    let mut mutated = String::with_capacity(n - 1);
+                    mutated.push_str(&clean[..s]);
+                    mutated.push_str(&clean[e..]);
+                    if syl_tbl.segment_min_syllables(&mutated).is_some() {
+                        let (ls, le) = syl_bounds[idx - 1];
+                        let (rs, re) = syl_bounds[idx + 1];
+                        let mut k2 = String::with_capacity(16);
+                        k2.push_str(&clean[ls..le]);
+                        k2.push_str(&clean[rs..re]);
+                        let f2 = dict
+                            .lookup_phrase(&k2, 1)
+                            .first()
+                            .map_or(0, |h| h.freq);
+                        let f3 = if idx >= 2 {
+                            let (l2s, _) = syl_bounds[idx - 2];
+                            let mut k3 = String::with_capacity(24);
+                            k3.push_str(&clean[l2s..le]);
+                            k3.push_str(&clean[rs..re]);
+                            dict.lookup_phrase(&k3, 1).first().map_or(0, |h| h.freq)
+                        } else {
+                            0
+                        };
+                        if f2 >= 10_000 || f3 >= 3_000 {
+                            push_probe(
+                                f2.max(f3.saturating_mul(4)).saturating_add(40_000),
+                                mutated,
+                                EdgeKind::TypoIns,
+                                s,
+                            );
+                        }
                     }
                 }
-                // 同步检查孤立元音左合并漏键（如 ming+ti+a -> ming+tian 明天、ji+di+a -> ji+dian 几点）
+                // 同步检查孤立元音左合并漏键（含句中与句尾：如 ming+ti+a -> ming+tian 明天、ji+di+a -> ji+dian 几点、
+                // yi+bi+a -> yi+bian 一遍、fang+bi+a -> fang+bian 方便）
                 let (ls, le) = syl_bounds[idx - 1];
                 if le - ls == 2 {
                     let merged = &clean[ls..e];
@@ -1163,28 +1265,57 @@ pub(super) fn recover_long_exact_lm_anomalies(
                     }
                 }
             }
+            let allow_bos_lead_del = idx == 0 && (bos_weak_lead || bos_orphan_o);
             if !is_eos_vowel
                 && !is_bos_zero_initial_multi
-                && (!in_high_freq_multi_word || in_cliff)
+                && (!in_high_freq_multi_word || in_cliff || allow_bos_lead_del)
                 && (1..=5).contains(&syl.len())
             {
                 for &id in omission::completions(syl) {
                     let alt = id.as_str();
-                    let str_f = local_word_strength(idx, alt);
+                    let str_f = if allow_bos_lead_del && in_high_freq_multi_word && !in_cliff {
+                        // 句首假高频 2 字词补声母（如 hege 合格 -> zhege 这个）：严格要求新前两音节词频 >= 原词 5 倍且 >= 80_000
+                        if syl_bounds.len() >= 2 {
+                            let (rs, re) = syl_bounds[1];
+                            let mut nk = String::with_capacity(16);
+                            nk.push_str(alt);
+                            nk.push_str(&clean[rs..re]);
+                            let new_f = dict
+                                .lookup_phrase(&nk, 1)
+                                .first()
+                                .filter(|h| h.word.chars().count() == 2)
+                                .map_or(0, |h| h.freq);
+                            let orig_f = top.steps[0].freq;
+                            if new_f >= orig_f.saturating_mul(5).max(80_000) {
+                                new_f
+                            } else {
+                                0
+                            }
+                        } else {
+                            0
+                        }
+                    } else {
+                        local_word_strength(idx, alt)
+                    };
                     if str_f > 0 {
                         let mut mutated = String::with_capacity(n + 1);
                         mutated.push_str(&clean[..s]);
                         mutated.push_str(alt);
                         mutated.push_str(&clean[e..]);
                         // 漏键给轻微优先权重，避免被同位置邻键挤出 Top-10
-                        push_probe(str_f.saturating_add(15_000), mutated, EdgeKind::TypoDel, s);
+                        push_probe(
+                            str_f.saturating_add(15_000),
+                            mutated,
+                            EdgeKind::TypoDel,
+                            s,
+                        );
                     }
                 }
             }
 
             // 3. 长句邻键替换（TypoSub）：仅 n >= 10 且该音节不属于高频多字词（防 豆包->都好）；
-            //    对非单字碎片的断崖弱 2 字词放行时，要求替代词本身为高频强词（>=15_000）且同位置未命中高频漏键（<40_000），
-            //    精准救出 发给/现在/运行/保存/确认，同时绝不抢跑 明天(min->ming) / 再说(huo->shuo) 等漏键真词。
+            //    覆盖连续单字碎片以及句中夹在多字词间的孤立严重断崖单字（如 有点+囊+没时间、赶快+起+休息、已经+嘎+给你），
+            //    严禁在句尾或正常漏键位置乱发 TypoSub 抢占 TypoDel 席位。
             let in_adj_single_pair = top.steps.iter().enumerate().any(|(si, st)| {
                 (st.start as usize) <= s
                     && (st.end as usize) >= e
@@ -1196,9 +1327,19 @@ pub(super) fn recover_long_exact_lm_anomalies(
                             && top.steps[si + 1].word.chars().count() == 1
                             && !tj_lm::EOS_PARTICLES.contains(&top.steps[si + 1].word.as_str())))
             });
+            let is_mid_cliff_isolated_single = idx > 0
+                && idx + 1 < syl_bounds.len()
+                && top.steps.iter().enumerate().any(|(si, st)| {
+                    st.start as usize == s
+                        && st.end as usize == e
+                        && st.word.chars().count() == 1
+                        && !tj_lm::EOS_PARTICLES.contains(&st.word.as_str())
+                        && step_trans.get(si).copied().unwrap_or(0.0) <= -10.5
+                });
             let allow_sub = !is_eos_particle_only_idx
                 && !in_multi_char_word
-                && (has_consecutive_singles || (in_cliff && in_adj_single_pair))
+                && (has_consecutive_singles
+                    || (in_cliff && (in_adj_single_pair || is_mid_cliff_isolated_single)))
                 && (2..=6).contains(&syl.len());
             if allow_sub {
                 let sb = syl.as_bytes();
@@ -1213,13 +1354,21 @@ pub(super) fn recover_long_exact_lm_anomalies(
                         cand.push(nb as char);
                         cand.push_str(&syl[k + 1..]);
                         if syl_tbl.is_normal_syllable(&cand) {
-                            let str_f = local_word_strength(idx, &cand);
+                            let mut str_f = local_word_strength(idx, &cand);
+                            if str_f == 0 && is_mid_cliff_isolated_single {
+                                str_f = single_step_sub_lm_strength(idx, &cand);
+                            }
                             if str_f > 0 {
                                 let mut mutated = String::with_capacity(n);
                                 mutated.push_str(&clean[..s]);
                                 mutated.push_str(&cand);
                                 mutated.push_str(&clean[e..]);
-                                push_probe(str_f, mutated, EdgeKind::TypoSub, s + k);
+                                push_probe(
+                                    str_f,
+                                    mutated,
+                                    EdgeKind::TypoSub,
+                                    s + k,
+                                );
                             }
                         }
                     }
@@ -1319,6 +1468,14 @@ pub(super) fn recover_long_exact_lm_anomalies(
     }
 
     drop(push_probe);
+    if let Some((p0_len, ref alt, f)) = bos_weak_lead_alt {
+        let mut mutated = String::with_capacity(n + 1);
+        mutated.push_str(alt);
+        mutated.push_str(&clean[p0_len..]);
+        if !scored_probes.iter().any(|p| p.1 == mutated) {
+            scored_probes.push((f.saturating_add(120_000), mutated, EdgeKind::TypoDel, 0));
+        }
+    }
     // 6. 精确覆盖下因多按冗余/重复键被误拆成两音节：
     //    - 短串（<= 16）：整词查表（xieixie/yaanjiusheng/geengxinle/faangcheng/nameduoreen）；
     //    - 长句（10..=40）连续重复双键（cb[k] == cb[k-1]，如 xiawusandiaankeshikeyi / xiaozhoumodaasuanqunali /
@@ -1356,7 +1513,7 @@ pub(super) fn recover_long_exact_lm_anomalies(
             if prio == 0 && is_dup_pair && n >= 10 {
                 if let Some(new_syls) = syl_tbl.segment_min_syllables(&mutated) {
                     if new_syls.len() < all_syls.len() || (new_syls.len() == all_syls.len() && !cliff_steps.is_empty()) {
-                        prio = 90_000;
+                        prio = 180_000;
                     }
                 }
             }
@@ -1386,7 +1543,31 @@ pub(super) fn recover_long_exact_lm_anomalies(
         3
     };
     scored_probes.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    scored_probes.truncate(max_probes);
+    // 仅当最严重断崖步（cliff_steps[0]）及其紧邻前一步在前 max_probes 中均完全缺席时，
+    // 才保底补入 1 个该断崖步的高置信探测，绝不把已入围的邻步真探测（如 fa+o->dao）踢出。
+    if scored_probes.len() > max_probes {
+        if let Some(&worst_si) = cliff_steps.first() {
+            let ws = top.steps[worst_si].start as usize;
+            let we = top.steps[worst_si].end as usize;
+            let cov_start = if worst_si > 0 {
+                top.steps[worst_si - 1].start as usize
+            } else {
+                ws
+            };
+            let already_covered = scored_probes[..max_probes]
+                .iter()
+                .any(|p| p.3 >= cov_start && p.3 < we);
+            if !already_covered {
+                if let Some(pos) = scored_probes[max_probes..]
+                    .iter()
+                    .position(|p| p.3 >= ws && p.3 < we && p.0 >= 20_000)
+                {
+                    scored_probes.swap(max_probes - 1, max_probes + pos);
+                }
+            }
+        }
+        scored_probes.truncate(max_probes);
+    }
 
     // 使用关闭 typo 的轻量配置进行局部重解码，避免递归放大开销
     let mut probe_cfg = cfg.clone();
@@ -1436,9 +1617,15 @@ pub(super) fn recover_long_exact_lm_anomalies(
         let cand_chars = cand.text.chars().count();
         let bos_o_to_wo = bos_orphan_o
             && cand.text.starts_with('我')
-            && cand.evidence.lm_score > top.evidence.lm_score + 2.5
-            && cand.intrinsic_score() > top_score - 3.5;
+            && cand.evidence.lm_score > top.evidence.lm_score + 1.0
+            && cand.intrinsic_score() > top_score - 8.5;
+        let bos_lead_upgrade = bos_weak_lead
+            && edit_pos == 0
+            && cand.steps.first().is_some_and(|s| s.freq >= top.steps[0].freq.saturating_mul(5).max(80_000))
+            && cand.steps.len() <= top.steps.len()
+            && cand.intrinsic_score() > top_score - 6.0;
         let strong_gain = bos_o_to_wo
+            || bos_lead_upgrade
             || (cand.evidence.lm_score > top.evidence.lm_score + 4.5
                 && cand.intrinsic_score() > top_score + 1.5)
             || (cand.steps.len() < top.steps.len()

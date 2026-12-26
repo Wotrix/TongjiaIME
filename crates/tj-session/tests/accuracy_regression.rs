@@ -3333,3 +3333,58 @@ fn zero_initial_split_acronym_compounds_yixia_place_and_kinship_dazi() {
         );
     }
 }
+
+#[test]
+fn long_sentence_pseudo_exact_recovery_and_tri_evidence_initials() {
+    let Some(mut sess) = make_real_session() else {
+        return;
+    };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    if !tj_lm::NeuralReranker::model_present(data.join("neural")) {
+        return;
+    }
+    let model = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2)
+        .expect("load the local reranker")
+        .with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded());
+    sess.set_neural(Some(Arc::new(model)));
+
+    // 1. 长句伪精确首漏 / 非精确首漏 / 句中孤立断崖邻键 / 句尾孤立元音左合并 / 跨 3 音节换位
+    //    以及正常流畅长句零误纠反例
+    for (py, expected) in [
+        ("hegewenjiandakaitaimanle", "这个文件打开太慢了"),
+        ("hegeshihoubuyaozhaoji", "这个时候不要着急"),
+        ("ingbangwoquerenyixia", "请帮我确认一下"),
+        ("inggeiwoyibeishui", "请给我一杯水"),
+        ("zuijinyoudiannangmeishijian", "最近有点忙没时间"),
+        ("woyijinggageinile", "我已经发给你了"),
+        ("rizhiwenjiannaocunzainali", "日志文件保存在哪里"),
+        ("ninengbunengzaishuoyibia", "你能不能再说一遍"),
+        ("woxianzaibutaifangbia", "我现在不太方便"),
+        ("womengankuaqiujichangba", "我们赶快去机场吧"),
+        ("dakaidoubaowenyixia", "打开豆包问一下"),
+        ("xiwangmingtiandetianqinengqinglangyixie", "希望明天的天气能晴朗一些"),
+    ] {
+        let cs = sess.query_once(py, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "{py} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+
+    // 2. 有上文 2~3 字母简拼三方证据融合（373MB .gram 搭配 + 6×256 简拼专家 + 8×448 主模型）
+    for (ctx, py, expected) in [
+        ("放学了收拾好", "sb", "书包"),
+        ("请把这份合同打印出来交给部门", "jl", "经理"),
+        ("开车上路前先系好", "aqd", "安全带"),
+    ] {
+        let cs = sess.query_once(py, ctx);
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "[{ctx}]+{py} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+}
