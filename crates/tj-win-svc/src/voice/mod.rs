@@ -37,7 +37,45 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use tj_asr::{vad_model_present, x_asr_files_present, SileroVad, XAsr, VAD_MODEL_FILE};
+use tj_asr::{
+    qwen3_asr_files_present, qwen3_asr_total_bytes, vad_model_present, x_asr_files_present,
+    Qwen3Asr, SileroVad, XAsr, VAD_MODEL_FILE,
+};
+
+enum LocalAsr {
+    XAsr(XAsr),
+    Qwen3(Qwen3Asr),
+}
+
+impl LocalAsr {
+    fn model_dir(&self) -> &Path {
+        match self {
+            Self::XAsr(m) => m.model_dir(),
+            Self::Qwen3(m) => m.model_dir(),
+        }
+    }
+
+    #[cfg(test)]
+    fn is_mapped(&self) -> bool {
+        match self {
+            Self::XAsr(m) => m.is_mapped(),
+            Self::Qwen3(m) => m.is_mapped(),
+        }
+    }
+
+    fn transcribe(
+        &self,
+        pcm_16k: &[f32],
+        punctuate: bool,
+        language: &str,
+        hotwords: &[String],
+    ) -> Result<String, tj_asr::AsrError> {
+        match self {
+            Self::XAsr(m) => m.transcribe(pcm_16k, punctuate),
+            Self::Qwen3(m) => m.transcribe(pcm_16k, punctuate, language, hotwords),
+        }
+    }
+}
 use tj_core::DeferredTriggerKey;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
@@ -229,7 +267,7 @@ pub struct VoiceController {
     ai_cooldown_until: Mutex<Option<Instant>>,
     // 检测人声不必等待大模型加载。预览和最终识别共享同一个识别器。
     vad: IdleCache<SileroVad>,
-    recognizer: IdleCache<XAsr>,
+    recognizer: IdleCache<LocalAsr>,
 }
 
 impl VoiceController {
@@ -256,6 +294,14 @@ impl VoiceController {
             ai_cooldown_until: Mutex::new(None),
             vad: IdleCache::new(VOICE_MODEL_IDLE),
             recognizer: IdleCache::new(VOICE_MODEL_IDLE),
+        }
+    }
+
+    fn tier_files_present(tier: &str, dir: &Path) -> bool {
+        if tier == "large" {
+            qwen3_asr_files_present(dir)
+        } else {
+            x_asr_files_present(dir)
         }
     }
 
@@ -288,7 +334,10 @@ impl VoiceController {
         if let Ok(cwd) = std::env::current_dir() {
             candidates.push(cwd.join("data").join("asr").join(folder));
         }
-        if let Some(found) = candidates.into_iter().find(|p| x_asr_files_present(p)) {
+        if let Some(found) = candidates
+            .into_iter()
+            .find(|p| Self::tier_files_present(tier, p))
+        {
             return found;
         }
         self.data_dir.join("asr").join(folder)
@@ -305,7 +354,7 @@ impl VoiceController {
             "standard"
         };
         let p_dir = self.x_asr_dir_for_tier(primary);
-        if x_asr_files_present(&p_dir) {
+        if Self::tier_files_present(primary, &p_dir) {
             return Some((primary.to_string(), p_dir));
         }
         let fallback = if primary == "large" {
@@ -314,7 +363,7 @@ impl VoiceController {
             "large"
         };
         let f_dir = self.x_asr_dir_for_tier(fallback);
-        if x_asr_files_present(&f_dir) {
+        if Self::tier_files_present(fallback, &f_dir) {
             return Some((fallback.to_string(), f_dir));
         }
         None
@@ -322,10 +371,10 @@ impl VoiceController {
 
     fn installed_local_tiers(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if x_asr_files_present(&self.x_asr_dir_for_tier("standard")) {
+        if Self::tier_files_present("standard", &self.x_asr_dir_for_tier("standard")) {
             out.push("standard".to_string());
         }
-        if x_asr_files_present(&self.x_asr_dir_for_tier("large")) {
+        if Self::tier_files_present("large", &self.x_asr_dir_for_tier("large")) {
             out.push("large".to_string());
         }
         out
@@ -504,17 +553,18 @@ impl VoiceController {
         let (active_local_model, x_dir) = active
             .unwrap_or_else(|| (prefs.voice_local_model.clone(), self.x_asr_dir()));
         // 只统计当前激活本地规格的 ONNX 文件大小，不启动识别器。
-        let files: &[&str] = if installed {
-            use tj_asr::x_asr::{DECODER_FILE, ENCODER_FILE, JOINER_FILE};
-            &[ENCODER_FILE, DECODER_FILE, JOINER_FILE]
+        let bytes: u64 = if !installed {
+            0
+        } else if active_local_model == "large" {
+            qwen3_asr_total_bytes(&x_dir)
         } else {
-            &[]
+            use tj_asr::x_asr::{DECODER_FILE, ENCODER_FILE, JOINER_FILE};
+            [ENCODER_FILE, DECODER_FILE, JOINER_FILE]
+                .iter()
+                .filter_map(|file| std::fs::metadata(x_dir.join(file)).ok())
+                .map(|meta| meta.len())
+                .sum()
         };
-        let bytes: u64 = files
-            .iter()
-            .filter_map(|file| std::fs::metadata(x_dir.join(file)).ok())
-            .map(|meta| meta.len())
-            .sum();
         let size_mb = (bytes as f64 * 10.0 / (1024.0 * 1024.0)).round() / 10.0;
         let vocab_count = llm::parse_vocab_lines(&self.read_vocab_raw()).len();
         let history_count = self.history.count();
@@ -855,9 +905,12 @@ impl VoiceController {
                                     return;
                                 }
                                 let padded = enhance::pad_speech_edges_16k(&preview_pcm, 80);
-                                if let Ok(raw_text) =
-                                    model.transcribe(&padded, prefs_prev.voice_punctuate)
-                                {
+                                if let Ok(raw_text) = model.transcribe(
+                                    &padded,
+                                    prefs_prev.voice_punctuate,
+                                    &prefs_prev.voice_language,
+                                    &[],
+                                ) {
                                     if stop_prev.load(Ordering::Acquire) {
                                         return;
                                     }
@@ -1466,7 +1519,12 @@ impl VoiceController {
                                 this.filter_speech_with_vad(&enhanced.pcm)
                             {
                                 let padded = enhance::pad_speech_edges_16k(&speech_pcm, 100);
-                                this.transcribe_with_prefs(&prefs, &padded, cloud_prompt.as_deref())
+                                this.transcribe_with_prefs(
+                                    &prefs,
+                                    &padded,
+                                    cloud_prompt.as_deref(),
+                                    &vocab_terms,
+                                )
                             } else {
                                 Err("未听到清晰声音".into())
                             }
@@ -1493,11 +1551,11 @@ impl VoiceController {
                                 let base_engine = if used_cloud {
                                     prefs.voice_cloud_model.clone()
                                 } else if prefs.voice_local_model == "large"
-                                    && x_asr_files_present(&this.x_asr_dir_for_tier("large"))
+                                    && qwen3_asr_files_present(&this.x_asr_dir_for_tier("large"))
                                 {
-                                    "Qwen3-ASR 0.6B".to_string()
+                                    "Qwen3-ASR-0.6B".to_string()
                                 } else {
-                                    "X-ASR".to_string()
+                                    "X-ASR-zh-en".to_string()
                                 };
                                 let llm_ready = this.has_usable_llm(&prefs);
                                 let llm_cfg = this.build_llm_config(&prefs);
@@ -1839,18 +1897,17 @@ impl VoiceController {
         }
     }
 
-    fn local_model_for(&self, tier: &str) -> Result<PathBuf, String> {
+    fn local_model_for(&self, tier: &str) -> Result<(String, PathBuf), String> {
         self.resolve_active_local_dir(tier)
-            .map(|(_, dir)| dir)
             .ok_or_else(|| "未安装本地语音模型".into())
     }
 
-    fn ready_recognizer(&self) -> Option<Arc<XAsr>> {
+    fn ready_recognizer(&self) -> Option<Arc<LocalAsr>> {
         self.recognizer.try_cached()
     }
 
-    fn get_or_load_recognizer_for(&self, tier: &str) -> Result<Arc<XAsr>, String> {
-        let dir = self.local_model_for(tier)?;
+    fn get_or_load_recognizer_for(&self, tier: &str) -> Result<Arc<LocalAsr>, String> {
+        let (resolved_tier, dir) = self.local_model_for(tier)?;
         self.recognizer.access(|cached| {
             if let Some(model) = cached.as_ref() {
                 if model.model_dir() == dir {
@@ -1858,16 +1915,31 @@ impl VoiceController {
                 }
             }
             let ort = self.ort_hint_dir();
-            let model = Arc::new(XAsr::open(&dir, &ort, 4).map_err(|e| e.to_string())?);
+            let loaded = if resolved_tier == "large" {
+                LocalAsr::Qwen3(Qwen3Asr::open(&dir, &ort, 4).map_err(|e| e.to_string())?)
+            } else {
+                LocalAsr::XAsr(XAsr::open(&dir, &ort, 4).map_err(|e| e.to_string())?)
+            };
+            let model = Arc::new(loaded);
             *cached = Some(Arc::clone(&model));
             Ok(model)
         })
     }
 
+    #[cfg(test)]
     fn transcribe_local(&self, prefs: &UserPrefs, pcm_16k: &[f32]) -> Result<String, String> {
+        self.transcribe_local_with_hotwords(prefs, pcm_16k, &[])
+    }
+
+    fn transcribe_local_with_hotwords(
+        &self,
+        prefs: &UserPrefs,
+        pcm_16k: &[f32],
+        hotwords: &[String],
+    ) -> Result<String, String> {
         let model = self.get_or_load_recognizer_for(&prefs.voice_local_model)?;
         let result = model
-            .transcribe(pcm_16k, prefs.voice_punctuate)
+            .transcribe(pcm_16k, prefs.voice_punctuate, &prefs.voice_language, hotwords)
             .map_err(|e| e.to_string());
         // 从识别结束开始计算可复用时长。
         let _ = self.recognizer.try_cached();
@@ -1879,6 +1951,7 @@ impl VoiceController {
         prefs: &UserPrefs,
         pcm_16k: &[f32],
         cloud_prompt: Option<&str>,
+        hotwords: &[String],
     ) -> Result<(String, bool, Option<String>), String> {
         let audio_ms = (pcm_16k.len() as u64) / 16;
         let local_ready = self.any_local_model_present();
@@ -1913,7 +1986,7 @@ impl VoiceController {
                         if fallback_local && local_ready {
                             let local_started = std::time::Instant::now();
                             let text = self
-                                .transcribe_local(prefs, pcm_16k)
+                                .transcribe_local_with_hotwords(prefs, pcm_16k, hotwords)
                                 .map_err(|e| format!("云端失败且本地识别失败：{e}"))?;
                             crate::record_voice_ai_usage(
                                 false,
@@ -1932,7 +2005,7 @@ impl VoiceController {
             }
             VoiceRoute::Local => {
                 let started = std::time::Instant::now();
-                let text = self.transcribe_local(prefs, pcm_16k)?;
+                let text = self.transcribe_local_with_hotwords(prefs, pcm_16k, hotwords)?;
                 crate::record_voice_ai_usage(false, audio_ms, started.elapsed().as_millis() as u64);
                 Ok((text, false, None))
             }

@@ -21,7 +21,8 @@ def catalog():
 
 def licenses(profile):
     return {key: sha for pack in catalog()["packages"]
-            if LIBRARIES[pack["name"]] in ("base", profile) or profile == "full"
+            if pack["name"] in LIBRARIES
+            and (LIBRARIES[pack["name"]] in ("base", profile) or profile == "full")
             for key, sha in pack["files"].items() if key.startswith("data/model-licenses/")}
 
 
@@ -114,9 +115,10 @@ def inventory(base, meta):
         raise ValueError("Online setup requires the full stage so users can select models")
     items = data_inventory(base, meta)
     models = catalog()
-    if sorted(p["name"] for p in models["packages"]) != sorted(LIBRARIES):
+    base_packs = [p for p in models["packages"] if p["name"] in LIBRARIES]
+    if sorted(p["name"] for p in base_packs) != sorted(LIBRARIES):
         raise ValueError("Missing or duplicate online models")
-    for p in models["packages"]:
+    for p in base_packs:
         item = dict(p, tag=models["tag"], group=LIBRARIES[p["name"]])
         verify_entry(item)
         if any(not k.startswith("data/model-licenses/") and meta["files"].get(k) != v

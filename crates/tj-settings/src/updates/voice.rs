@@ -211,7 +211,7 @@ pub(crate) fn catalog() -> String {
             "name": std_pkg
                 .as_ref()
                 .and_then(|p| p.display_name.as_deref())
-                .unwrap_or("X-ASR"),
+                .unwrap_or("X-ASR-zh-en"),
             "available": std_pkg.is_some(),
             "size_mb": std_pkg.as_ref().map(|p| mb(p.size)).unwrap_or(131),
         }),
@@ -220,9 +220,9 @@ pub(crate) fn catalog() -> String {
             "name": large_pkg
                 .as_ref()
                 .and_then(|p| p.display_name.as_deref())
-                .unwrap_or("Qwen3-ASR 0.6B"),
+                .unwrap_or("Qwen3-ASR-0.6B"),
             "available": large_pkg.is_some(),
-            "size_mb": large_pkg.as_ref().map(|p| mb(p.size)).unwrap_or(900),
+            "size_mb": large_pkg.as_ref().map(|p| mb(p.size)).unwrap_or(803),
         }),
     ];
     json!({"ok": true, "data": {"models": items}}).to_string()
@@ -284,10 +284,11 @@ mod tests {
         let models = val["data"]["models"].as_array().unwrap();
         assert_eq!(models.len(), 2);
         assert_eq!(models[0]["tier"], "standard");
-        assert_eq!(models[0]["name"], "X-ASR");
+        assert_eq!(models[0]["name"], "X-ASR-zh-en");
         assert_eq!(models[0]["available"], true);
         assert_eq!(models[1]["tier"], "large");
-        assert_eq!(models[1]["name"], "Qwen3-ASR 0.6B");
+        assert_eq!(models[1]["name"], "Qwen3-ASR-0.6B");
+        assert_eq!(models[1]["available"], true);
     }
     #[test]
     fn mismatched_archive_never_installs() {

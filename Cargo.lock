@@ -424,6 +424,8 @@ name = "tj-asr"
 version = "1.0.1-beta.5"
 dependencies = [
  "ort",
+ "rustc-hash",
+ "serde_json",
  "thiserror",
  "tj-lm",
 ]

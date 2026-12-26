@@ -103,7 +103,9 @@ class TestModels(unittest.TestCase):
     def test_pinned_mirrors_and_manifest(self):
         meta = models.load('models.json')
         self.assertEqual(meta['schema'], 1)
-        self.assertEqual([p['name'] for p in meta['packages']], ['keyboard', 'tons', 'voice'])
+        names = [p['name'] for p in meta['packages']]
+        for required in ('keyboard', 'tons', 'voice'):
+            self.assertIn(required, names)
         for pack in meta['packages']:
             for key in ('sha256', 'sample_sha256'):
                 self.assertRegex(pack[key], '^[a-f0-9]{64}$')

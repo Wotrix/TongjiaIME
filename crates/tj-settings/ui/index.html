@@ -6453,12 +6453,19 @@
 
   /* 紧凑二级弹窗：自定义提示词 & 极简离线语音模型选择器 */
   .sheet-box.ai-compact-sheet {
-    width: min(460px, 92vw);
+    width: min(524px, 92vw);
     height: auto;
     max-height: 82vh;
   }
+  .vm-sheet-intro {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.5;
+    padding: 0 20px 10px;
+    margin-top: -6px;
+  }
   .vm-sheet-body {
-    padding: 4px 20px 16px;
+    padding: 2px 20px 16px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -6553,11 +6560,14 @@
   }
   .vm-sub {
     font-size: 12px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.4;
+  }
+  .vm-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.45;
   }
   .vm-item-right {
     display: inline-flex;
@@ -7373,8 +7383,8 @@
         ok: true,
         data: {
           models: [
-            { tier: 'standard', name: 'X-ASR', available: true, size_mb: 131 },
-            { tier: 'large', name: 'Qwen3-ASR 0.6B', available: false, size_mb: 900 }
+            { tier: 'standard', name: 'X-ASR-zh-en', available: true, size_mb: 131 },
+            { tier: 'large', name: 'Qwen3-ASR-0.6B', available: true, size_mb: 803 }
           ]
         }
       };
@@ -7517,8 +7527,8 @@
         ok: true,
         data: {
           models: [
-            { tier: 'standard', name: 'X-ASR', available: true, size_mb: 131 },
-            { tier: 'large', name: 'Qwen3-ASR 0.6B', available: false, size_mb: 900 }
+            { tier: 'standard', name: 'X-ASR-zh-en', available: true, size_mb: 131 },
+            { tier: 'large', name: 'Qwen3-ASR-0.6B', available: true, size_mb: 803 }
           ]
         }
       };
@@ -8415,12 +8425,12 @@
     const raw = (state.voiceCatalog && Array.isArray(state.voiceCatalog.models))
       ? state.voiceCatalog.models
       : [
-          { tier: 'standard', name: 'X-ASR', available: true, size_mb: 131 },
-          { tier: 'large', name: 'Qwen3-ASR 0.6B', available: false, size_mb: 900 }
+          { tier: 'standard', name: 'X-ASR-zh-en', available: true, size_mb: 131 },
+          { tier: 'large', name: 'Qwen3-ASR-0.6B', available: true, size_mb: 803 }
         ];
     return {
-      standard: raw.find(m => m.tier === 'standard') || { tier: 'standard', name: 'X-ASR', available: true, size_mb: 131 },
-      large: raw.find(m => m.tier === 'large') || { tier: 'large', name: 'Qwen3-ASR 0.6B', available: false, size_mb: 900 }
+      standard: raw.find(m => m.tier === 'standard') || { tier: 'standard', name: 'X-ASR-zh-en', available: true, size_mb: 131 },
+      large: raw.find(m => m.tier === 'large') || { tier: 'large', name: 'Qwen3-ASR-0.6B', available: true, size_mb: 803 }
     };
   }
 
@@ -8441,7 +8451,7 @@
     const cloudReady = Boolean(v.has_cloud_api_key) || cloudIsLocal;
     const activeLocalTier = (v.active_local_model || p.voice_local_model) === 'large' ? 'large' : 'standard';
     const catModels = getVoiceCatalogModels();
-    const localModelLabel = activeLocalTier === 'large' ? (catModels.large.name || 'Qwen3-ASR 0.6B') : (catModels.standard.name || 'X-ASR');
+    const localModelLabel = activeLocalTier === 'large' ? (catModels.large.name || 'Qwen3-ASR-0.6B') : (catModels.standard.name || 'X-ASR-zh-en');
     const quickPhrases = Boolean(p.voice_quick_phrases);
     const micId = p.voice_mic_id || 'default';
     const mics = state.voiceMics || [];
@@ -8496,11 +8506,11 @@
           <div class="setting-row clickable" id="btnOpenVoiceModelModal">
             <div class="row-title">
               <span>离线语音模型</span>
-              <span class="count-tag">X-ASR · 131 MB</span>
+              <span class="count-tag">${escapeHtml(catModels.standard.name || 'X-ASR-zh-en')} / ${escapeHtml(catModels.large.name || 'Qwen3-ASR-0.6B')}</span>
             </div>
             <div class="row-right" style="gap:8px">
               <button type="button" class="vm-dl-btn" aria-live="polite"
-                ${state.voiceDownload ? 'disabled' : ''}>${state.voiceDownload || '下载模型'}</button>
+                ${state.voiceDownload ? 'disabled' : ''}>${state.voiceDownload || '选择并下载'}</button>
             </div>
           </div>
         </div>
@@ -12133,8 +12143,8 @@
       const dlSvg = '<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
       const okSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
 
-      const renderTierRow = (tier, glyph, tag, desc, info) => {
-        const modelName = info.name || (tier === 'large' ? 'Qwen3-ASR 0.6B' : 'X-ASR');
+      const renderTierRow = (tier, glyph, tag, spec, desc, info) => {
+        const modelName = info.name || (tier === 'large' ? 'Qwen3-ASR-0.6B' : 'X-ASR-zh-en');
         const isInstalled = installed.includes(tier);
         const isActive = isInstalled && activeTier === tier;
         const isDownloading = Boolean(dlLabel && dlTier === tier);
@@ -12167,7 +12177,8 @@
                   <span class="vm-model-name">${escapeHtml(modelName)}</span>
                   <span class="vm-tag ${tier === 'standard' ? 'accent' : ''}">${tag}</span>
                 </div>
-                <div class="vm-sub">${sizeText} · ${desc}</div>
+                <div class="vm-sub">${sizeText} · ${spec}</div>
+                <div class="vm-desc">${desc}</div>
               </div>
             </div>
             <div class="vm-item-right">${rightHtml}</div>
@@ -12183,10 +12194,11 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
           </button>
         </div>
+        <div class="vm-sheet-intro">纯本地离线识别，无需联网；两个模型可同时安装、随时切换。</div>
         <div class="vm-sheet-body">
           <div class="vm-list">
-            ${renderTierRow('standard', waveGlyph, '推荐', '轻量极速 · 中英混排', cat.standard)}
-            ${renderTierRow('large', proGlyph, '大模型', '高精度 · 52 语种与 22 方言', cat.large)}
+            ${renderTierRow('standard', waveGlyph, '推荐', 'Zipformer2 INT8', '轻量极速、低占用，适合日常中英混排短句', cat.standard)}
+            ${renderTierRow('large', proGlyph, '高精度', '通义千问 INT8', '支持 52 语种与 22 种中文方言，长句更准', cat.large)}
           </div>
         </div>
         <div class="vm-sheet-foot">
@@ -12209,7 +12221,7 @@
         el.onclick = async (e) => {
           e.stopPropagation();
           const tier = el.dataset.pickVoiceTier === 'large' ? 'large' : 'standard';
-          const name = tier === 'large' ? (cat.large.name || 'Qwen3-ASR 0.6B') : (cat.standard.name || 'X-ASR');
+          const name = tier === 'large' ? (cat.large.name || 'Qwen3-ASR-0.6B') : (cat.standard.name || 'X-ASR-zh-en');
           await savePrefs(pr => { pr.voice_local_model = tier; }, `已切换至 ${name}`);
           if (state.data.voice) state.data.voice.active_local_model = tier;
           renderSheetModal();
@@ -13322,7 +13334,8 @@
       const credits = [
         { name: 'Unicode Emoji 17.0 & CLDR', role: 'Copyright © 1991-2026 Unicode, Inc. · Emoji 全量数据与中文检索注释', lic: 'Unicode-3.0' },
         { name: 'Rime 万象语言模型与词库', role: '中文统计语法模型与基础词库（amzxyz / rime_wanxiang）', lic: 'CC-BY-4.0 / GPL-3.0' },
-        { name: 'Sherpa-ONNX / X-ASR & Silero VAD', role: 'k2-fsa 离线中英语音识别模型与 Silero 语音端点检测', lic: 'Apache-2.0 / MIT' },
+        { name: 'Sherpa-ONNX / X-ASR-zh-en & Silero VAD', role: 'k2-fsa 离线中英语音识别模型与 Silero 语音端点检测', lic: 'Apache-2.0 / MIT' },
+        { name: 'Qwen3-ASR-0.6B', role: '阿里通义千问开源多语种与方言离线语音识别模型（INT8 ONNX）', lic: 'Apache-2.0' },
         { name: 'chinese-ime-lm & 神经重排训练语料', role: 'metasequoiaime 底座与 C4 / FineWeb-2 / LCCC / COIG-CQIA / BelleGroup', lic: 'Apache-2.0 / ODC-BY / MIT' },
         { name: 'ONNX Runtime & ort', role: '本地神经网络推理引擎与 Rust 绑定（Microsoft / pykeio）', lic: 'MIT / Apache-2.0' },
         { name: 'Rime 五笔 86 / 98 / 新世纪 06', role: 'rime-wubi、rime-wubi98 与 rime-wubi06 开源五笔码表', lic: 'LGPL-3.0 / GPL-3.0 / Apache-2.0' },
@@ -14759,7 +14772,7 @@
       if (status?.ok && status.data) state.data.voice = status.data;
       await savePrefs(pr => { pr.voice_local_model = norm; }, '');
       const cat = getVoiceCatalogModels();
-      const name = norm === 'large' ? (cat.large.name || 'Qwen3-ASR 0.6B') : (cat.standard.name || 'X-ASR');
+      const name = norm === 'large' ? (cat.large.name || 'Qwen3-ASR-0.6B') : (cat.standard.name || 'X-ASR-zh-en');
       showToast(`${name} 已就绪`);
       if (state.activeModal === 'voice_models') {
         state.activeModal = null;

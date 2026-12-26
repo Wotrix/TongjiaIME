@@ -57,7 +57,26 @@
         "data/model-licenses/voice/xasr-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
         "data/model-licenses/voice/SOURCES.txt": "c5604e75514efda0d44298c36f8dafa7e6de6c90a2e77c5e50337855df6b8b27"
       },
-      "sample_sha256": "8a20d43f0fdd63bb081880c8a01553e92f5355e5262c56945450e7f6960e6703"
+      "sample_sha256": "8a20d43f0fdd63bb081880c8a01553e92f5355e5262c56945450e7f6960e6703",
+      "display_name": "X-ASR-zh-en"
+    },
+    {
+      "name": "voice-large",
+      "file": "tongjia-qwen3-asr-0.6b-v1.zip",
+      "size": 841757893,
+      "sha256": "0460e0dfeff42bc3b58aa1ac322e61f83ce4b07cba9d7fda6c4e0debd85a11b5",
+      "sample_sha256": "77068401661f6aa1dbdb1fca91dab93db5871b65a78eff372e450bdd974bf3b0",
+      "files": {
+        "data/asr/qwen3-asr/conv_frontend.onnx": "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e",
+        "data/asr/qwen3-asr/decoder.int8.onnx": "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771",
+        "data/asr/qwen3-asr/encoder.int8.onnx": "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9",
+        "data/asr/qwen3-asr/tokenizer/merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "data/asr/qwen3-asr/tokenizer/tokenizer_config.json": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
+        "data/asr/qwen3-asr/tokenizer/vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "data/model-licenses/voice/qwen3-asr-LICENSE.txt": "a44a6081c73ad75f0255bb2bb5cab74ef1829565a895a24e53a4f11290ab7655",
+        "data/model-licenses/voice/qwen3-asr-SOURCES.txt": "ce622a1f03180ec645bfaf988338de5641f38237eab6da742ce202a261cd221a"
+      },
+      "display_name": "Qwen3-ASR-0.6B"
     }
   ]
 }
