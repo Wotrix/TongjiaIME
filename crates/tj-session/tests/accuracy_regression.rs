@@ -3473,3 +3473,114 @@ fn daily_edge_cases_neural_next_word_and_aux_code_enhancements() {
         aux_hint_only.first().map(|c| (&c.text, &c.comment))
     );
 }
+
+#[test]
+fn shuangpin_comprehensive_audit_sentences_english_aux_and_continuation() {
+    let Some(mut sess) = make_real_session() else {
+        return;
+    };
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    if tj_lm::NeuralReranker::model_present(data.join("neural")) {
+        if let Some(model) = tj_lm::NeuralReranker::try_open_from_data_dir(&data, 2) {
+            sess.set_neural(Some(Arc::new(
+                model.with_budget_policy(tj_lm::NeuralBudgetPolicy::unbounded()),
+            )));
+        }
+    }
+
+    // 1. 小鹤双拼：高频词、零声母、长句、中英混输、反引号辅助码与纯英文防蒸发
+    sess.config.shuangpin = tj_core::ShuangpinScheme::Xiaohe;
+    for (sp, expected) in [
+        ("nihc", "你好"),
+        ("jbtmtmqibuco", "今天天气不错"),
+        ("womfyiqiiifj", "我们一起吃饭"),
+        ("bvj", "B站"),
+        ("upj", "U盘"),
+        ("xgl", "X光"),
+        ("aa", "啊"),
+        ("aiqk", "爱情"),
+    ] {
+        let cs = sess.query_once(sp, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "[小鹤] {sp} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+    // 小鹤双拼输入常用纯英文词（即使碰巧能展开成合法双拼，如 code->cuo'de、node->nuo'de、demo->de'mo、data->da'ta）：
+    // 英文原词必须稳定进入前 3（且非双拼组合如 rust/openai 稳居 #1）
+    for (sp, en) in [
+        ("code", "code"),
+        ("node", "node"),
+        ("demo", "demo"),
+        ("data", "data"),
+        ("make", "make"),
+        ("time", "time"),
+        ("rust", "Rust"),
+        ("openai", "OpenAI"),
+    ] {
+        let cs = sess.query_once(sp, "");
+        let top3: Vec<&str> = cs.iter().take(3).map(|c| c.text.as_str()).collect();
+        assert!(
+            top3.iter().any(|w| w.eq_ignore_ascii_case(en)),
+            "[小鹤英文] {sp} 前 3 应含 `{en}`，实际={top3:?}"
+        );
+    }
+    // 小鹤双拼单音节反引号辅助码筛字（li`mz 筛李）
+    let sp_aux = sess.query_once("li`mz", "");
+    assert_eq!(
+        sp_aux.first().map(|c| c.text.as_str()),
+        Some("李"),
+        "[小鹤辅助码] li`mz 期望首选李，实际={:?}",
+        sp_aux.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    // 小鹤双拼 Tab 续词（jbtm=今天 -> 可成功触发续词）
+    for ch in "jbtm".chars() {
+        sess.handle_char(ch, false);
+    }
+    assert_eq!(sess.candidates().first().map(|c| c.text.as_str()), Some("今天"));
+    assert!(
+        sess.begin_continuation(0),
+        "[小鹤续词] jbtm(今天) 应能正常触发 Tab 续词"
+    );
+    assert!(
+        sess.candidates().iter().any(|c| c.text == "下午" || c.text == "晚上" || c.text == "天气"),
+        "[小鹤续词] 候选={:?}",
+        sess.candidates().iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+    );
+    sess.cancel_continuation();
+    sess.handle_escape();
+
+    // 2. 自然码双拼：典型长句与词组
+    sess.config.shuangpin = tj_core::ShuangpinScheme::Ziranma;
+    for (sp, expected) in [
+        ("nihk", "你好"),
+        ("jntmtmqibuco", "今天天气不错"),
+        ("womfyiqiiifj", "我们一起吃饭"),
+    ] {
+        let cs = sess.query_once(sp, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "[自然码] {sp} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+
+    // 3. 微软双拼：典型长句与 `;`(ing) 韵母键
+    sess.config.shuangpin = tj_core::ShuangpinScheme::Microsoft;
+    for (sp, expected) in [
+        ("nihk", "你好"),
+        ("m;tm", "明天"),
+        ("q;wf", "请问"),
+    ] {
+        let cs = sess.query_once(sp, "");
+        assert_eq!(
+            cs.first().map(|c| c.text.as_str()),
+            Some(expected),
+            "[微软双拼] {sp} 期望首选 `{expected}`，实际={:?}",
+            cs.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
+    }
+}

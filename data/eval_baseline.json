@@ -14,11 +14,11 @@
   {
     "name": "Quality_Words_80",
     "total": 80,
-    "top1": 76,
-    "top1_pct": 95.0,
+    "top1": 77,
+    "top1_pct": 96.25,
     "recall8": 80,
     "recall8_pct": 100.0,
-    "mrr": 0.9708333333333332,
+    "mrr": 0.98125,
     "avg_ms": 0.84092875,
     "p95_ms": 2.2095000000000002,
     "p99_ms": 2.5739
@@ -98,11 +98,11 @@
   {
     "name": "Context_Disambig_10",
     "total": 10,
-    "top1": 9,
-    "top1_pct": 90.0,
+    "top1": 10,
+    "top1_pct": 100.0,
     "recall8": 10,
     "recall8_pct": 100.0,
-    "mrr": 0.95,
+    "mrr": 1.0,
     "avg_ms": 4.34135,
     "p95_ms": 5.8044,
     "p99_ms": 5.8044

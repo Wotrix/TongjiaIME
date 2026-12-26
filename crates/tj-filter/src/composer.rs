@@ -600,13 +600,15 @@ impl CandidateComposer {
 
         crate::mixed_initials::refine(&mut candidates, ctx, dict, userdb, cfg);
 
-        // Phase B：双拼中英混合词统一并入（X3：如小鹤 bvj->B站、upj->U盘，原散落于 tj-session）
+        // Phase B：双拼中英混合词与高频纯英文词统一并入（X3：如小鹤 bvj->B站、upj->U盘，以及 code/node/demo/vite 防展开蒸发）
         if (cfg.shuangpin.is_shuangpin() || cfg.shuangpin.is_yinxing()) && cfg.enable_mixed_english {
             Self::merge_shuangpin_mixed_english(
                 &mut candidates,
                 ctx.raw_user_input,
                 ctx.clean_input,
+                ctx.shuangpin_expanded,
                 dict,
+                userdb,
                 cfg,
                 policy,
             );
@@ -755,14 +757,13 @@ impl CandidateComposer {
         candidates: &mut Vec<Candidate>,
         raw_user_input: &str,
         clean_input: &str,
+        shuangpin_expanded: bool,
         dict: &TjDict,
+        userdb: &UserDb,
         cfg: &EngineConfig,
         policy: &ComposerPolicy,
     ) {
         let mixed_keys = shuangpin::expand_shuangpin_mixed_keys(cfg.shuangpin, raw_user_input);
-        if mixed_keys.is_empty() {
-            return;
-        }
         let mut best_mix: Option<(String, u32)> = None;
         for mk in &mixed_keys {
             if let Some(hit) = dict.lookup_english_exact(mk) {
@@ -777,13 +778,6 @@ impl CandidateComposer {
                 }
             }
         }
-        let Some((display, freq)) = best_mix else {
-            return;
-        };
-
-        if candidates.iter().any(|c| c.text == display && c.flags.contains(WordFlags::PINNED)) {
-            return;
-        }
         let clean_len = clean_input.len() as u16;
         let top_is_pinned = candidates
             .first()
@@ -795,39 +789,116 @@ impl CandidateComposer {
                 && c.steps.len() == 1
                 && c.steps[0].freq >= policy.shuangpin_mixed_exact_cn_guard_freq
         });
-        candidates.retain(|c| c.text != display);
-        let top_score = candidates.first().map(|c| c.score()).unwrap_or(-20.0);
-        let mut ev = PathEvidence::default();
-        ev.lex_score = if !top_is_pinned && !top_is_clean_exact_cn {
-            top_score + 5.0
-        } else {
-            top_score - 0.15
-        };
-        let mut steps = SmallVec::new();
-        steps.push(PathStep {
-            start: 0,
-            end: clean_len,
-            pinyin: display.clone(),
-            word: display.clone(),
-            kind: EdgeKind::English,
-            freq,
-        });
-        let mix_cand = Candidate {
-            text: display,
-            start: 0,
-            end: clean_len,
-            steps,
-            source: CandidateSource::English,
-            flags: WordFlags::ENGLISH,
-            evidence: ev,
-            comment: None,
-        };
-        let insert_at = if !top_is_pinned && !top_is_clean_exact_cn {
-            0
-        } else {
-            1.min(candidates.len())
-        };
-        candidates.insert(insert_at, mix_cand);
+
+        if let Some((display, freq)) = best_mix {
+            if !userdb.is_blocked(raw_user_input, &display)
+                && !candidates
+                    .iter()
+                    .any(|c| c.text == display && c.flags.contains(WordFlags::PINNED))
+            {
+                candidates.retain(|c| c.text != display);
+                let top_score = candidates.first().map(|c| c.score()).unwrap_or(-20.0);
+                let mut ev = PathEvidence::default();
+                ev.lex_score = if !top_is_pinned && !top_is_clean_exact_cn {
+                    top_score + 5.0
+                } else {
+                    top_score - 0.15
+                };
+                let mut steps = SmallVec::new();
+                steps.push(PathStep {
+                    start: 0,
+                    end: clean_len,
+                    pinyin: display.clone(),
+                    word: display.clone(),
+                    kind: EdgeKind::English,
+                    freq,
+                });
+                let mix_cand = Candidate {
+                    text: display,
+                    start: 0,
+                    end: clean_len,
+                    steps,
+                    source: CandidateSource::English,
+                    flags: WordFlags::ENGLISH,
+                    evidence: ev,
+                    comment: None,
+                };
+                let insert_at = if !top_is_pinned && !top_is_clean_exact_cn {
+                    0
+                } else {
+                    1.min(candidates.len())
+                };
+                candidates.insert(insert_at, mix_cand);
+                return;
+            }
+        }
+
+        // 双拼展开后，若原始纯小写串恰好命中高频纯英文词（如小鹤 code->cuo'de、node->nuo'de、
+        // demo->de'mo、vite->zhi'te、make->ma'ke、time->ti'me、data->da'ta），解码器看不到原始英文串；
+        // 在此统一补回纯英文备选：高频中文整词稳居 #1，英文克制补入 #2；仅当展开后中文为彻底低连贯拼凑
+        // （多步且 lm <= -15.5）且英文极高频（>= 30_000 或品牌大写 >= 5_000）时允许升至 #1。
+        if shuangpin_expanded
+            && raw_user_input.len() >= 3
+            && raw_user_input.len() <= 24
+            && raw_user_input.bytes().all(|b| b.is_ascii_lowercase())
+        {
+            if let Some(hit) = dict.lookup_english_exact(raw_user_input) {
+                let has_upper = hit.display.bytes().any(|b| b.is_ascii_uppercase());
+                let min_freq = if raw_user_input.len() >= 4 { 500 } else { 3_000 };
+                if hit.display.is_ascii()
+                    && (hit.freq >= min_freq || (has_upper && hit.freq >= 500))
+                    && !userdb.is_blocked(raw_user_input, hit.display)
+                    && !candidates
+                        .iter()
+                        .any(|c| c.text.eq_ignore_ascii_case(hit.display))
+                {
+                    let top_is_broken_cn = candidates.first().is_some_and(|c| {
+                        c.is_full_coverage(clean_input.len())
+                            && c.source != CandidateSource::English
+                            && !c.flags.contains(WordFlags::USER)
+                            && c.steps.len() >= 2
+                            && c.evidence.lm_score <= -15.5
+                    });
+                    let promote_en = !top_is_pinned
+                        && top_is_broken_cn
+                        && raw_user_input.len() >= 4
+                        && (hit.freq >= 3_000 || (has_upper && hit.freq >= 500));
+                    let top_score = candidates.first().map(|c| c.score()).unwrap_or(-20.0);
+                    let mut ev = PathEvidence::default();
+                    ev.lex_score = if promote_en {
+                        top_score + 2.0
+                    } else {
+                        top_score - 0.15
+                    };
+                    let display = hit.display.to_string();
+                    let mut steps = SmallVec::new();
+                    steps.push(PathStep {
+                        start: 0,
+                        end: clean_len,
+                        pinyin: display.clone(),
+                        word: display.clone(),
+                        kind: EdgeKind::English,
+                        freq: hit.freq,
+                    });
+                    let en_cand = Candidate {
+                        text: display,
+                        start: 0,
+                        end: clean_len,
+                        steps,
+                        source: CandidateSource::English,
+                        flags: WordFlags::ENGLISH,
+                        evidence: ev,
+                        comment: None,
+                    };
+                    let insert_at = if promote_en {
+                        0
+                    } else {
+                        1.min(candidates.len())
+                    };
+                    candidates.insert(insert_at, en_cand);
+                }
+            }
+        }
     }
 }
 
